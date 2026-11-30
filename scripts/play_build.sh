@@ -45,7 +45,7 @@ PLAY_UPLOAD_PASSWORD="$(op read "$ITEM/password")" \
   || { echo "✘ couldn't read the key password" >&2; exit 1; }
 export PLAY_UPLOAD_PASSWORD PLAY_UPLOAD_ALIAS=upload
 KEY_SHA="$("$KEYTOOL" -list -v -keystore "$PLAY_UPLOAD_KEYSTORE" \
-  -storepass "$PLAY_UPLOAD_PASSWORD" -alias upload | sed -n 's/^[[:space:]]*SHA256: //p')"
+  -storepass:env PLAY_UPLOAD_PASSWORD -alias upload | sed -n 's/^[[:space:]]*SHA256: //p')"
 
 cap() { echo "$(echo "${1:0:1}" | tr a-z A-Z)${1:1}"; }
 VARIANT="${FLAVOR}Release"
@@ -80,9 +80,12 @@ echo "✔ signed with the upload key"
 
 BT="$HOME/.local/share/bundletool/bundletool.jar"
 if [[ -f "$BT" ]]; then
+  # The password goes by file (in the private temp dir) or env, never argv,
+  # where any process could read it with ps.
+  (umask 077; printf '%s' "$PLAY_UPLOAD_PASSWORD" > "$KEYDIR/pass")
   "$JAVA_HOME/bin/java" -jar "$BT" build-apks --bundle="$AAB" \
     --output="$KEYDIR/size.apks" --ks="$PLAY_UPLOAD_KEYSTORE" --ks-key-alias=upload \
-    --ks-pass="pass:$PLAY_UPLOAD_PASSWORD" >/dev/null 2>&1 \
+    --ks-pass="file:$KEYDIR/pass" >/dev/null 2>&1 \
   && echo "▶ estimated download (bytes, min–max over devices):" \
   && "$JAVA_HOME/bin/java" -jar "$BT" get-size total --apks="$KEYDIR/size.apks" \
        --dimensions=ABI | sed 's/^/    /'
