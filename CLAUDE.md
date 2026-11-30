@@ -480,8 +480,8 @@ installed on **PaperT** (TCL NXTPAPER 14, Android 15, adb serial
 `987800972719184`) and opened to the library, with no crash in logcat. Release
 builds are still signed with the debug key (`signingConfig` in
 `android/app/build.gradle.kts`), which is fine for sideloading but not for a
-store. Not yet exercised on the device: playback, the tuner, a scan.
-`AudioRoutePlugin` and `AudioCalibrationPlugin` are still iOS-only.
+store. A scan has since run on it (`android_scan_flow.sh`). Not yet exercised
+there: playback, the tuner, calibration. Parity status: `docs/android-parity.md`.
 
 iOS and Android are the only targets: web, macOS, Linux and Windows were
 removed on 2026-11-17 (each would be a major port; reimplement from the Verovio
@@ -489,16 +489,25 @@ path if one is ever wanted).
 
 ### Installing on a physical device
 
-**Android (PaperT):** `device_install.sh` is iOS-only. Build, then install over the
-top with adb (`-r` keeps the app's data):
+**Android (PaperT):** `device_install.sh` is iOS-only. Build with
+`scripts/android_build.sh`, never a bare `flutter build apk`, and install over the
+top (`-r` keeps the app's data):
 ```bash
-flutter build apk --release
-adb -s 987800972719184 install -r build/app/outputs/flutter-apk/app-stringlings-release.apk
+bash scripts/android_build.sh --profile --dart-define=TUNER_RECORDING=true \
+  --install 987800972719184
 ```
-PaperT's standing build is a **profile** build with the tuner recording compiled in
-(`flutter build apk --profile --dart-define=TUNER_RECORDING=true`, then
-`app-stringlings-profile.apk`), which the dev library needs. The sync uses `adb run-as`, which
-fails on a release build, while a profile build is debuggable but still AOT, so
+**A bare `flutter build apk` can package stale Dart.** On 2026-11-30 Gradle's
+merged and stripped copies of `libapp.so` stayed at the first build's for over
+an hour, while Flutter compiled fresh ones next to them. Kotlin changes got in,
+Dart changes didn't, so a new plugin worked and a new icon "didn't", and a
+correct layout fix looked broken on the device. The script deletes those
+copies first, then checks that the APK's `libapp.so` contains the new
+`kBuildRef` stamp. A release build shows no stamp, so this check is the only
+proof. Don't compare checksums: the APK's copy is stripped.
+
+PaperT's standing build is that **profile** build with the tuner recording
+compiled in. The dev library needs it: the sync uses `adb run-as`, which fails
+on a release build, while a profile build is debuggable but still AOT, so
 nearly as fast. It has the same signing key, so it installs over a release build
 without losing data. Then run `bash scripts/sync_dev_library.sh 987800972719184`.
 TCL traps, from setting the tablet up: Developer options isn't under

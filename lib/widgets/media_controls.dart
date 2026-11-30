@@ -18,6 +18,7 @@ import '../services/rendered_score_playback_service.dart';
 import '../services/sync_calibrator.dart';
 import '../services/teacher_recording_capture.dart';
 import '../services/video_shrinker.dart';
+import '../ui/adaptive/adaptive.dart';
 import 'alignment_rating.dart';
 import 'practice_bar.dart' show PracticeToggleButton;
 import 'tempo_controls.dart';
@@ -1207,7 +1208,7 @@ class _OutputPickerButtonState extends State<_OutputPickerButton> {
         final elsewhere = route.portType != 'Speaker';
         return IconButton(
           key: const ValueKey('audio_output_picker'),
-          icon: const Icon(Icons.airplay),
+          icon: Icon(audioOutputIcon(context)),
           iconSize: 20,
           color: elsewhere ? Theme.of(context).colorScheme.primary : null,
           tooltip: route.portName.isEmpty
@@ -1298,7 +1299,7 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
                       ),
                       TextButton.icon(
                         key: const ValueKey('audio_output_change'),
-                        icon: const Icon(Icons.airplay, size: 18),
+                        icon: Icon(audioOutputIcon(context), size: 18),
                         label: const Text('Change…'),
                         onPressed: _calibrating ? null : AudioOutput.showPicker,
                       ),

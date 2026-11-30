@@ -26,6 +26,12 @@ bool isCupertino(BuildContext context) => switch (Theme.of(context).platform) {
 // PageTransitionsTheme already uses CupertinoPageTransitionsBuilder (slide,
 // edge-swipe back) on iOS and macOS, and predictive back on Android.
 
+/// The icon for choosing where sound plays. iOS's picker is the AirPlay
+/// sheet, so its glyph; Android's is the system output switcher, which has
+/// no AirPlay, so a speaker.
+IconData audioOutputIcon(BuildContext context) =>
+    isCupertino(context) ? Icons.airplay : Icons.speaker_group_outlined;
+
 /// A light tick for a selection change (a filter picked, a tab switched).
 /// A no-op where the platform has no haptics.
 void appSelectionHaptic() => HapticFeedback.selectionClick();
@@ -85,26 +91,32 @@ Future<T?> showAppActionSheet<T>(
   return showModalBottomSheet<T>(
     context: context,
     showDragHandle: true,
+    // Scrolls: a modal sheet is capped at 9/16 of the screen, and on a
+    // landscape phone a piece's menu ran past it, clipped without a sign,
+    // with Share… under the gesture bar and Delete out of reach (Android
+    // emulator, 2026-11-30).
     builder: (ctx) => SafeArea(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (title != null)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
-            ),
-          for (final a in actions)
-            ListTile(
-              key: a.key,
-              leading: Icon(a.icon),
-              title: Text(a.label),
-              iconColor: a.destructive ? Theme.of(ctx).colorScheme.error : null,
-              textColor: a.destructive ? Theme.of(ctx).colorScheme.error : null,
-              onTap: () => Navigator.of(ctx).pop(a.value),
-            ),
-          const SizedBox(height: 8),
-        ],
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (title != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+                child: Text(title, style: Theme.of(ctx).textTheme.titleMedium),
+              ),
+            for (final a in actions)
+              ListTile(
+                key: a.key,
+                leading: Icon(a.icon),
+                title: Text(a.label),
+                iconColor: a.destructive ? Theme.of(ctx).colorScheme.error : null,
+                textColor: a.destructive ? Theme.of(ctx).colorScheme.error : null,
+                onTap: () => Navigator.of(ctx).pop(a.value),
+              ),
+            const SizedBox(height: 8),
+          ],
+        ),
       ),
     ),
   );
