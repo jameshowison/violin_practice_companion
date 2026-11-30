@@ -9,10 +9,14 @@
 #   bash scripts/parity_test.sh <serial> --hear    # hardware: the tuner must hear the drone
 #   bash scripts/parity_test.sh <device> --flavor windlings   # see below
 #
-# `flutter test` REINSTALLS the app and wipes its data, so never run this on a
+# `flutter test` reinstalls the app, wiping its data, so never run this on a
 # device whose library matters as the stringlings flavor. On such a device
-# (PaperT), pass --flavor windlings: that is a separate app with its own
-# bundle id and data, so Stringlings and its synced library are untouched.
+# (PaperT), pass --flavor windlings: a separate app with its own bundle id.
+# And flutter test UNINSTALLS after a run by default, by an app id it works
+# out before building: on the first --flavor windlings run there was no
+# windlings APK yet, so it fell back to the manifest's base id and
+# uninstalled Stringlings, library and all (PaperT, 2026-11-30). So this
+# always passes --no-uninstall, and removes only a flavor's own app itself.
 # PARITY_TEST=<file> runs another integration test with the same setup (a
 # one-off probe, say). Extra arguments go to flutter test. The log goes to build/parity/<device>.log;
 # measurements are its `[parity]` lines.
@@ -90,8 +94,12 @@ trap '[[ -n "$GRANTER" ]] && kill "$GRANTER" 2>/dev/null' EXIT
 LOG="$OUT/$(echo "$DEVICE" | tr ' /' '__').log"
 echo "▶ flutter test integration_test/platform_parity_test.dart -d $TARGET ${FLAVOR:+--flavor $FLAVOR}  (log: $LOG)"
 flutter test "${PARITY_TEST:-integration_test/platform_parity_test.dart}" -d "$TARGET" \
-  "${DEFINES[@]}" ${EXTRA[@]+"${EXTRA[@]}"} > "$LOG" 2>&1
+  --no-uninstall "${DEFINES[@]}" ${EXTRA[@]+"${EXTRA[@]}"} > "$LOG" 2>&1
 status=$?
+# A flavor's test app is ours to remove; the stringlings app never is.
+if [[ -n "$FLAVOR" && "$FLAVOR" != stringlings && -n "${SERIAL:-}" ]]; then
+  android_adb uninstall "$BUNDLE" >/dev/null 2>&1 || true
+fi
 grep -E '^\[parity\]|^[0-9:]+ \+[0-9]+.*(: [A-Za-z]|tests passed|tests failed)|^Expected|^  Actual|^Skip' "$LOG" \
   | grep -v ': loading ' | sed 's/^/  /'
 [[ $status -eq 0 ]] && echo "✔ passed on $DEVICE" || echo "✘ failed on $DEVICE (exit $status; see $LOG)"

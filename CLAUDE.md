@@ -205,7 +205,11 @@ boot. Use `adb shell cmd audio set-volume 3 0` and read it back with
 `cmd media_session volume --stream 3 --get`.
 
 **Integration tests on the emulator** can't read the host's disk, and `flutter test`
-reinstalls the app (wiping its own dirs), so push corpora to `/data/local/tmp/…`,
+reinstalls the app (wiping its own dirs) and by default **uninstalls it afterwards**,
+by an app id worked out before building: with a flavor whose APK didn't exist
+yet, that was the base id, and it uninstalled Stringlings from PaperT, library
+and all (2026-11-30). Pass `--no-uninstall` (`scripts/parity_test.sh` does).
+Push corpora to `/data/local/tmp/…`,
 `chmod -R a+rX` it, and pass that path (see `integration_test/title_recognition_test.dart`).
 
 **What's native on Android** (`android/app/src/main/kotlin/…`, registered by hand

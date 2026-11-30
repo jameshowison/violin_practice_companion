@@ -26,7 +26,10 @@ The runner makes a 1080p test clip with ffmpeg, puts it where the device can
 read it, and grants the microphone and camera first. On iOS it grants once,
 because a grant that changes anything terminates the app. `flutter test`
 reinstalls the app and wipes its data. On a device whose library matters, use
-`--flavor windlings`: that's a separate app id, so the real app is untouched.
+`--flavor windlings`, a separate app id. Flutter also uninstalls after a run
+by default, and on a flavor's first run it picked the base id and
+uninstalled Stringlings from PaperT. The runner now always passes
+`--no-uninstall` and removes only the flavor's app itself.
 `--hear` asks hardware to prove the speaker reaches the microphone (the tuner
 hears the drone; a full calibration succeeds). Emulators and simulators can't.
 **The simulator plays through the Mac's speakers**, so don't run it during a
