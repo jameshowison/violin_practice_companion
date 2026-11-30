@@ -13,6 +13,7 @@ class MainActivity : FlutterActivity() {
     private var audioRoute: AudioRoutePlugin? = null
     private var audioCalibration: AudioCalibrationPlugin? = null
     private var secondScreen: SecondScreenPlugin? = null
+    private var videoTransport: VideoTransportPlugin? = null
 
     // Registered by hand because they are app-local rather than pub packages —
     // GeneratedPluginRegistrant only knows about pubspec dependencies (which
@@ -35,6 +36,9 @@ class MainActivity : FlutterActivity() {
         secondScreen = SecondScreenPlugin(
             flutterEngine.dartExecutor.binaryMessenger, applicationContext)
             .also { it.activity = this }
+        videoTransport = VideoTransportPlugin(
+            flutterEngine.dartExecutor.binaryMessenger, applicationContext,
+            flutterEngine.renderer, secondScreen)
     }
 
     // The calibration asks for the microphone itself (as iOS's plugin does).
@@ -72,6 +76,8 @@ class MainActivity : FlutterActivity() {
         audioCalibration?.activity = null
         audioCalibration?.dispose()
         audioCalibration = null
+        videoTransport?.dispose()
+        videoTransport = null
         secondScreen?.activity = null
         secondScreen?.dispose()
         secondScreen = null

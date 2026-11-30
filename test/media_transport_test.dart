@@ -5,7 +5,7 @@ import 'package:violin_practice_companion/services/media_transport.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('no native video transport (Android) → null, so the service keeps '
+  test('no native video transport (no plugin) → null, so the service keeps '
       'the sound-only player and the overlay its own video', () async {
     expect(await NativeTransport.open('/nonexistent/video.mp4'), isNull);
   });

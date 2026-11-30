@@ -131,23 +131,24 @@ Found by driving the Android UI (all fixed, 2026-11-30):
 
 ## Different, but equivalent
 
-- **Video playback.** iOS has one AVPlayer for sound and picture (one clock,
-  and AirPlay takes one stream). Android has just_audio for the sound and a
-  muted video_player for the picture (`floating_video_overlay_io.dart`). That
-  picture used to be seeked whenever it was 100 ms out. A seek takes longer
-  than the 250 ms tick to land, so it seeked at every tick: 128 visible jumps
-  in 30 s. Now it is steered by speed (up to ±10%) and seeks only for jumps
-  over 1 s. Measured after: 0 seeks in 30 s, drift within ±25 ms (emulator,
-  2026-11-30).
+- **Video playback: one player, as on iOS** (2026-11-30). Every recording
+  that is a file plays through one native player, sound and picture
+  together: AVPlayer on iOS, ExoPlayer on Android (`VideoTransportPlugin.kt`,
+  the same `vpc/video_transport` channel and `NativeTransport`). The picture
+  goes to a Flutter texture. The calibration measures that same player.
+  Android used to play the sound through just_audio, with a muted second
+  player steered after it for the picture. Bundled assets still play through
+  just_audio. A video that isn't the sound's own file (old two-file demos)
+  still gets the steered second player.
 - **Video on a TV.** iOS: choosing an AirPlay screen (Apple TV, Roku, AirPlay
   TV) in the speaker picker sends picture and sound there through the one
   player (`allowsExternalPlayback`), while the score stays on the device.
-  Android: a Miracast, HDMI or USB-C screen is a presentation display, and
-  `SecondScreenPlugin.kt` shows the picture there with its own muted player,
-  steered the same way, while the sound (over Miracast) also reaches the TV.
-  Either way the video window says "Playing on <TV>". Emulator with a
-  simulated display: plays and pauses with the transport, 0 seeks in 30 s,
-  drift mostly 20–150 ms. Both still to try on the Roku.
+  Android: a Miracast, HDMI or USB-C screen is a presentation display.
+  `SecondScreenPlugin.kt` opens a window on it, and the same ExoPlayer draws
+  its picture there instead of in the texture. Over Miracast, picture and
+  sound then leave one player together and the TV keeps them in step. The
+  mirror switch keeps the picture in the app, so the TV mirrors the whole
+  screen. Either way the video window says "Playing on <TV>".
 - **Calibration and playback trace** (`scripts/pull_sync_trace.sh`) is an iOS
   diagnostic. The Android plugin accepts the trace calls and records nothing.
 - **Audio session.** iOS needs one app-wide session set before anything plays
@@ -162,13 +163,16 @@ Found by driving the Android UI (all fixed, 2026-11-30):
   Android's `remote-submix` device, so the route takes the TV's name ("Roku
   Streaming S-359") and each TV keeps its own calibration; it measured
   235 ms, 10/10 clicks. "Show on a TV…" opens TCL's cast picker (an app
-  can't start Miracast itself). In video-only mode the TV picture follows the
-  position being *sent*: bow and notes matched in one session. After a
-  reconnect the picture lagged its sound by a constant amount, with the
-  device keeping the TV player within ~40 ms. So the Roku probably buffers
-  the picture longer in some sessions. Open: does a per-TV "TV picture
-  timing" value (speaker sheet) hold across sessions, or does it vary each
-  time?
+  can't start Miracast itself). With a second, muted player for the TV's
+  picture, the picture lagged the sound and needed a hand-set offset. That
+  is why the picture now comes from the sound's own player (above).
+  With one player (PaperT, 2026-11-30), the TV's picture and sound are in
+  lip sync with no offset, and the score is in step with them. The
+  calibration through the new player gave 306 ms on the Roku (10/10 clicks;
+  235 ms before, through just_audio) and 32 ms on PaperT's own speaker
+  (10/10). One earlier Roku attempt heard only 1/10. Still to check: lip
+  sync after a reconnect, and how much the Roku's delay varies between
+  sessions.
 - **AirPlay video from iOS (Jamz) doesn't work as built:** the app's
   play-and-record session allows only mirrored AirPlay (Apple QA1803), so the
   sound went to the Roku and the picture stayed on the phone. The plan, on

@@ -218,11 +218,11 @@ in `MainActivity.kt`): `MediaToolsPlugin` (video shrink, AAC encode), `ContentRe
 `.stringlings` file opened in the app), `BundledAssetPlugin` (a bundled asset as a
 real file path, copied out of the APK), `AudioRoutePlugin` (the media output,
 with iOS's port-type names, and the system output switcher) and
-`AudioCalibrationPlugin` (the calibration's mic envelope, 2026-11-30). The
-decoder (MediaCodec) is the `packages/audio_decoder` plugin, registered by
-Flutter's generated registrant. **Still iOS-only:** `VideoTransportPlugin`
-(Android plays through just_audio plus a muted video_player). AirPlay itself
-can't exist on Android. **Parity** is tested by
+`AudioCalibrationPlugin` (the calibration's mic envelope, 2026-11-30),
+`SecondScreenPlugin` (a Miracast/HDMI TV) and `VideoTransportPlugin` (one
+ExoPlayer for a recording's sound and picture, as iOS's AVPlayer, 2026-11-30).
+The decoder (MediaCodec) is the `packages/audio_decoder` plugin, registered by
+Flutter's generated registrant. AirPlay itself can't exist on Android. **Parity** is tested by
 `bash scripts/parity_test.sh <device>`, which runs
 `integration_test/platform_parity_test.dart`; status and limits are in
 `docs/android-parity.md`.

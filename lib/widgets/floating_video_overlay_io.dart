@@ -36,9 +36,9 @@ import 'video_window_mode.dart';
 /// teacher demo, where the same file supplies both and the AV offset is zero
 /// (an older demo may still be a silent video beside a separate WAV).
 ///
-/// Where the platform can (iOS), the picture is the recording's own player's
-/// — [MediaPlaybackService.videoPicture], one AVPlayer for sound and picture —
-/// and there is nothing to keep in sync. Otherwise (Android, or an older
+/// Normally the picture is the recording's own player's —
+/// [MediaPlaybackService.videoPicture], one AVPlayer or ExoPlayer for sound
+/// and picture — and there is nothing to keep in sync. Otherwise (an older
 /// two-file demo) a second, muted player shows it here, kept to [service]'s
 /// *real* audio clock by periodic corrective seeks — not the score-highlight
 /// clock, which is DTW-mapped and runs at a different local rate than the
@@ -107,9 +107,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
   bool _tapShown = false;
   Timer? _controlsTimer;
 
-  /// The picture is on Android's second screen (a Miracast TV), not here.
-  bool _onSecondScreen = false;
-
   @override
   void initState() {
     super.initState();
@@ -119,36 +116,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     _syncTimer =
         Timer.periodic(const Duration(milliseconds: 250), (_) => _resync());
     widget.service.countInNotifier.addListener(_onCountIn);
-    SecondScreen.ensureStarted();
-    SecondScreen.screen.addListener(_updateSecondScreen);
-    SecondScreen.mirror.addListener(_updateSecondScreen);
-    _updateSecondScreen();
-  }
-
-  /// Moves the picture to a connected second screen, and back when it goes.
-  /// Only for the muted player here (Android): a native picture (iOS) goes to
-  /// an AirPlay TV through the recording's own player.
-  Future<void> _updateSecondScreen() async {
-    final path = widget.service.videoPath;
-    final want = _picture == null &&
-        path != null &&
-        SecondScreen.screen.value != null &&
-        !SecondScreen.mirror.value;
-    if (want == _onSecondScreen) return;
-    if (want) {
-      if (!await SecondScreen.show(path)) return;
-      if (!mounted) return;
-      _controller.value?.pause();
-      setState(() => _onSecondScreen = true);
-      MediaTransport.markPictureOnTv(this, true);
-      _showStart();
-    } else {
-      await SecondScreen.hide();
-      MediaTransport.markPictureOnTv(this, false);
-      if (!mounted) return;
-      setState(() => _onSecondScreen = false);
-      _showStart();
-    }
   }
 
   @override
@@ -181,7 +148,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
   VideoPicture? get _picture => widget.service.videoPicture.value;
 
   void _maybeLoad() {
-    unawaited(_updateSecondScreen());
     if (_picture != null) {
       // Drop a second player left from a previous medium.
       final old = _controller.value;
@@ -195,10 +161,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     if (path == null || path == _loadedPath) return;
     _loadedPath = path;
     unawaited(_load(path));
-    if (_onSecondScreen) {
-      // A new medium: show it there in place of the old one.
-      unawaited(SecondScreen.show(path));
-    }
   }
 
   Future<void> _load(String path) async {
@@ -268,11 +230,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
       service.showPictureAt(at);
       return;
     }
-    if (_onSecondScreen) {
-      unawaited(SecondScreen.sync(at,
-          playing: false, speed: service.playbackSpeed.value));
-      return;
-    }
     if (controller!.value.isPlaying) controller.pause();
     controller.seekTo(at);
   }
@@ -294,20 +251,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     if (_heldForCountIn && !service.isSounding) return;
 
     final playing = service.playbackState == PlaybackState.playing;
-    if (_onSecondScreen) {
-      // The second screen's own player does the correcting. Steered to the
-      // position being SENT, not the one heard: over Miracast the TV's
-      // picture takes the same link, and the same delay, as the sound.
-      // Steered to the heard position it lagged the TV's sound by the whole
-      // calibrated delay (235 ms to a Roku, PaperT, 2026-11-30).
-      final target = service.rawAudioPosition +
-          Duration(
-              milliseconds:
-                  service.avOffsetMs + SecondScreen.pictureLeadMs.value);
-      unawaited(SecondScreen.sync(target.isNegative ? Duration.zero : target,
-          playing: playing, speed: service.playbackSpeed.value));
-      return;
-    }
     if (controller.value.isPlaying != playing) {
       playing ? controller.play() : controller.pause();
     }
@@ -340,12 +283,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
 
   @override
   void dispose() {
-    SecondScreen.screen.removeListener(_updateSecondScreen);
-    SecondScreen.mirror.removeListener(_updateSecondScreen);
-    if (_onSecondScreen) {
-      unawaited(SecondScreen.hide());
-      MediaTransport.markPictureOnTv(this, false);
-    }
     widget.service.countInNotifier.removeListener(_onCountIn);
     widget.service.videoPathNotifier.removeListener(_maybeLoad);
     widget.service.videoPicture.removeListener(_onPicture);
@@ -554,7 +491,9 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
           ValueListenableBuilder<bool>(
             valueListenable: MediaTransport.pictureOnTv,
             builder: (context, onTv, _) => onTv
-                ? const _PictureOnTv()
+                // An AirPlay TV is the audio route's name (iOS); a second
+                // screen (Android) has its own.
+                ? _PictureOnTv(name: SecondScreen.screen.value)
                 : FittedBox(
                     fit: fit,
                     clipBehavior: Clip.hardEdge,
@@ -565,8 +504,6 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
                     ),
                   ),
           )
-        else if (_onSecondScreen)
-          _PictureOnTv(name: SecondScreen.screen.value)
         else if (controller != null && controller.value.isInitialized)
           FittedBox(
             fit: fit,

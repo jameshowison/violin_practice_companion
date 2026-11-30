@@ -6,45 +6,45 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.hardware.display.DisplayManager
-import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.util.Log
 import android.view.Display
+import android.view.Gravity
+import android.view.SurfaceView
 import android.widget.FrameLayout
 import androidx.annotation.OptIn
-import androidx.media3.common.MediaItem
-import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.AspectRatioFrameLayout
-import androidx.media3.ui.PlayerView
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.io.File
-import kotlin.math.abs
+
+/** What [SecondScreenPlugin] needs of a player with a picture. */
+interface TvPicture {
+    /** Draw on [view], the TV's surface; null to come back to the device. */
+    fun showOn(view: SurfaceView?)
+}
 
 /**
- * A recording's picture on a second screen: a TV reached by Miracast (Roku
- * calls it screen mirroring), HDMI or USB-C, while the score stays on the
- * device. Android's counterpart to sending the picture to an AirPlay TV on
- * iOS (VideoTransportPlugin.swift); see `lib/services/second_screen.dart`.
+ * A second screen: a TV reached by Miracast (Roku calls it screen
+ * mirroring), HDMI or USB-C, while the score stays on the device. Android's
+ * counterpart to an AirPlay TV on iOS; see `lib/services/second_screen.dart`.
  *
  * Android shows a "presentation" display for each such screen. While one is
- * there, [show] opens a [Presentation] on it holding a muted ExoPlayer of the
- * same file. The sound stays with the recording's own player (just_audio),
- * which over Miracast is heard on the TV too, so picture and sound share the
- * link's delay. Dart sends `sync` four times a second with where the picture
- * should be, as the in-app overlay corrects its own muted player; this seeks
- * only when it is more than 100 ms out.
+ * there, and the whole screen isn't being mirrored to it, the recording's
+ * own player ([VideoTransportPlugin], one ExoPlayer for sound and picture)
+ * draws its picture on a [Presentation] here instead of the app's texture.
+ * The sound goes on through the same player, so over Miracast picture and
+ * sound leave together and the TV keeps them together. (A second, muted
+ * player on the TV, steered after the sound, lagged it on a Roku: PaperT,
+ * 2026-11-30.)
  *
- * Channel `vpc/second_screen`: show {path} → bool; sync {positionMs, playing,
- * speed}; hide; pick → bool. Events on `vpc/second_screen/events`: {name} of
- * the presentation display, or {name: null} when there is none.
+ * Channel `vpc/second_screen`: setMirror {on}; pick → bool. Events on
+ * `vpc/second_screen/events`: {name} of the presentation display, or
+ * {name: null} when there is none.
  *
  * Connecting to a TV can't be done by an app: starting a Miracast session
  * needs CONFIGURE_WIFI_DISPLAY, a system permission. So [pick] opens the
@@ -71,18 +71,23 @@ class SecondScreenPlugin(
     private var sink: EventChannel.EventSink? = null
 
     var activity: Activity? = null
+        set(value) {
+            field = value
+            refresh()
+        }
 
-    private var presentation: VideoPresentation? = null
-    private var shownPath: String? = null
+    /** The whole screen is mirrored: no picture window of our own there. */
+    private var mirror = false
+
+    /** The player whose picture may go to the TV: the latest to offer. */
+    private var picture: TvPicture? = null
+    private var aspect = 16f / 9f
+    private var presentation: PicturePresentation? = null
 
     private val listener = object : DisplayManager.DisplayListener {
-        override fun onDisplayAdded(displayId: Int) = report()
-        override fun onDisplayRemoved(displayId: Int) {
-            // The screen went (Miracast dropped): the window went with it.
-            if (presentation?.display?.displayId == displayId) hide()
-            report()
-        }
-        override fun onDisplayChanged(displayId: Int) = report()
+        override fun onDisplayAdded(displayId: Int) = changed()
+        override fun onDisplayRemoved(displayId: Int) = changed()
+        override fun onDisplayChanged(displayId: Int) = changed()
     }
 
     init {
@@ -90,7 +95,7 @@ class SecondScreenPlugin(
     }
 
     fun dispose() {
-        hide()
+        close()
         displays.unregisterDisplayListener(listener)
         channel.setMethodCallHandler(null)
         events.setStreamHandler(null)
@@ -98,6 +103,11 @@ class SecondScreenPlugin(
 
     private fun screen(): Display? =
         displays.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION).firstOrNull()
+
+    private fun changed() {
+        refresh()
+        report()
+    }
 
     private fun report() {
         sink?.success(mapOf("name" to screen()?.name))
@@ -114,17 +124,9 @@ class SecondScreenPlugin(
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
         when (call.method) {
-            "show" -> result.success(show(call.argument<String>("path")))
-            "sync" -> {
-                presentation?.sync(
-                    (call.argument<Number>("positionMs") ?: 0).toLong(),
-                    call.argument<Boolean>("playing") ?: false,
-                    (call.argument<Number>("speed") ?: 1.0).toFloat(),
-                )
-                result.success(null)
-            }
-            "hide" -> {
-                hide()
+            "setMirror" -> {
+                mirror = call.argument<Boolean>("on") ?: false
+                refresh()
                 result.success(null)
             }
             "pick" -> result.success(pick())
@@ -132,24 +134,58 @@ class SecondScreenPlugin(
         }
     }
 
-    private fun show(path: String?): Boolean {
-        if (path == null || !File(path).exists()) return false
-        val display = screen() ?: return false
-        val a = activity ?: return false
-        if (presentation != null && shownPath == path &&
-            presentation?.display?.displayId == display.displayId
-        ) return true
-        hide()
-        return try {
-            presentation = VideoPresentation(a, display, path).also { it.show() }
-            shownPath = path
-            true
+    // ---- The picture's window on the TV -------------------------------------
+
+    /** [p]'s picture may go to the TV, at [aspect] (width / height). */
+    fun offer(p: TvPicture, aspect: Float) {
+        if (picture !== p) close()
+        picture = p
+        if (aspect > 0 && aspect != this.aspect) {
+            this.aspect = aspect
+            presentation?.setAspect(aspect)
+        }
+        refresh()
+    }
+
+    /** [p] has gone (disposed): its picture leaves the TV. */
+    fun withdraw(p: TvPicture) {
+        if (picture !== p) return
+        close()
+        picture = null
+    }
+
+    /** Opens or closes the TV's window to match what is there and wanted. */
+    private fun refresh() {
+        val p = picture
+        val display = screen()
+        val a = activity
+        val want = p != null && display != null && a != null && !mirror
+        val current = presentation
+        if (current != null &&
+            (!want || current.display?.displayId != display?.displayId)
+        ) close()
+        if (!want || presentation != null) return
+        try {
+            val shown = PicturePresentation(a!!, display!!, aspect)
+            shown.show()
+            presentation = shown
+            p!!.showOn(shown.surface)
         } catch (e: Exception) {
             // WindowManager.InvalidDisplayException and the like: the screen
             // went away between the check and the window.
             presentation = null
-            shownPath = null
-            false
+        }
+    }
+
+    /** The picture back to the device, then the TV's window shut. */
+    private fun close() {
+        val shown = presentation ?: return
+        presentation = null
+        picture?.showOn(null)
+        try {
+            shown.dismiss()
+        } catch (e: Exception) {
+            // The display is already gone, and the window with it.
         }
     }
 
@@ -173,100 +209,43 @@ class SecondScreenPlugin(
         return false
     }
 
-    private fun hide() {
-        presentation?.dismiss()
-        presentation = null
-        shownPath = null
-    }
-
     companion object {
         const val CHANNEL = "vpc/second_screen"
-        private const val DRIFT_MS = 100L
-        private const val NUDGE_MS = 20L
-        private const val JUMP_MS = 1000L
-        private const val SEEK_SETTLE_MS = 1000L
     }
 
-    /** The window on the second screen: the picture, letterboxed in black. */
-    private class VideoPresentation(
+    /** The window on the second screen: a surface, letterboxed in black. */
+    private class PicturePresentation(
         outer: Context,
         display: Display,
-        private val path: String,
+        private var aspect: Float,
     ) : Presentation(outer, display) {
-        private var player: ExoPlayer? = null
+        /** Made with the presentation's own context, in [onCreate]. */
+        lateinit var surface: SurfaceView
+        private var frame: AspectRatioFrameLayout? = null
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
-            val p = ExoPlayer.Builder(context).build().apply {
-                volume = 0f // the sound is the recording player's
-                setMediaItem(MediaItem.fromUri(Uri.fromFile(File(path))))
-                prepare()
-            }
-            player = p
-            val view = PlayerView(context).apply {
-                useController = false
+            surface = SurfaceView(context)
+            val f = AspectRatioFrameLayout(context).apply {
+                setAspectRatio(aspect)
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                setShutterBackgroundColor(Color.BLACK)
-                setBackgroundColor(Color.BLACK)
-                this.player = p
-            }
-            setContentView(FrameLayout(context).apply {
-                setBackgroundColor(Color.BLACK)
-                addView(view, FrameLayout.LayoutParams(
+                addView(surface, FrameLayout.LayoutParams(
                     FrameLayout.LayoutParams.MATCH_PARENT,
                     FrameLayout.LayoutParams.MATCH_PARENT))
+            }
+            frame = f
+            setContentView(FrameLayout(context).apply {
+                setBackgroundColor(Color.BLACK)
+                addView(f, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER))
             })
         }
 
-        /** When the last seek was asked for; corrections wait for it to land. */
-        private var seekAt = 0L
-        private var ticks = 0
-
-        /**
-         * Steers the picture to [positionMs]. Small drift is taken up by
-         * running up to 10% fast or slow, which can't be seen; only a big
-         * jump (a seek in the transport) seeks. Seeking at every tick was
-         * what the in-app overlay's rule did here, and a seek takes longer
-         * than a tick to land, so it never caught up: 128 seeks in 30 s,
-         * each a visible jump (emulator, 2026-11-30).
-         */
-        fun sync(positionMs: Long, playing: Boolean, speed: Float) {
-            val p = player ?: return
-            if (p.playWhenReady != playing) p.playWhenReady = playing
-            val now = System.currentTimeMillis()
-            val settling = now - seekAt < SEEK_SETTLE_MS ||
-                p.playbackState == ExoPlayer.STATE_BUFFERING
-            val drift = p.currentPosition - positionMs
-            // Every 2 s while playing, for a run to read how close it keeps.
-            if (playing && ++ticks % 8 == 0) Log.d("SecondScreen", "drift ${drift} ms")
-            var rate = speed
-            when {
-                settling -> {}
-                !playing -> if (abs(drift) > DRIFT_MS) seek(p, positionMs, now)
-                abs(drift) > JUMP_MS -> {
-                    Log.i("SecondScreen", "seek: ${drift} ms out at ${positionMs} ms")
-                    seek(p, positionMs, now)
-                }
-                // From 20 ms: at 50 the picture parked a steady 40 ms behind
-                // (Roku, 2026-11-30), and a nudge this small can't be seen.
-                abs(drift) > NUDGE_MS ->
-                    // -200 ms (behind) runs 10% fast: caught up in ~2 s.
-                    rate = speed * (1f - (drift / 2000f).coerceIn(-0.1f, 0.1f))
-            }
-            if (abs(p.playbackParameters.speed - rate) > 0.001f) {
-                p.playbackParameters = PlaybackParameters(rate)
-            }
-        }
-
-        private fun seek(p: ExoPlayer, positionMs: Long, now: Long) {
-            seekAt = now
-            p.seekTo(positionMs)
-        }
-
-        override fun onStop() {
-            player?.release()
-            player = null
-            super.onStop()
+        fun setAspect(a: Float) {
+            aspect = a
+            frame?.setAspectRatio(a)
         }
     }
 }

@@ -6,16 +6,20 @@ import 'package:just_audio/just_audio.dart';
 
 /// The player behind a [MediaPlaybackService]: the few things it asks of one.
 ///
-/// Two of them. [NativeTransport] is one native AVPlayer (iOS,
-/// ios/Runner/VideoTransportPlugin.swift) for every recording that is a file:
-/// a video's sound AND picture, so nothing else opens the file to show the
-/// picture, and an audio file's sound — one clock for all of them, the same
-/// one the speaker calibration measures through. [JustAudioTransport] is the
-/// rest: bundled assets, and every medium on Android.
+/// Two of them. [NativeTransport] is one native player — AVPlayer on iOS
+/// (ios/Runner/VideoTransportPlugin.swift), ExoPlayer on Android
+/// (android/.../VideoTransportPlugin.kt) — for every recording that is a
+/// file: a video's sound AND picture, so nothing else opens the file to show
+/// the picture, and an audio file's sound — one clock for all of them, the
+/// same one the speaker calibration measures through. [JustAudioTransport] is
+/// the rest: bundled assets.
 ///
 /// That matters on an AirPlay speaker, which takes one audio stream at a time:
 /// with a second, muted player showing the picture, the speaker took the sound
-/// and the picture never moved (Hazel iPad + a Sonos, 2026-11-18).
+/// and the picture never moved (Hazel iPad + a Sonos, 2026-11-18). And on a
+/// Miracast TV, where a picture and a sound that leave one player together
+/// arrive together: a second player's picture, steered after the sound,
+/// lagged it on a Roku (PaperT, 2026-11-30).
 abstract class MediaTransport {
   /// Whether any recording player is playing right now — calibration's
   /// included. The synth defers rebuilding for a new speaker until this is
@@ -38,9 +42,9 @@ abstract class MediaTransport {
   }
 
   /// True while a recording's picture is showing on a TV instead of here: an
-  /// AirPlay screen on iOS (VideoTransportPlugin.swift, `external`), a
-  /// second screen on Android ([markPictureOnTv]). The video
-  /// window then says so rather than freezing on its last frame.
+  /// AirPlay screen on iOS, a second screen on Android (both report
+  /// `external`, VideoTransportPlugin). The video window then says so rather
+  /// than freezing on its last frame.
   static final ValueNotifier<bool> pictureOnTv = ValueNotifier(false);
   static final Set<Object> _onTv = {};
 
@@ -48,10 +52,6 @@ abstract class MediaTransport {
     onTv ? _onTv.add(player) : _onTv.remove(player);
     pictureOnTv.value = _onTv.isNotEmpty;
   }
-
-  /// For a picture shown on a TV by something other than a player: Android's
-  /// second screen (SecondScreen), driven by the video window.
-  static void markPictureOnTv(Object owner, bool onTv) => _setOnTv(owner, onTv);
 
   /// Open players that have a picture: while there is one, the speaker
   /// picker lists TVs first, since the picture can go to one.
@@ -170,7 +170,8 @@ class JustAudioTransport implements MediaTransport {
   }
 }
 
-/// One native AVPlayer for a file's sound, and its picture if it has one.
+/// One native player (AVPlayer, ExoPlayer) for a file's sound, and its
+/// picture if it has one.
 /// Create with [NativeTransport.open]; null where the platform has no such
 /// player.
 class NativeTransport implements MediaTransport {
@@ -209,8 +210,8 @@ class NativeTransport implements MediaTransport {
   }
 
   /// Opens [path] — with its picture, if [picture] and it has one — or null
-  /// when this platform has no native transport (Android today); the caller
-  /// keeps just_audio.
+  /// when there is no native transport (a test without the plugin); the
+  /// caller keeps just_audio.
   static Future<NativeTransport?> open(String path,
       {bool picture = true}) async {
     final Map<Object?, Object?>? info;

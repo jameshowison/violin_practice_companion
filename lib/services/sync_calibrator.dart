@@ -123,10 +123,11 @@ class SyncCalibrator {
   /// The recording path: the clip through the player recordings play
   /// through, each click's moment read off that player's own position.
   ///
-  /// On iOS that is the native player ([NativeTransport]), whose position
+  /// That is the native player ([NativeTransport]), whose position
   /// and wall-clock stamp are read together natively, so what this measures
-  /// is the route's delay beyond what AVPlayer already allows for — the same
-  /// clock the highlight and the video picture follow. just_audio elsewhere.
+  /// is the route's delay beyond what the player already allows for — the same
+  /// clock the highlight and the video picture follow. just_audio without it
+  /// (tests).
   static Future<List<double>> _recordingClicks() async {
     final path = await writeCalibrationClip(CalibrationClip.wavBytes());
     if (path == null) throw const _Failed('not available on this platform');

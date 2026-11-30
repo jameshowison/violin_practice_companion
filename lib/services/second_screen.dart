@@ -4,16 +4,16 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// A recording's picture on a second screen (Android): a TV reached by
-/// Miracast — Roku's "screen mirroring" — HDMI or USB-C, while the score
-/// stays on the device. The native half is
-/// `android/.../SecondScreenPlugin.kt`; iOS sends the picture to an AirPlay
-/// TV through the recording's own player instead (VideoTransportPlugin.swift).
+/// A second screen (Android): a TV reached by Miracast — Roku's "screen
+/// mirroring" — HDMI or USB-C, while the score stays on the device. The
+/// native half is `android/.../SecondScreenPlugin.kt`.
 ///
-/// While [screen] names a display, the video window hands its picture here
-/// ([show]) and keeps it in step with the sound ([sync], as it corrects its
-/// own muted player), and says "Playing on …" in its place. A missing native
-/// side (iOS, tests) just means [screen] stays null.
+/// While [screen] names a display, the recording's own player (one ExoPlayer
+/// for sound and picture, `NativeTransport`) draws its picture there, and the
+/// video window says "Playing on …" (`MediaTransport.pictureOnTv`). One
+/// player, so over Miracast picture and sound leave together and the TV keeps
+/// them in step, as on iOS an AirPlay TV does. A missing native side (iOS,
+/// tests) just means [screen] stays null.
 class SecondScreen {
   SecondScreen._();
 
@@ -36,6 +36,7 @@ class SecondScreen {
 
   static Future<void> setMirror(bool on) async {
     mirror.value = on;
+    unawaited(_sendMirror());
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_mirrorKey, on);
@@ -44,34 +45,16 @@ class SecondScreen {
     }
   }
 
-  /// How far ahead of the sound to show the TV's picture, for the connected
-  /// TV, in ms. Miracast and the TV can delay the picture more than the sound
-  /// (a Roku: visibly, all the time), which nothing on the device can
-  /// measure, so it is set by eye in the speaker sheet and kept per TV.
-  static final ValueNotifier<int> pictureLeadMs = ValueNotifier(0);
-  static const _leadPrefix = 'secondScreen.leadMs.';
-
-  static Future<void> setPictureLead(int ms) async {
-    final name = screen.value;
-    if (name == null) return;
-    pictureLeadMs.value = ms;
+  /// Tells the native side, which then keeps the picture off the TV while
+  /// mirroring (the TV shows the whole screen, video window included).
+  static Future<void> _sendMirror() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setInt('$_leadPrefix$name', ms);
-    } catch (_) {}
-  }
-
-  static Future<void> _loadLead(String? name) async {
-    if (name == null) {
-      pictureLeadMs.value = 0;
-      return;
+      await _channel.invokeMethod<void>('setMirror', {'on': mirror.value});
+    } on MissingPluginException {
+      // No second screens here.
+    } on PlatformException catch (e) {
+      debugPrint('[second_screen] setMirror failed: $e');
     }
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      if (screen.value == name) {
-        pictureLeadMs.value = prefs.getInt('$_leadPrefix$name') ?? 0;
-      }
-    } catch (_) {}
   }
 
   static StreamSubscription<Object?>? _sub;
@@ -84,6 +67,7 @@ class SecondScreen {
           final prefs = await SharedPreferences.getInstance();
           mirror.value = prefs.getBool(_mirrorKey) ?? false;
         } catch (_) {}
+        await _sendMirror();
       }());
     }
     _sub ??= _events.receiveBroadcastStream().listen((e) {
@@ -92,41 +76,12 @@ class SecondScreen {
         final name = e['name'] as String?;
         if (screen.value != name) {
           debugPrint('[second_screen] ${name ?? 'none'}');
-          unawaited(_loadLead(name));
         }
         screen.value = name;
       }
     }, onError: (Object _) {
       // No native side on this platform.
     });
-  }
-
-  /// Shows [path] on the second screen; false if there is none (or it
-  /// can't open there).
-  static Future<bool> show(String path) async {
-    try {
-      return await _channel.invokeMethod<bool>('show', {'path': path}) ?? false;
-    } on MissingPluginException {
-      return false;
-    } on PlatformException catch (e) {
-      debugPrint('[second_screen] show failed: $e');
-      return false;
-    }
-  }
-
-  /// Where the picture should be now, whether it should be moving, and how
-  /// fast; it seeks only when it has drifted.
-  static Future<void> sync(Duration position,
-      {required bool playing, required double speed}) async {
-    try {
-      await _channel.invokeMethod<void>('sync', {
-        'positionMs': position.inMilliseconds,
-        'playing': playing,
-        'speed': speed,
-      });
-    } on MissingPluginException {
-      // Nothing to keep in step.
-    }
   }
 
   /// Whether this platform has second screens at all (Android): set once the
@@ -140,14 +95,6 @@ class SecondScreen {
       return await _channel.invokeMethod<bool>('pick') ?? false;
     } on MissingPluginException {
       return false;
-    }
-  }
-
-  static Future<void> hide() async {
-    try {
-      await _channel.invokeMethod<void>('hide');
-    } on MissingPluginException {
-      // Nothing showing.
     }
   }
 }

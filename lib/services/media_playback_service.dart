@@ -120,7 +120,8 @@ class MediaPlaybackService extends PlaybackServiceBase {
   /// end on the same file is cheap: just_audio 0.10.6 keeps the loaded
   /// AVPlayerItem and only resets its `forwardPlaybackEndTime` (`load:` in
   /// its AudioPlayer.m). Dropping the clip (no end) loads a fresh item.
-  /// Android's ExoPlayer path is unchecked.
+  /// Android's native player re-sets its source, clipped, when the end moves
+  /// (VideoTransportPlugin.kt, `setEnd`).
   Future<void> _setSource({Duration? initialPosition}) {
     final end = _clipEndAudioSec;
     return _player.setSource(
@@ -132,9 +133,8 @@ class MediaPlaybackService extends PlaybackServiceBase {
 
   /// The loaded video's picture when the medium's own player shows it (see
   /// [MediaTransport]). Null for sound only — and for a video the overlay
-  /// must play itself: on Android, or a video that isn't the sound's own file
-  /// (the old two-file demos, merged into one file in the dev library on
-  /// 2026-11-18).
+  /// must play itself: one that isn't the sound's own file (the old two-file
+  /// demos, merged into one file in the dev library on 2026-11-18).
   final ValueNotifier<VideoPicture?> videoPicture = ValueNotifier(null);
 
   /// The native player for any recording that is a file, where the platform
