@@ -65,6 +65,31 @@ Measured 2026-11-30: the bundle is 268 MB, and a device downloads ~178 MB
 too, but not by much: a bigger model set means fetching models on first scan
 or a Play Asset Delivery pack.
 
+## Uploading from the command line
+
+```bash
+uv run scripts/play_upload.py --check                      # key works? list the tracks
+uv run scripts/play_upload.py --notes "What changed"       # -> internal testing
+uv run scripts/play_upload.py --track closed --notes "…"   # -> closed testing
+```
+
+It uploads what `play_build.sh` built, refuses if the bundle's versionCode
+isn't pubspec's, and replaces the track's release with this one. Google's
+API can't create an app or make its first upload, so the first bundle goes
+up by hand in Play Console. Until the app has been published, Play accepts
+only draft releases (`--status draft`, then roll out in the Console).
+
+One-time setup, the Play counterpart of the App Store Connect API key:
+1. Google Cloud console: a project, with the **Google Play Android Developer
+   API** enabled. Create a service account in it (no roles needed there),
+   then Keys ▸ Add key ▸ JSON.
+2. Store the JSON in 1Password as a **Document** named **"Google Play API"**
+   in the Private vault, then delete the download:
+   `op document create ~/Downloads/<file>.json --title "Google Play API" --vault Private`.
+3. Play Console ▸ Users and permissions ▸ Invite new users: the service
+   account's email, with access to Stringlings and the permission to release
+   to testing tracks (and production, later).
+
 ## Getting to production (personal account)
 
 A personal developer account created after November 2023 must run a **closed

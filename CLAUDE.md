@@ -490,8 +490,10 @@ there: playback, the tuner, calibration. Parity status: `docs/android-parity.md`
 **Google Play:** the Android package name is `app.stringlings` (iOS keeps
 `name.howison.violinPracticeCompanion`, as does the Kotlin namespace, so
 `am start` needs the activity's full name, `$ANDROID_ACTIVITY`). Build
-uploads with `bash scripts/play_build.sh` (upload key from 1Password); all of
-it is in `docs/google-play.md`.
+uploads with `bash scripts/play_build.sh` (upload key from 1Password) and
+send them with `uv run scripts/play_upload.py` (service account from
+1Password; the first upload has to be by hand); all of it is in
+`docs/google-play.md`.
 
 iOS and Android are the only targets: web, macOS, Linux and Windows were
 removed on 2026-11-17 (each would be a major port; reimplement from the Verovio
