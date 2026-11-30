@@ -32,6 +32,11 @@ bool isCupertino(BuildContext context) => switch (Theme.of(context).platform) {
 IconData audioOutputIcon(BuildContext context) =>
     isCupertino(context) ? Icons.airplay : Icons.speaker_group_outlined;
 
+/// What sends a file to a device nearby: AirDrop on Apple platforms,
+/// Quick Share on Android.
+String nearbyShareName(BuildContext context) =>
+    isCupertino(context) ? 'AirDrop' : 'Quick Share';
+
 /// A light tick for a selection change (a filter picked, a tab switched).
 /// A no-op where the platform has no haptics.
 void appSelectionHaptic() => HapticFeedback.selectionClick();

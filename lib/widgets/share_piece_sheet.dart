@@ -6,6 +6,7 @@ import '../models/piece.dart';
 import '../models/piece_media.dart';
 import '../services/piece_share.dart';
 import '../services/providers.dart';
+import '../ui/adaptive/adaptive.dart';
 
 /// Whether this platform can share a piece as a file.
 bool get sharePieceAvailable => pieceShareSupported;
@@ -139,7 +140,8 @@ class _SharePieceSheetState extends ConsumerState<_SharePieceSheet> {
             const SizedBox(height: 4),
             Text(
               'Sends the music and the recordings you pick. Open it on '
-              'another device with this app — AirDrop works nearby.',
+              'another device with this app — ${nearbyShareName(context)} '
+              'works nearby.',
               style: theme.textTheme.bodySmall,
             ),
             const SizedBox(height: 8),
