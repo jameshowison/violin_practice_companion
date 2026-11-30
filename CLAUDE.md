@@ -171,6 +171,29 @@ it as tap-by-label (`ui_tap "Choose from Photos"`, `ui_wait "Crop"`); set
 camera included: the Play Services scanner runs against the emulator's virtual
 camera scene (the app refuses the camera only on the iOS Simulator). Photos for the picker:
 `adb push x.png /sdcard/Pictures/` then broadcast `MEDIA_SCANNER_SCAN_FILE`.
+The picker sorts by file time, and `adb push` keeps the Mac's mtime, so `touch`
+the file on the device to make it the newest.
+
+**The photo-library scan flow is one command**, on the emulator or PaperT:
+`bash scripts/android_scan_flow.sh <serial|avd> <photo> --title T --measures N --fifths N`.
+It goes Add a piece ▸ Scan ▸ Choose from Photos ▸ picker ▸ uCrop (full frame) ▸
+recognition, prints each stage's time and the peak PSS, then reads the saved
+score back through run-as and checks it. It deletes the test photo afterwards,
+but the scanned piece stays in the library, so delete it before a dev-library
+sync. `--reference <musicxml>` compares the result with a corrected copy (the
+dev library's `scanned_pieces/<id>.musicxml`) bar by bar and voice by voice
+(`scripts/compare_musicxml.py`), and reports the differences without failing.
+Measured 2026-11-30 with a dev-library original of Go Tell Aunt Rhody, profile
+build. **The first scan after an install is slow** (presumably the models being
+copied out of the APK): dev-android took 166 s cold, then 26 s warm (staves 9 s,
+notes 13 s). PaperT took 51 s cold (staves 12 s, notes 33 s, peak PSS 1.6 GB);
+its warm time is unmeasured. Both read the title, 12 bars and three sharps,
+and 11 of 12 bars match the reference. Bar 1 is wrong differently by
+hardware: the fingering "2" above the first note was read as a half-note head.
+The emulator, like the original iPhone scan, stretched that C#5 to a half note,
+while PaperT added a B5 half in voice 2 at the same moment. So gate on bars,
+key and title, never on exact notes. In scripts, launch with
+`am start -n`: `monkey`'s launcher intent once did nothing on the emulator.
 
 Two uCrop traps: the frame resizes **only by its corners**, which sit inside the
 system back-gesture strip at the screen edge — drag them purely vertically (a
