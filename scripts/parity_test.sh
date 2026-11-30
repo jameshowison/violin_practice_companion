@@ -13,7 +13,8 @@
 # device whose library matters as the stringlings flavor. On such a device
 # (PaperT), pass --flavor windlings: that is a separate app with its own
 # bundle id and data, so Stringlings and its synced library are untouched.
-# Extra arguments go to flutter test. The log goes to build/parity/<device>.log;
+# PARITY_TEST=<file> runs another integration test with the same setup (a
+# one-off probe, say). Extra arguments go to flutter test. The log goes to build/parity/<device>.log;
 # measurements are its `[parity]` lines.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -88,7 +89,7 @@ trap '[[ -n "$GRANTER" ]] && kill "$GRANTER" 2>/dev/null' EXIT
 [[ -n "$FLAVOR" ]] && EXTRA+=(--flavor "$FLAVOR")
 LOG="$OUT/$(echo "$DEVICE" | tr ' /' '__').log"
 echo "▶ flutter test integration_test/platform_parity_test.dart -d $TARGET ${FLAVOR:+--flavor $FLAVOR}  (log: $LOG)"
-flutter test integration_test/platform_parity_test.dart -d "$TARGET" \
+flutter test "${PARITY_TEST:-integration_test/platform_parity_test.dart}" -d "$TARGET" \
   "${DEFINES[@]}" ${EXTRA[@]+"${EXTRA[@]}"} > "$LOG" 2>&1
 status=$?
 grep -E '^\[parity\]|^[0-9:]+ \+[0-9]+.*(: [A-Za-z]|tests passed|tests failed)|^Expected|^  Actual|^Skip' "$LOG" \

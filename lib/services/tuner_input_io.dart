@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:isolate';
 
 import 'package:audio_session/audio_session.dart';
@@ -105,14 +106,22 @@ class TunerInput implements TunerInputBase {
     _toWorker = await ready.future;
     if (_probeHz != null) _toWorker!.send(_probeHz!);
 
-    final pcm = await recorder.startStream(const RecordConfig(
+    final pcm = await recorder.startStream(RecordConfig(
       encoder: AudioEncoder.pcm16bits,
       sampleRate: sampleRate,
       numChannels: 1,
       autoGain: false,
       echoCancel: false,
       noiseSuppress: false,
-      androidConfig: AndroidRecordConfig(audioSource: AndroidAudioSource.mic),
+      // On Android, not the default (pause): that asks for media audio focus,
+      // so listening paused whatever was playing (the drone, another app's
+      // track), and any notification that took focus paused the microphone
+      // until it was given back (PaperT, 2026-11-30). On iOS the default
+      // stays: there `none` also sets an app-wide session preference, and
+      // the session is left alone (see above).
+      audioInterruption:
+          Platform.isAndroid ? AudioInterruptionMode.none : AudioInterruptionMode.pause,
+      androidConfig: const AndroidRecordConfig(audioSource: AndroidAudioSource.mic),
     ));
     _pcm = pcm.listen(
       (chunk) {

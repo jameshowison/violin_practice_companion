@@ -42,7 +42,8 @@ score checked against a corrected one). See CLAUDE.md, "Android emulator".
 |---|---|---|---|---|
 | AAC encode → decode (rendered score, recordings) | ✔ | ✔ | ✔ | 3 s, 440 Hz in, same length and pitch out |
 | Rendered score: render, then play by the player's clock | ✔ 320 ms | ✔ 1.4–3.5 s | ✔ 2.0 s | Clock at 0.935 for 100/107 bpm on all three |
-| Tuner mic at its sample rate | ✔ 1.035 | ✔ 1.007 | ✔ 1.016 | mic clock / wall clock. The simulator also heard the drone (316/362 frames at 440 Hz) through the Mac's speaker and mic. PaperT ran at volume 0, so hearing it is still to do |
+| Tuner mic at its sample rate, and (`--hear`) the drone heard | ✔ 1.035 | ✔ 1.007 | ✔ 1.011, 351/357 at 440 Hz | mic clock / wall clock. The simulator hears through the Mac's speaker and mic. PaperT first heard 9/357: see the audio-focus fix below |
+| Full calibration (`--hear`) | — | — | ✔ 61 ms, 10/10 clicks, spread 0.0 ms | The tablet's own speaker, through the new plugins |
 | Teacher demo: camera + mic → decodable video | skipped (no camera) | ✔ 8 kHz | ✔ 48 kHz | The 8 kHz was the emulator's virtual mic only |
 | Video shrink to 720p, sound intact | ✔ HEVC | ✔ H.264 | ✔ HEVC 1.5 s | Android had been falling back to 512×288. Fixed below |
 | Speaker route reported (speaker button shows) | ✔ | ✔ new | ✔ new | `AudioRoutePlugin.kt` |
@@ -101,6 +102,15 @@ Found by driving the Android UI (all fixed, 2026-11-30):
   `audioOutputIcon`/`nearbyShareName` in `lib/ui/adaptive`; the third is
   neutral wording.
 
+- **The tuner paused other audio, and could be paused by a notification.**
+  `record`'s default `audioInterruption: pause` asks Android for media audio
+  focus. Starting the tuner paused whatever was playing (in the test, the
+  drone, which then read as "not heard"), and any app that took focus for a
+  notification sound paused the tuner's microphone until it gave focus back.
+  On Android the tuner now records with `none`, as iOS already effectively
+  did (`manageAudioSession(false)`); iOS keeps the default, because there
+  `none` also sets an app-wide session preference.
+
 ## What can't be had
 
 - **AirPlay.** Apple's protocol, and Android has no AirPlay sender, so the
@@ -135,8 +145,6 @@ Found by driving the Android UI (all fixed, 2026-11-30):
 
 ## Still to check
 
-- PaperT with `--flavor windlings --hear`, volume up: speaker → mic, a full
-  calibration.
 - A Bluetooth speaker on PaperT: calibrate it, and check the cursor against
   the sound.
 - HE-AAC decode on hardware (`docs/plan.md`), and the decoder's anchor span on
