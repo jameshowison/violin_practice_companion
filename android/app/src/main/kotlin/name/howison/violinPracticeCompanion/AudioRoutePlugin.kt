@@ -178,6 +178,15 @@ class AudioRoutePlugin(
             else -> "Android${device.type}"
         }
 
+        /** The connected second screen's name (a Miracast TV), if any. */
+        private fun castScreenName(context: Context): String? {
+            val displays =
+                context.getSystemService(Context.DISPLAY_SERVICE) as android.hardware.display.DisplayManager
+            return displays
+                .getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION)
+                .firstOrNull()?.name
+        }
+
         fun describe(context: Context): Map<String, Any> {
             val device = mediaOutput(context)
             val type = portType(device)
@@ -185,6 +194,10 @@ class AudioRoutePlugin(
                 device == null -> ""
                 type == "Speaker" -> "Speaker"
                 type == "Receiver" -> "Receiver"
+                // Miracast sound goes out as "remote-submix", whatever the
+                // TV; named for the screen, each TV keeps its own delay
+                // (a Roku measured 235 ms; PaperT, 2026-11-30).
+                type == "Cast" -> castScreenName(context) ?: "Cast"
                 else -> device.productName?.toString() ?: type
             }
             val uid = when {

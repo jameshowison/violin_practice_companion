@@ -292,8 +292,12 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
 
     final playing = service.playbackState == PlaybackState.playing;
     if (_onSecondScreen) {
-      // The second screen's own player does the correcting.
-      final target = service.heardAudioPosition +
+      // The second screen's own player does the correcting. Steered to the
+      // position being SENT, not the one heard: over Miracast the TV's
+      // picture takes the same link, and the same delay, as the sound.
+      // Steered to the heard position it lagged the TV's sound by the whole
+      // calibrated delay (235 ms to a Roku, PaperT, 2026-11-30).
+      final target = service.rawAudioPosition +
           Duration(milliseconds: service.avOffsetMs);
       unawaited(SecondScreen.sync(target.isNegative ? Duration.zero : target,
           playing: playing, speed: service.playbackSpeed.value));
