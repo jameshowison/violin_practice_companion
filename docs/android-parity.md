@@ -48,6 +48,9 @@ score checked against a corrected one). See CLAUDE.md, "Android emulator".
 | Speaker route reported (speaker button shows) | ✔ | ✔ new | `AudioRoutePlugin.kt` |
 | Calibration mic envelope on the wall clock | ✔ | ✔ new | `AudioCalibrationPlugin.kt`, hardware timestamps |
 | Scan from photos (native picker + crop + OMR) | — | ✔ | `android_scan_flow.sh`; PaperT 51 s cold, emulator 26 s warm |
+| Open a `.stringlings` (SEND from the share sheet; VIEW from Downloads, warm and cold) | (earlier, `simctl openurl`) | ✔ | All three imported (`[share] imported …`); checked by hand with adb |
+| Links (`url_launcher`, privacy policy) | ✔ | ✔ | Opens Chrome; `launchUrl` needs no `<queries>` entry |
+| Speaker button → sheet → Change… | AirPlay sheet | ✔ | Android's system output switcher ("Media") opens |
 
 Hardware runs (PaperT with `--hear`, and the iPhone) are still to do. They
 are where speaker→mic, Bluetooth delay and the 8 kHz question get answered.
@@ -80,6 +83,22 @@ are where speaker→mic, Bluetooth delay and the 8 kHz question get answered.
   on it, so before this Android never learned a speaker's start-up delay, and
   the count-in's last beat ran early on slow speakers.
 
+Found by driving the Android UI (all fixed, 2026-11-30):
+
+- **Stale APKs.** A bare `flutter build apk` kept packaging the first build's
+  compiled Dart for over an hour (Gradle's merged `libapp.so` was never
+  refreshed). Use `scripts/android_build.sh`, which clears those copies and
+  checks that the new build stamp is in the APK (CLAUDE.md, "Installing on a
+  physical device").
+- **Action sheets clipped on a landscape phone.** A piece's long-press menu
+  ran past the sheet's 9/16 cap, leaving Share… under the gesture bar and
+  Hide or Delete unreachable. Sheets scroll now (`test/app_action_sheet_test.dart`).
+- **iOS words on Android:** the AirPlay glyph on the speaker button, "AirDrop
+  works nearby" in the share sheet, and the iOS settings path in the
+  calibrator's microphone error. The first two are now
+  `audioOutputIcon`/`nearbyShareName` in `lib/ui/adaptive`; the third is
+  neutral wording.
+
 ## What can't be had
 
 - **AirPlay.** Apple's protocol, and Android has no AirPlay sender, so the
@@ -100,8 +119,11 @@ are where speaker→mic, Bluetooth delay and the 8 kHz question get answered.
 - **Video playback.** iOS has one AVPlayer for sound and picture (one clock,
   and AirPlay takes one stream). Android has just_audio for the sound and a
   muted video_player for the picture, kept in step by corrective seeks
-  (`floating_video_overlay_io.dart`). It works, but has no parity test yet: a
-  picture-drift check would need frame timing from the overlay.
+  (`floating_video_overlay_io.dart`): the picture is pulled back whenever it
+  is more than 100 ms from the sound, so the worst case is bounded. It has no
+  parity test yet. Counting the overlay's corrective seeks over a long play
+  would show whether the two players drift often enough to make the picture
+  hitch.
 - **Calibration and playback trace** (`scripts/pull_sync_trace.sh`) is an iOS
   diagnostic. The Android plugin accepts the trace calls and records nothing.
 - **Audio session.** iOS needs one app-wide session set before anything plays
@@ -115,10 +137,6 @@ are where speaker→mic, Bluetooth delay and the 8 kHz question get answered.
   the demo's sample rate, shrink on a hardware encoder.
 - A Bluetooth speaker on PaperT: calibrate it, and check the cursor against
   the sound.
-- Opening a `.stringlings` from Files or Quick Share (VIEW intent):
-  `adb shell am start -a android.intent.action.VIEW -d file://… -t application/octet-stream`.
-- `url_launcher` links (Thanks screen): the manifest's `<queries>` lists only
-  PROCESS_TEXT.
 - HE-AAC decode on hardware (`docs/plan.md`), and the decoder's anchor span on
   a real recording (`docs/audio-sync-next-steps.md`).
 - The rule-2a smell `floating_video_overlay_io.dart:164`, which checks

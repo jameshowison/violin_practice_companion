@@ -234,7 +234,7 @@ class SyncCalibrator {
         started = true;
       } on PlatformException catch (e) {
         throw _Failed(e.code == 'permission'
-            ? 'microphone access is off (Settings › Privacy › Microphone)'
+            ? 'microphone access is off — allow it in Settings'
             : "couldn't start the microphone: ${e.message}");
       } on MissingPluginException {
         throw const _Failed('not available on this platform');
