@@ -92,6 +92,11 @@ def main():
                      "app's first bundle hasn't been uploaded by hand in Play Console yet, "
                      "or the service account hasn't been invited to the app "
                      "(Users and permissions).")
+        if e.resp.status == 403:
+            sys.exit("✘ Play says the service account has no permission for "
+                     f"{PACKAGE} ({e.reason}). Invite its email in Play Console "
+                     "▸ Users and permissions, with Stringlings and \"Release apps "
+                     "to testing tracks\"; a new invite can take a while to work.")
         raise
     try:
         print(f"▶ {PACKAGE} on Play now:")
