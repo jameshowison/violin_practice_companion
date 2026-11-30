@@ -18,6 +18,7 @@ import '../services/rendered_score_playback_service.dart';
 import '../services/sync_calibrator.dart';
 import '../services/teacher_recording_capture.dart';
 import '../services/video_shrinker.dart';
+import '../services/second_screen.dart';
 import '../ui/adaptive/adaptive.dart';
 import 'alignment_rating.dart';
 import 'practice_bar.dart' show PracticeToggleButton;
@@ -1305,16 +1306,23 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
                       ),
                     ],
                   ),
+                  const _TvMirrorSwitch(),
                   const SizedBox(height: 8),
-                  Text(
-                    // Uncalibrated, nothing is added: the player's position
-                    // already allows for the route
-                    // (AudioOutput.heardDelaySeconds).
-                    measuredMs != null
-                        ? 'Sound delay: $measuredMs ms (measured)'
-                        : 'Sound delay: allowed for by the player',
-                    key: const ValueKey('audio_sync_label'),
-                    style: text.bodyMedium,
+                  ValueListenableBuilder<bool>(
+                    valueListenable: SecondScreen.mirror,
+                    builder: (context, _, _) => Text(
+                      // Uncalibrated, nothing is added: the player's position
+                      // already allows for the route
+                      // (AudioOutput.heardDelaySeconds). Mirroring, nothing
+                      // is subtracted at all.
+                      SecondScreen.mirroring
+                          ? 'Sound delay: not needed while the TV shows the whole screen'
+                          : measuredMs != null
+                              ? 'Sound delay: $measuredMs ms (measured)'
+                              : 'Sound delay: allowed for by the player',
+                      key: const ValueKey('audio_sync_label'),
+                      style: text.bodyMedium,
+                    ),
                   ),
                   const SizedBox(height: 8),
                   // One tap calibrates the recording player on this speaker
@@ -1358,6 +1366,62 @@ class _AudioOutputSheetState extends ConsumerState<_AudioOutputSheet> {
           );
         },
       ),
+    );
+  }
+}
+
+/// While a second screen (a Miracast TV) is connected: the TV shows just the
+/// video, or the whole screen. Mirrored, everything is read off the TV.
+class _TvMirrorSwitch extends StatelessWidget {
+  const _TvMirrorSwitch();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: SecondScreen.available,
+      builder: (context, available, _) => !available
+          ? const SizedBox.shrink()
+          : ValueListenableBuilder<String?>(
+              valueListenable: SecondScreen.screen,
+              builder: (context, screen, _) => screen == null
+                  // The app can't connect a TV itself; this opens the
+                  // device's own picker (SecondScreen.pick).
+                  ? Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const ValueKey('tv_pick'),
+                        icon: const Icon(Icons.connected_tv, size: 18),
+                        label: const Text('Show on a TV…'),
+                        onPressed: SecondScreen.pick,
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        ValueListenableBuilder<bool>(
+                          valueListenable: SecondScreen.mirror,
+                          builder: (context, mirror, _) =>
+                              SwitchListTile.adaptive(
+                            key: const ValueKey('tv_mirror_switch'),
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('Show the whole screen on $screen'),
+                            subtitle: const Text(
+                                'The score and video both play on the TV. '
+                                'Read them there: this screen runs a little '
+                                'ahead.'),
+                            value: mirror,
+                            onChanged: SecondScreen.setMirror,
+                          ),
+                        ),
+                        TextButton.icon(
+                          key: const ValueKey('tv_stop'),
+                          icon: const Icon(Icons.tv_off, size: 18),
+                          label: Text('Stop showing on $screen…'),
+                          onPressed: SecondScreen.pick,
+                        ),
+                      ],
+                    ),
+            ),
     );
   }
 }

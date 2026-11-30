@@ -3,12 +3,14 @@ package name.howison.violinPracticeCompanion
 import android.app.Activity
 import android.app.Presentation
 import android.content.Context
+import android.content.Intent
 import android.graphics.Color
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.util.Log
 import android.view.Display
 import android.widget.FrameLayout
@@ -41,8 +43,14 @@ import kotlin.math.abs
  * only when it is more than 100 ms out.
  *
  * Channel `vpc/second_screen`: show {path} → bool; sync {positionMs, playing,
- * speed}; hide. Events on `vpc/second_screen/events`: {name} of the
- * presentation display, or {name: null} when there is none.
+ * speed}; hide; pick → bool. Events on `vpc/second_screen/events`: {name} of
+ * the presentation display, or {name: null} when there is none.
+ *
+ * Connecting to a TV can't be done by an app: starting a Miracast session
+ * needs CONFIGURE_WIFI_DISPLAY, a system permission. So [pick] opens the
+ * device's own picker, TCL's cast dialog where there is one (it also offers
+ * to stop casting), else Android's Cast settings; the connection then
+ * arrives as a new presentation display like any other.
  *
  * Registered by hand from [MainActivity], which sets [activity]: a
  * Presentation needs an activity's context.
@@ -119,6 +127,7 @@ class SecondScreenPlugin(
                 hide()
                 result.success(null)
             }
+            "pick" -> result.success(pick())
             else -> result.notImplemented()
         }
     }
@@ -142,6 +151,26 @@ class SecondScreenPlugin(
             shownPath = null
             false
         }
+    }
+
+    private fun pick(): Boolean {
+        val a = activity ?: return false
+        val candidates = listOf(
+            // TCL's own cast dialog (its Quick Settings tile's).
+            Intent("android.miracastcontrol.MEDIA_ROUTE_DIALOG"),
+            Intent(Settings.ACTION_CAST_SETTINGS),
+            Intent("android.settings.WIFI_DISPLAY_SETTINGS"),
+        )
+        for (intent in candidates) {
+            if (intent.resolveActivity(a.packageManager) == null) continue
+            try {
+                a.startActivity(intent)
+                return true
+            } catch (e: Exception) {
+                // Not exported, or gone: try the next.
+            }
+        }
+        return false
     }
 
     private fun hide() {

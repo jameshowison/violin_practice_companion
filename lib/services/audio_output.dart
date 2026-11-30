@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'media_transport.dart';
+import 'second_screen.dart';
 
 /// Which player a sync offset belongs to, and part of its stored key. Only the
 /// recording player is left: the rendered score plays through it too. There
@@ -90,6 +91,8 @@ class AudioOutput {
     if (_started) return;
     _started = true;
     unawaited(_loadCalibrations());
+    // A Miracast TV is an output too, and mirroring changes the delay rule.
+    SecondScreen.ensureStarted();
     _channel.setMethodCallHandler((call) async {
       if (call.method == 'routeChanged' && call.arguments is Map) {
         _set(AudioOutputRoute.fromMap(call.arguments as Map));
@@ -218,6 +221,10 @@ class AudioOutput {
   /// take[s] care of latency"). Subtracting iOS's estimate again counted it
   /// twice — ~2s on AirPlay — and calibrating only papered over that.
   static double heardDelaySeconds(AudioSyncSource source) {
+    // Mirroring to a TV, the screen being read is the TV's, which the link
+    // delays as much as the sound: subtracting the delay would put the
+    // cursor that much early there.
+    if (SecondScreen.mirroring) return 0;
     final ms = calibratedDelayMs(source);
     final s = ms != null ? ms / 1000 : 0.0;
     return s.clamp(-0.5, AudioOutputRoute.maxLatencySeconds);

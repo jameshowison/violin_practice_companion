@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// A recording's picture on a second screen (Android): a TV reached by
 /// Miracast — Roku's "screen mirroring" — HDMI or USB-C, while the score
@@ -22,12 +23,42 @@ class SecondScreen {
   /// The second screen's name while one is connected, else null.
   static final ValueNotifier<String?> screen = ValueNotifier(null);
 
+  /// Mirror the whole screen instead: no video window of our own on the TV,
+  /// so it shows the score, cursor and video just as the device does. For
+  /// someone who reads everything off the TV. Remembered.
+  static final ValueNotifier<bool> mirror = ValueNotifier(false);
+  static const _mirrorKey = 'secondScreen.mirror';
+
+  /// Mirroring to a TV right now: everything seen is on the TV, delayed by
+  /// the link as much as the sound is, so no delay is subtracted for it
+  /// (AudioOutput.heardDelaySeconds).
+  static bool get mirroring => mirror.value && screen.value != null;
+
+  static Future<void> setMirror(bool on) async {
+    mirror.value = on;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(_mirrorKey, on);
+    } catch (_) {
+      // Session-only then.
+    }
+  }
+
   static StreamSubscription<Object?>? _sub;
 
   /// Starts watching for a second screen; safe to call repeatedly.
   static void ensureStarted() {
+    if (_sub == null) {
+      unawaited(() async {
+        try {
+          final prefs = await SharedPreferences.getInstance();
+          mirror.value = prefs.getBool(_mirrorKey) ?? false;
+        } catch (_) {}
+      }());
+    }
     _sub ??= _events.receiveBroadcastStream().listen((e) {
       if (e is Map) {
+        available.value = true;
         final name = e['name'] as String?;
         if (screen.value != name) debugPrint('[second_screen] ${name ?? 'none'}');
         screen.value = name;
@@ -62,6 +93,20 @@ class SecondScreen {
       });
     } on MissingPluginException {
       // Nothing to keep in step.
+    }
+  }
+
+  /// Whether this platform has second screens at all (Android): set once the
+  /// native side has reported. Where it hasn't, there's nothing to offer.
+  static final ValueNotifier<bool> available = ValueNotifier(false);
+
+  /// Opens the device's own picker for a TV (or to stop casting to one); the
+  /// app can't connect one itself. False if there is no such picker.
+  static Future<bool> pick() async {
+    try {
+      return await _channel.invokeMethod<bool>('pick') ?? false;
+    } on MissingPluginException {
+      return false;
     }
   }
 

@@ -121,6 +121,7 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     widget.service.countInNotifier.addListener(_onCountIn);
     SecondScreen.ensureStarted();
     SecondScreen.screen.addListener(_updateSecondScreen);
+    SecondScreen.mirror.addListener(_updateSecondScreen);
     _updateSecondScreen();
   }
 
@@ -129,8 +130,10 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
   /// an AirPlay TV through the recording's own player.
   Future<void> _updateSecondScreen() async {
     final path = widget.service.videoPath;
-    final want =
-        _picture == null && path != null && SecondScreen.screen.value != null;
+    final want = _picture == null &&
+        path != null &&
+        SecondScreen.screen.value != null &&
+        !SecondScreen.mirror.value;
     if (want == _onSecondScreen) return;
     if (want) {
       if (!await SecondScreen.show(path)) return;
@@ -336,6 +339,7 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
   @override
   void dispose() {
     SecondScreen.screen.removeListener(_updateSecondScreen);
+    SecondScreen.mirror.removeListener(_updateSecondScreen);
     if (_onSecondScreen) {
       unawaited(SecondScreen.hide());
       MediaTransport.markPictureOnTv(this, false);
