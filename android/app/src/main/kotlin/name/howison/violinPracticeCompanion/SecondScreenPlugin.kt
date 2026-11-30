@@ -182,6 +182,7 @@ class SecondScreenPlugin(
     companion object {
         const val CHANNEL = "vpc/second_screen"
         private const val DRIFT_MS = 100L
+        private const val NUDGE_MS = 20L
         private const val JUMP_MS = 1000L
         private const val SEEK_SETTLE_MS = 1000L
     }
@@ -246,7 +247,9 @@ class SecondScreenPlugin(
                     Log.i("SecondScreen", "seek: ${drift} ms out at ${positionMs} ms")
                     seek(p, positionMs, now)
                 }
-                abs(drift) > DRIFT_MS / 2 ->
+                // From 20 ms: at 50 the picture parked a steady 40 ms behind
+                // (Roku, 2026-11-30), and a nudge this small can't be seen.
+                abs(drift) > NUDGE_MS ->
                     // -200 ms (behind) runs 10% fast: caught up in ~2 s.
                     rate = speed * (1f - (drift / 2000f).coerceIn(-0.1f, 0.1f))
             }

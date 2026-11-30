@@ -157,8 +157,24 @@ Found by driving the Android UI (all fixed, 2026-11-30):
 
 ## Still to check
 
-- The Roku: AirPlay video from Jamz, Miracast from PaperT (which device
-  type Miracast audio reports, and its calibrated delay).
+- **Miracast to the Roku (PaperT, 2026-11-30):** works. The TV shows just the
+  video, or the whole screen with the mirror switch. Miracast sound is
+  Android's `remote-submix` device, so the route takes the TV's name ("Roku
+  Streaming S-359") and each TV keeps its own calibration; it measured
+  235 ms, 10/10 clicks. "Show on a TV…" opens TCL's cast picker (an app
+  can't start Miracast itself). In video-only mode the TV picture follows the
+  position being *sent*: bow and notes matched in one session. After a
+  reconnect the picture lagged its sound by a constant amount, with the
+  device keeping the TV player within ~40 ms. So the Roku probably buffers
+  the picture longer in some sessions. Open: does a per-TV "TV picture
+  timing" value (speaker sheet) hold across sessions, or does it vary each
+  time?
+- **AirPlay video from iOS (Jamz) doesn't work as built:** the app's
+  play-and-record session allows only mirrored AirPlay (Apple QA1803), so the
+  sound went to the Roku and the picture stayed on the phone. The plan, on
+  hold: Screen Mirroring plus an external-display scene showing the same
+  AVPlayer's picture. `allowsExternalPlayback` (e5d16e3) should then go
+  back to false.
 
 - A Bluetooth speaker on PaperT: calibrate it, and check the cursor against
   the sound.

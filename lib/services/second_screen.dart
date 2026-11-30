@@ -44,6 +44,36 @@ class SecondScreen {
     }
   }
 
+  /// How far ahead of the sound to show the TV's picture, for the connected
+  /// TV, in ms. Miracast and the TV can delay the picture more than the sound
+  /// (a Roku: visibly, all the time), which nothing on the device can
+  /// measure, so it is set by eye in the speaker sheet and kept per TV.
+  static final ValueNotifier<int> pictureLeadMs = ValueNotifier(0);
+  static const _leadPrefix = 'secondScreen.leadMs.';
+
+  static Future<void> setPictureLead(int ms) async {
+    final name = screen.value;
+    if (name == null) return;
+    pictureLeadMs.value = ms;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('$_leadPrefix$name', ms);
+    } catch (_) {}
+  }
+
+  static Future<void> _loadLead(String? name) async {
+    if (name == null) {
+      pictureLeadMs.value = 0;
+      return;
+    }
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (screen.value == name) {
+        pictureLeadMs.value = prefs.getInt('$_leadPrefix$name') ?? 0;
+      }
+    } catch (_) {}
+  }
+
   static StreamSubscription<Object?>? _sub;
 
   /// Starts watching for a second screen; safe to call repeatedly.
@@ -60,7 +90,10 @@ class SecondScreen {
       if (e is Map) {
         available.value = true;
         final name = e['name'] as String?;
-        if (screen.value != name) debugPrint('[second_screen] ${name ?? 'none'}');
+        if (screen.value != name) {
+          debugPrint('[second_screen] ${name ?? 'none'}');
+          unawaited(_loadLead(name));
+        }
         screen.value = name;
       }
     }, onError: (Object _) {

@@ -1413,6 +1413,12 @@ class _TvMirrorSwitch extends StatelessWidget {
                             onChanged: SecondScreen.setMirror,
                           ),
                         ),
+                        ValueListenableBuilder<bool>(
+                          valueListenable: SecondScreen.mirror,
+                          builder: (context, mirror, _) => mirror
+                              ? const SizedBox.shrink()
+                              : const _TvPictureTiming(),
+                        ),
                         TextButton.icon(
                           key: const ValueKey('tv_stop'),
                           icon: const Icon(Icons.tv_off, size: 18),
@@ -1422,6 +1428,47 @@ class _TvMirrorSwitch extends StatelessWidget {
                       ],
                     ),
             ),
+    );
+  }
+}
+
+/// The TV's picture, earlier or later than its sound, set by eye: Miracast and
+/// the TV can delay the picture more than the sound, and nothing on the
+/// device can see by how much. Kept per TV (SecondScreen.pictureLeadMs).
+class _TvPictureTiming extends StatelessWidget {
+  const _TvPictureTiming();
+
+  static const _step = 40; // about a frame and a bit
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<int>(
+      valueListenable: SecondScreen.pictureLeadMs,
+      builder: (context, lead, _) => Row(
+        key: const ValueKey('tv_picture_timing'),
+        children: [
+          Expanded(
+            child: Text(
+              lead == 0
+                  ? 'TV picture: in step with the sound'
+                  : 'TV picture: ${lead.abs()} ms ${lead > 0 ? 'earlier' : 'later'}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+          ),
+          IconButton(
+            key: const ValueKey('tv_picture_later'),
+            tooltip: 'Picture later',
+            icon: const Icon(Icons.remove),
+            onPressed: () => SecondScreen.setPictureLead(lead - _step),
+          ),
+          IconButton(
+            key: const ValueKey('tv_picture_earlier'),
+            tooltip: 'Picture earlier (if it lags the sound)',
+            icon: const Icon(Icons.add),
+            onPressed: () => SecondScreen.setPictureLead(lead + _step),
+          ),
+        ],
+      ),
     );
   }
 }

@@ -301,7 +301,9 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
       // Steered to the heard position it lagged the TV's sound by the whole
       // calibrated delay (235 ms to a Roku, PaperT, 2026-11-30).
       final target = service.rawAudioPosition +
-          Duration(milliseconds: service.avOffsetMs);
+          Duration(
+              milliseconds:
+                  service.avOffsetMs + SecondScreen.pictureLeadMs.value);
       unawaited(SecondScreen.sync(target.isNegative ? Duration.zero : target,
           playing: playing, speed: service.playbackSpeed.value));
       return;
