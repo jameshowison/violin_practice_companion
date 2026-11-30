@@ -130,12 +130,21 @@ Found by driving the Android UI (all fixed, 2026-11-30):
 
 - **Video playback.** iOS has one AVPlayer for sound and picture (one clock,
   and AirPlay takes one stream). Android has just_audio for the sound and a
-  muted video_player for the picture, kept in step by corrective seeks
-  (`floating_video_overlay_io.dart`): the picture is pulled back whenever it
-  is more than 100 ms from the sound, so the worst case is bounded. It has no
-  parity test yet. Counting the overlay's corrective seeks over a long play
-  would show whether the two players drift often enough to make the picture
-  hitch.
+  muted video_player for the picture (`floating_video_overlay_io.dart`). That
+  picture used to be seeked whenever it was 100 ms out. A seek takes longer
+  than the 250 ms tick to land, so it seeked at every tick: 128 visible jumps
+  in 30 s. Now it is steered by speed (up to ±10%) and seeks only for jumps
+  over 1 s. Measured after: 0 seeks in 30 s, drift within ±25 ms (emulator,
+  2026-11-30).
+- **Video on a TV.** iOS: choosing an AirPlay screen (Apple TV, Roku, AirPlay
+  TV) in the speaker picker sends picture and sound there through the one
+  player (`allowsExternalPlayback`), while the score stays on the device.
+  Android: a Miracast, HDMI or USB-C screen is a presentation display, and
+  `SecondScreenPlugin.kt` shows the picture there with its own muted player,
+  steered the same way, while the sound (over Miracast) also reaches the TV.
+  Either way the video window says "Playing on <TV>". Emulator with a
+  simulated display: plays and pauses with the transport, 0 seeks in 30 s,
+  drift mostly 20–150 ms. Both still to try on the Roku.
 - **Calibration and playback trace** (`scripts/pull_sync_trace.sh`) is an iOS
   diagnostic. The Android plugin accepts the trace calls and records nothing.
 - **Audio session.** iOS needs one app-wide session set before anything plays
@@ -144,6 +153,9 @@ Found by driving the Android UI (all fixed, 2026-11-30):
   Kit, to be replaced with the camera app plus uCrop (`docs/doc_scanner_brief.md`).
 
 ## Still to check
+
+- The Roku: AirPlay video from Jamz, Miracast from PaperT (which device
+  type Miracast audio reports, and its calibrated delay).
 
 - A Bluetooth speaker on PaperT: calibrate it, and check the cursor against
   the sound.
