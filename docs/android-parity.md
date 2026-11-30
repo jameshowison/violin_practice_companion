@@ -38,22 +38,24 @@ score checked against a corrected one). See CLAUDE.md, "Android emulator".
 
 ## Results (2026-11-30)
 
-| Feature (native part) | iOS sim | Android emulator | Notes |
-|---|---|---|---|
-| AAC encode → decode (rendered score, recordings) | ✔ | ✔ | 3 s, 440 Hz in, same length and pitch out |
-| Rendered score: render, then play by the player's clock | ✔ 320 ms | ✔ 1.4–3.5 s | Clock at 0.935 for 100/107 bpm on both |
-| Tuner mic at its sample rate | ✔ 1.035 | ✔ 1.007 | mic clock / wall clock. The simulator also heard the drone (316/362 frames at 440 Hz) through the Mac's speaker and mic |
-| Teacher demo: camera + mic → decodable video | skipped (no camera) | ✔ | The emulator's mic records at **8 kHz**; check on hardware |
-| Video shrink to 720p, sound intact | ✔ HEVC | ✔ H.264 | Android had been falling back to 512×288. Fixed below |
-| Speaker route reported (speaker button shows) | ✔ | ✔ new | `AudioRoutePlugin.kt` |
-| Calibration mic envelope on the wall clock | ✔ | ✔ new | `AudioCalibrationPlugin.kt`, hardware timestamps |
-| Scan from photos (native picker + crop + OMR) | — | ✔ | `android_scan_flow.sh`; PaperT 51 s cold, emulator 26 s warm |
+| Feature (native part) | iOS sim | Android emulator | PaperT | Notes |
+|---|---|---|---|---|
+| AAC encode → decode (rendered score, recordings) | ✔ | ✔ | ✔ | 3 s, 440 Hz in, same length and pitch out |
+| Rendered score: render, then play by the player's clock | ✔ 320 ms | ✔ 1.4–3.5 s | ✔ 2.0 s | Clock at 0.935 for 100/107 bpm on all three |
+| Tuner mic at its sample rate | ✔ 1.035 | ✔ 1.007 | ✔ 1.016 | mic clock / wall clock. The simulator also heard the drone (316/362 frames at 440 Hz) through the Mac's speaker and mic. PaperT ran at volume 0, so hearing it is still to do |
+| Teacher demo: camera + mic → decodable video | skipped (no camera) | ✔ 8 kHz | ✔ 48 kHz | The 8 kHz was the emulator's virtual mic only |
+| Video shrink to 720p, sound intact | ✔ HEVC | ✔ H.264 | ✔ HEVC 1.5 s | Android had been falling back to 512×288. Fixed below |
+| Speaker route reported (speaker button shows) | ✔ | ✔ new | ✔ new | `AudioRoutePlugin.kt` |
+| Calibration mic envelope on the wall clock | ✔ | ✔ new | ✔ new | `AudioCalibrationPlugin.kt`, hardware timestamps; PaperT has no UNPROCESSED source, so MIC |
+| Scan from photos (native picker + crop + OMR) | — | ✔ | ✔ | `android_scan_flow.sh`; PaperT 51 s cold, emulator 26 s warm |
 | Open a `.stringlings` (SEND from the share sheet; VIEW from Downloads, warm and cold) | (earlier, `simctl openurl`) | ✔ | All three imported (`[share] imported …`); checked by hand with adb |
 | Links (`url_launcher`, privacy policy) | ✔ | ✔ | Opens Chrome; `launchUrl` needs no `<queries>` entry |
 | Speaker button → sheet → Change… | AirPlay sheet | ✔ | Android's system output switcher ("Media") opens |
 
-Hardware runs (PaperT with `--hear`, and the iPhone) are still to do. They
-are where speaker→mic, Bluetooth delay and the 8 kHz question get answered.
+PaperT ran with `--flavor windlings` (its Stringlings library untouched; the
+test app is uninstalled afterwards). Still to do with sound: PaperT with
+`--hear` (the drone heard, a full calibration), a Bluetooth speaker, and the
+iPhone.
 
 ## Fixed while getting here
 
@@ -133,8 +135,8 @@ Found by driving the Android UI (all fixed, 2026-11-30):
 
 ## Still to check
 
-- PaperT with `--flavor windlings --hear`: speaker → mic, a full calibration,
-  the demo's sample rate, shrink on a hardware encoder.
+- PaperT with `--flavor windlings --hear`, volume up: speaker → mic, a full
+  calibration.
 - A Bluetooth speaker on PaperT: calibrate it, and check the cursor against
   the sound.
 - HE-AAC decode on hardware (`docs/plan.md`), and the decoder's anchor span on
