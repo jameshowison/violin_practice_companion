@@ -10,6 +10,7 @@ import '../services/audio_output.dart';
 import '../services/media_playback_service.dart';
 import '../services/media_transport.dart';
 import '../services/playback_service_base.dart';
+import '../services/second_screen.dart';
 import 'video_window_mode.dart';
 
 /// The selected medium's video, in one of the places [VideoWindowMode] names:
@@ -77,6 +78,15 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
   static const _controlsLinger = Duration(seconds: 3);
   static const _driftThreshold = Duration(milliseconds: 100);
 
+  /// Drift beyond this is a jump (a seek in the transport) and is seeked;
+  /// anything smaller is taken up by running the picture a little fast or
+  /// slow. Seeking every time it was over [_driftThreshold] never caught up:
+  /// a seek takes longer than a tick to land, so the picture was ~200 ms
+  /// behind at every tick and seeked 128 times in 30 s, a visible jump each
+  /// time (Android emulator, 2026-11-30).
+  static const _jumpThreshold = Duration(milliseconds: 1000);
+  DateTime _seekedAt = DateTime.fromMillisecondsSinceEpoch(0);
+
   /// Shared with the full-screen page, which may see a reload.
   final _controller = ValueNotifier<VideoPlayerController?>(null);
   String? _loadedPath;
@@ -97,6 +107,9 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
   bool _tapShown = false;
   Timer? _controlsTimer;
 
+  /// The picture is on Android's second screen (a Miracast TV), not here.
+  bool _onSecondScreen = false;
+
   @override
   void initState() {
     super.initState();
@@ -106,6 +119,33 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     _syncTimer =
         Timer.periodic(const Duration(milliseconds: 250), (_) => _resync());
     widget.service.countInNotifier.addListener(_onCountIn);
+    SecondScreen.ensureStarted();
+    SecondScreen.screen.addListener(_updateSecondScreen);
+    _updateSecondScreen();
+  }
+
+  /// Moves the picture to a connected second screen, and back when it goes.
+  /// Only for the muted player here (Android): a native picture (iOS) goes to
+  /// an AirPlay TV through the recording's own player.
+  Future<void> _updateSecondScreen() async {
+    final path = widget.service.videoPath;
+    final want =
+        _picture == null && path != null && SecondScreen.screen.value != null;
+    if (want == _onSecondScreen) return;
+    if (want) {
+      if (!await SecondScreen.show(path)) return;
+      if (!mounted) return;
+      _controller.value?.pause();
+      setState(() => _onSecondScreen = true);
+      MediaTransport.markPictureOnTv(this, true);
+      _showStart();
+    } else {
+      await SecondScreen.hide();
+      MediaTransport.markPictureOnTv(this, false);
+      if (!mounted) return;
+      setState(() => _onSecondScreen = false);
+      _showStart();
+    }
   }
 
   @override
@@ -138,6 +178,7 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
   VideoPicture? get _picture => widget.service.videoPicture.value;
 
   void _maybeLoad() {
+    unawaited(_updateSecondScreen());
     if (_picture != null) {
       // Drop a second player left from a previous medium.
       final old = _controller.value;
@@ -151,6 +192,10 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     if (path == null || path == _loadedPath) return;
     _loadedPath = path;
     unawaited(_load(path));
+    if (_onSecondScreen) {
+      // A new medium: show it there in place of the old one.
+      unawaited(SecondScreen.show(path));
+    }
   }
 
   Future<void> _load(String path) async {
@@ -220,6 +265,11 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
       service.showPictureAt(at);
       return;
     }
+    if (_onSecondScreen) {
+      unawaited(SecondScreen.sync(at,
+          playing: false, speed: service.playbackSpeed.value));
+      return;
+    }
     if (controller!.value.isPlaying) controller.pause();
     controller.seekTo(at);
   }
@@ -241,27 +291,51 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     if (_heldForCountIn && !service.isSounding) return;
 
     final playing = service.playbackState == PlaybackState.playing;
+    if (_onSecondScreen) {
+      // The second screen's own player does the correcting.
+      final target = service.heardAudioPosition +
+          Duration(milliseconds: service.avOffsetMs);
+      unawaited(SecondScreen.sync(target.isNegative ? Duration.zero : target,
+          playing: playing, speed: service.playbackSpeed.value));
+      return;
+    }
     if (controller.value.isPlaying != playing) {
       playing ? controller.play() : controller.pause();
     }
 
     final speed = service.playbackSpeed.value;
-    if ((controller.value.playbackSpeed - speed).abs() > 0.001) {
-      controller.setPlaybackSpeed(speed);
+    var rate = speed;
+    if (playing) {
+      final target =
+          service.heardAudioPosition +
+          Duration(milliseconds: service.avOffsetMs);
+      final clampedTarget = target.isNegative ? Duration.zero : target;
+      final drift = controller.value.position - clampedTarget;
+      final settling = DateTime.now().difference(_seekedAt) < _jumpThreshold ||
+          controller.value.isBuffering;
+      if (settling) {
+        // A seek is still landing; its position means nothing yet.
+      } else if (drift.abs() > _jumpThreshold) {
+        _seekedAt = DateTime.now();
+        controller.seekTo(clampedTarget);
+      } else if (drift.abs() > _driftThreshold ~/ 2) {
+        // 200 ms behind runs 10% fast: caught up in about two seconds.
+        rate = speed *
+            (1 - (drift.inMilliseconds / 2000).clamp(-0.1, 0.1).toDouble());
+      }
     }
-
-    if (!playing) return;
-    final target =
-        service.heardAudioPosition +
-        Duration(milliseconds: service.avOffsetMs);
-    final clampedTarget = target.isNegative ? Duration.zero : target;
-    if ((controller.value.position - clampedTarget).abs() > _driftThreshold) {
-      controller.seekTo(clampedTarget);
+    if ((controller.value.playbackSpeed - rate).abs() > 0.001) {
+      controller.setPlaybackSpeed(rate);
     }
   }
 
   @override
   void dispose() {
+    SecondScreen.screen.removeListener(_updateSecondScreen);
+    if (_onSecondScreen) {
+      unawaited(SecondScreen.hide());
+      MediaTransport.markPictureOnTv(this, false);
+    }
     widget.service.countInNotifier.removeListener(_onCountIn);
     widget.service.videoPathNotifier.removeListener(_maybeLoad);
     widget.service.videoPicture.removeListener(_onPicture);
@@ -481,6 +555,8 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
                     ),
                   ),
           )
+        else if (_onSecondScreen)
+          _PictureOnTv(name: SecondScreen.screen.value)
         else if (controller != null && controller.value.isInitialized)
           FittedBox(
             fit: fit,
@@ -625,7 +701,10 @@ class _FullScreenVideo extends StatelessWidget {
 /// In place of the picture while it plays on a TV (AirPlay video): where it
 /// went, so a frozen frame isn't taken for a stuck player.
 class _PictureOnTv extends StatelessWidget {
-  const _PictureOnTv();
+  const _PictureOnTv({this.name});
+
+  /// The screen's name; the current audio route's (the AirPlay TV) if null.
+  final String? name;
 
   @override
   Widget build(BuildContext context) {
@@ -636,7 +715,7 @@ class _PictureOnTv extends StatelessWidget {
     return ValueListenableBuilder<AudioOutputRoute?>(
       valueListenable: AudioOutput.route,
       builder: (context, route, _) {
-        final name = route?.portName ?? '';
+        final name = this.name ?? route?.portName ?? '';
         return Padding(
           key: const ValueKey('video_on_tv'),
           padding: const EdgeInsets.all(4),

@@ -12,6 +12,7 @@ class MainActivity : FlutterActivity() {
     private var bundledAsset: BundledAssetPlugin? = null
     private var audioRoute: AudioRoutePlugin? = null
     private var audioCalibration: AudioCalibrationPlugin? = null
+    private var secondScreen: SecondScreenPlugin? = null
 
     // Registered by hand because they are app-local rather than pub packages —
     // GeneratedPluginRegistrant only knows about pubspec dependencies (which
@@ -29,6 +30,9 @@ class MainActivity : FlutterActivity() {
         audioRoute = AudioRoutePlugin(
             flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         audioCalibration = AudioCalibrationPlugin(
+            flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+            .also { it.activity = this }
+        secondScreen = SecondScreenPlugin(
             flutterEngine.dartExecutor.binaryMessenger, applicationContext)
             .also { it.activity = this }
     }
@@ -68,6 +72,9 @@ class MainActivity : FlutterActivity() {
         audioCalibration?.activity = null
         audioCalibration?.dispose()
         audioCalibration = null
+        secondScreen?.activity = null
+        secondScreen?.dispose()
+        secondScreen = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }

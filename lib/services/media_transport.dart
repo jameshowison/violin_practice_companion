@@ -38,7 +38,8 @@ abstract class MediaTransport {
   }
 
   /// True while a recording's picture is showing on a TV instead of here: an
-  /// AirPlay screen on iOS (VideoTransportPlugin.swift, `external`). The video
+  /// AirPlay screen on iOS (VideoTransportPlugin.swift, `external`), a
+  /// second screen on Android ([markPictureOnTv]). The video
   /// window then says so rather than freezing on its last frame.
   static final ValueNotifier<bool> pictureOnTv = ValueNotifier(false);
   static final Set<Object> _onTv = {};
@@ -47,6 +48,10 @@ abstract class MediaTransport {
     onTv ? _onTv.add(player) : _onTv.remove(player);
     pictureOnTv.value = _onTv.isNotEmpty;
   }
+
+  /// For a picture shown on a TV by something other than a player: Android's
+  /// second screen (SecondScreen), driven by the video window.
+  static void markPictureOnTv(Object owner, bool onTv) => _setOnTv(owner, onTv);
 
   /// Open players that have a picture: while there is one, the speaker
   /// picker lists TVs first, since the picture can go to one.
