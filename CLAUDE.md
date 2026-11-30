@@ -436,23 +436,49 @@ After each commit, **agents should run this quick checklist and flag anything th
 
 Suggested phrasing when something fails: *"Multi-platform smell: `<file>:<line>` does `<thing>`. Suggest moving it behind a façade (see `playback_service.dart` / `playback_service_io.dart` for the pattern)."*
 
-### Mobile build milestone (iOS done; Android on the emulator)
+### Mobile build milestone (iOS and Android both on physical devices)
 
 **iOS is done.** `flutter build ios --release` succeeds and installs on a physical
 phone with no source changes (signed automatically, team `V8MB2893V6`), so the
 `ios/Podfile` and `ios/Flutter/*.xcconfig` files already in the repo are now backed
 by a verified build rather than being speculative pod-install side effects.
 
-**Android** builds (`flutter build apk --debug`) and runs on the emulator — see
-"Android emulator" above; the Gradle workarounds for old plugins are in
-`android/build.gradle.kts`. Not yet tried on a physical phone or as a release build.
+**Android** runs on the emulator (see "Android emulator" above; the Gradle
+workarounds for old plugins are in `android/build.gradle.kts`), and since
+2026-11-30 on a physical tablet too. `flutter build apk --release`
+(`app-stringlings-release.apk`, ~308 MB, ~3 min) built with no source changes. It
+installed on **PaperT** (TCL NXTPAPER 14, Android 15, adb serial
+`987800972719184`) and opened to the library, with no crash in logcat. Release
+builds are still signed with the debug key (`signingConfig` in
+`android/app/build.gradle.kts`), which is fine for sideloading but not for a
+store. Not yet exercised on the device: playback, the tuner, a scan.
+`AudioRoutePlugin` and `AudioCalibrationPlugin` are still iOS-only.
 
-Still outstanding before any "v1 / feature freeze" moment: a physical-device Android
-build. iOS and Android are the only targets: web, macOS, Linux and Windows were
+iOS and Android are the only targets: web, macOS, Linux and Windows were
 removed on 2026-11-17 (each would be a major port; reimplement from the Verovio
 path if one is ever wanted).
 
 ### Installing on a physical device
+
+**Android (PaperT):** `device_install.sh` is iOS-only. Build, then install over the
+top with adb (`-r` keeps the app's data):
+```bash
+flutter build apk --release
+adb -s 987800972719184 install -r build/app/outputs/flutter-apk/app-stringlings-release.apk
+```
+For the dev library, install a **profile** build instead (`flutter build apk
+--profile`, `app-stringlings-profile.apk`). The sync uses `adb run-as`, which
+fails on a release build, while a profile build is debuggable but still AOT, so
+nearly as fast. It has the same signing key, so it installs over a release build
+without losing data. Then run `bash scripts/sync_dev_library.sh 987800972719184`.
+TCL traps, from setting the tablet up: Developer options isn't under
+Settings ▸ System, so search Settings for "USB debugging". The "currently in
+development mode — touch to close" notification turns developer mode **off** if
+you tap it. The USB menu's "Diagnosis mode" is a vendor port, not adb. While USB
+debugging is off, the Mac sees only an MTP interface and `adb devices` lists
+nothing.
+
+**iOS:**
 
 Use `scripts/device_install.sh` (defaults to the phone, `JamzJamzJamzz`; `Jamz` is accepted as shorthand). Two traps it
 exists to avoid — full reasoning in the README, "Installing on a physical device":

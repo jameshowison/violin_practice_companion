@@ -93,7 +93,7 @@ iOS requires an Apple developer account for device installation; on a free
 (personal) account the installed build stops launching after 7 days and has to be
 reinstalled. To put a build on a real phone or iPad, use `scripts/device_install.sh`
 — see [Installing on a physical
-device](#installing-on-a-physical-device) below. For the day-to-day simulator
+device](#installing-on-a-physical-device) below (Android devices are covered there too). For the day-to-day simulator
 loop, see [From a cold Mac to the app on the iPad
 simulator](#from-a-cold-mac-to-the-app-on-the-ipad-simulator) below.
 
@@ -382,6 +382,34 @@ stuck (it needs sudo):
 ```bash
 sudo log show --last 30m --predicate 'process == "remotepairingd" OR process == "CoreDeviceService"'
 ```
+
+### Android devices
+
+`scripts/device_install.sh` is iOS-only. On Android, build a release APK and
+install it over the top with adb (`-r` keeps the app's data):
+
+```bash
+flutter build apk --release
+adb devices -l                       # find the serial
+adb -s <serial> install -r build/app/outputs/flutter-apk/app-stringlings-release.apk
+```
+
+Release builds are signed with the debug key for now (`signingConfig` in
+`android/app/build.gradle.kts`): fine for sideloading, not for a store. First
+verified on 2026-11-30 on a TCL NXTPAPER 14 tablet (Android 15).
+
+To give the device the [dev library](#dev-library-the-same-pieces-and-media-on-every-dev-device),
+install a **profile** build instead (`flutter build apk --profile`, then
+`app-stringlings-profile.apk`). The sync uses `adb run-as`, which works only on a
+debuggable build. A profile build is debuggable but compiled ahead of time, so it
+runs nearly as fast as release.
+
+The device needs **USB debugging** on, and the Mac authorised on the tablet.
+If `adb devices` lists nothing while the device charges, USB debugging is off.
+`unauthorized` means you still have to accept the "Allow USB debugging?"
+prompt on the device. TCL hides Developer options outside Settings ▸ System,
+so search Settings for "USB debugging". TCL also shows a "development mode"
+notification that turns developer mode off if you tap it.
 
 ## TestFlight and the dev loop
 
