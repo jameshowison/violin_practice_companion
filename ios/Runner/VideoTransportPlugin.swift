@@ -15,9 +15,15 @@ import UIKit
 /// a picture in step with a route's own delay, which the two-player version
 /// imitated with corrective seeks.
 ///
-/// The picture stays on the device (`allowsExternalPlayback = false`); sending
-/// it to an Apple TV is future work. The audio session is the app's own
-/// (AudioCalibrationPlugin.applyAppSession) and is not touched here.
+/// A player with a picture may send it to an AirPlay screen (an Apple TV, a
+/// Roku, an AirPlay TV): `allowsExternalPlayback`, so choosing one in the
+/// speaker picker moves the picture and the sound there together, kept in
+/// step by AVFoundation, while the score stays on the device and follows this
+/// player's clock as ever. The texture gets no frames meanwhile, so events
+/// carry `external` and the overlay says where the picture went. Audio-only
+/// players keep it off: to an AirPlay speaker they are unchanged. The audio
+/// session is the app's own (AudioCalibrationPlugin.applyAppSession) and is
+/// not touched here.
 ///
 /// Audio-only recordings and the calibration's click clip play through it too
 /// (`picture: false`), so every recording, and the calibration that measures
@@ -30,7 +36,7 @@ import UIKit
 /// rate}; pause {id}; seek {id, ms}; setRate {id, rate}; setEnd {id, ms|null};
 /// clock {id} → {positionUs, rate, wallUs}; dispose {id}.
 /// Events on `vpc/video_transport/events`: {id, positionUs, rate, completed,
-/// wallUs} whenever the timeline changes, and twice a second while it runs,
+/// wallUs, external} whenever the timeline changes, and twice a second while it runs,
 /// so Dart can extrapolate the position between them. `wallUs` is the Unix
 /// wall clock in microseconds, read at the same moment as the position — the
 /// clock Dart's DateTime.now() and the calibration mic's stamps are on.
@@ -144,6 +150,8 @@ private class VideoTransport: NSObject, FlutterTexture {
   private var item: AVPlayerItem?
   private var output: AVPlayerItemVideoOutput?
   private var textureId: Int64 = -1
+  /// Has a picture: may play it on an AirPlay screen (see the class note).
+  private var hasPicture = false
   private var displayLink: CADisplayLink?
   private var latest: CVPixelBuffer?
   private var observations: [NSKeyValueObservation] = []
@@ -224,6 +232,7 @@ private class VideoTransport: NSObject, FlutterTexture {
     // Slowed down, keep the pitch — as just_audio does (UriAudioSource.m).
     item.audioTimePitchAlgorithm = .timeDomain
     self.item = item
+    hasPicture = picture
     if picture { attachPicture(to: item) }
     setUpPlayer()
     player.replaceCurrentItem(with: item)
@@ -248,13 +257,18 @@ private class VideoTransport: NSObject, FlutterTexture {
 
   /// The player's settings and its own observer; again for a rebuilt one.
   private func setUpPlayer() {
-    player.allowsExternalPlayback = false
+    player.allowsExternalPlayback = hasPicture
+    player.usesExternalPlaybackWhileExternalScreenIsActive = hasPicture
     player.actionAtItemEnd = .pause
     observations.forEach { $0.invalidate() }
     observations = [player.observe(\.timeControlStatus) { [weak self] p, _ in
       guard let self = self, p === self.player else { return }
       let status = ["paused", "waiting", "playing"][min(p.timeControlStatus.rawValue, 2)]
       self.trace("timeControl \(status) why=\(p.reasonForWaitingToPlay?.rawValue ?? "-")")
+      self.report()
+    }, player.observe(\.isExternalPlaybackActive) { [weak self] p, _ in
+      guard let self = self, p === self.player else { return }
+      self.trace("external playback \(p.isExternalPlaybackActive ? "on" : "off")")
       self.report()
     }]
   }
@@ -434,6 +448,7 @@ private class VideoTransport: NSObject, FlutterTexture {
     event["id"] = id
     event["completed"] = completed
     event["failed"] = failed
+    event["external"] = player.isExternalPlaybackActive
     plugin?.emit(event)
   }
 

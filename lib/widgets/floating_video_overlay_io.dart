@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:video_player/video_player.dart';
 
+import '../services/audio_output.dart';
 import '../services/media_playback_service.dart';
 import '../services/media_transport.dart';
 import '../services/playback_service_base.dart';
@@ -466,14 +467,19 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
       children: [
         const ColoredBox(color: Colors.black),
         if (picture != null)
-          FittedBox(
-            fit: fit,
-            clipBehavior: Clip.hardEdge,
-            child: SizedBox(
-              width: 160 * picture.aspectRatio,
-              height: 160,
-              child: _NativePicture(picture),
-            ),
+          ValueListenableBuilder<bool>(
+            valueListenable: MediaTransport.pictureOnTv,
+            builder: (context, onTv, _) => onTv
+                ? const _PictureOnTv()
+                : FittedBox(
+                    fit: fit,
+                    clipBehavior: Clip.hardEdge,
+                    child: SizedBox(
+                      width: 160 * picture.aspectRatio,
+                      height: 160,
+                      child: _NativePicture(picture),
+                    ),
+                  ),
           )
         else if (controller != null && controller.value.isInitialized)
           FittedBox(
@@ -612,6 +618,42 @@ class _FullScreenVideo extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// In place of the picture while it plays on a TV (AirPlay video): where it
+/// went, so a frozen frame isn't taken for a stuck player.
+class _PictureOnTv extends StatelessWidget {
+  const _PictureOnTv();
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(context)
+        .textTheme
+        .bodySmall
+        ?.copyWith(color: Colors.white70);
+    return ValueListenableBuilder<AudioOutputRoute?>(
+      valueListenable: AudioOutput.route,
+      builder: (context, route, _) {
+        final name = route?.portName ?? '';
+        return Padding(
+          key: const ValueKey('video_on_tv'),
+          padding: const EdgeInsets.all(4),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.tv, color: Colors.white70),
+                const SizedBox(height: 4),
+                Text(name.isEmpty ? 'Playing on the TV' : 'Playing on $name',
+                    textAlign: TextAlign.center, style: style),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

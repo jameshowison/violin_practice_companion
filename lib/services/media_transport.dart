@@ -37,6 +37,22 @@ abstract class MediaTransport {
     anyPlaying.value = _playing.isNotEmpty;
   }
 
+  /// True while a recording's picture is showing on a TV instead of here: an
+  /// AirPlay screen on iOS (VideoTransportPlugin.swift, `external`). The video
+  /// window then says so rather than freezing on its last frame.
+  static final ValueNotifier<bool> pictureOnTv = ValueNotifier(false);
+  static final Set<Object> _onTv = {};
+
+  static void _setOnTv(Object player, bool onTv) {
+    onTv ? _onTv.add(player) : _onTv.remove(player);
+    pictureOnTv.value = _onTv.isNotEmpty;
+  }
+
+  /// Open players that have a picture: while there is one, the speaker
+  /// picker lists TVs first, since the picture can go to one.
+  static bool get anyPicture => _pictures.isNotEmpty;
+  static final Set<Object> _pictures = {};
+
   /// Gives the player its file, stopping by itself at [end] (null: the
   /// file's end), positioned at [initialPosition].
   Future<void> setSource(
@@ -183,6 +199,7 @@ class NativeTransport implements MediaTransport {
 
   NativeTransport._(this._id, this._duration, VideoPicture? picture)
       : _picture = ValueNotifier(picture) {
+    if (picture != null) MediaTransport._pictures.add(this);
     _sub = _eventStream!.where((e) => e['id'] == _id).listen(_onEvent);
   }
 
@@ -245,6 +262,9 @@ class NativeTransport implements MediaTransport {
     if (completed != _completed) {
       _completed = completed;
       _changes.add(null);
+    }
+    if (_picture.value != null) {
+      MediaTransport._setOnTv(this, e['external'] == true);
     }
     final failed = e['failed'] == true;
     if (failed != _failed) {
@@ -356,6 +376,8 @@ class NativeTransport implements MediaTransport {
   Future<void> dispose() async {
     if (_disposed) return;
     MediaTransport._setPlaying(this, false);
+    MediaTransport._setOnTv(this, false);
+    MediaTransport._pictures.remove(this);
     await _sub.cancel();
     _picture.value = null;
     await _call('dispose');

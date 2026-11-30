@@ -35,8 +35,10 @@ public class AudioRoutePlugin: NSObject, FlutterPlugin {
     case "getRoute":
       result(Self.describe())
     case "showPicker":
+      // TVs first while a video is open: its picture can go to one.
+      let video = (call.arguments as? [String: Any])?["video"] as? Bool ?? false
       DispatchQueue.main.async { [weak self] in
-        result(self?.showPicker() ?? false)
+        result(self?.showPicker(video: video) ?? false)
       }
     default:
       result(FlutterMethodNotImplemented)
@@ -50,7 +52,7 @@ public class AudioRoutePlugin: NSObject, FlutterPlugin {
   /// arrives through [routeChanged] like any other.
   private var picker: AVRoutePickerView?
 
-  private func showPicker() -> Bool {
+  private func showPicker(video: Bool) -> Bool {
     if picker == nil {
       let window = UIApplication.shared.connectedScenes
         .compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
@@ -64,6 +66,7 @@ public class AudioRoutePlugin: NSObject, FlutterPlugin {
       root.addSubview(p)
       picker = p
     }
+    picker?.prioritizesVideoDevices = video
     guard let button = picker?.subviews.compactMap({ $0 as? UIButton }).first
     else { return false }
     button.sendActions(for: .touchUpInside)

@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'media_transport.dart';
+
 /// Which player a sync offset belongs to, and part of its stored key. Only the
 /// recording player is left: the rendered score plays through it too. There
 /// was a `score` one for the live synth until that was removed (2026-11-20);
@@ -133,7 +135,9 @@ class AudioOutput {
   /// picker on this platform.
   static Future<bool> showPicker() async {
     try {
-      return await _channel.invokeMethod<bool>('showPicker') ?? false;
+      return await _channel.invokeMethod<bool>(
+              'showPicker', {'video': MediaTransport.anyPicture}) ??
+          false;
     } on MissingPluginException {
       return false;
     } on PlatformException catch (e) {
