@@ -63,6 +63,12 @@ underlined in the string's colour, with three bars selected for practice.*
 - Contain any sheet music — you supply your own legally purchased book
 - Make editorial choices about fingerings — it computes first-position
   fingerings from music theory, independently of any published edition
+- Cast to a Chromecast or Google TV. Google's Cast library is closed code,
+  which this GPL app can't include (`docs/google-cast.md`). On Android a TV
+  is reached over **Miracast** (a Roku's screen mirroring, for example), or
+  by an HDMI or USB-C cable. Pixels have no Miracast. Bluetooth speakers
+  work as an ordinary sound output; calibrate one once for the score to
+  stay in step.
 
 ## Philosophy
 
