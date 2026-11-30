@@ -92,7 +92,7 @@ if [[ -n "$ANDROID" ]]; then
     echo "  a flutter run was attached (pid $(tr '\n' ' ' <<<"$ATTACHED")); the stop ended its session and a"
     echo "  hot restart won't merge — quit it (echo q > /tmp/flutter_ctl_android) and start a new flutter run"
   else
-    echo "  $ADB -s $SERIAL shell monkey -p $BUNDLE -c android.intent.category.LAUNCHER 1"
+    echo "  $ADB -s $SERIAL shell monkey -p $ANDROID_PKG -c android.intent.category.LAUNCHER 1"
     echo "  or a flutter run -d $SERIAL (CLAUDE.md, \"Android emulator\")"
   fi
 elif [[ -n "$SIM" ]]; then

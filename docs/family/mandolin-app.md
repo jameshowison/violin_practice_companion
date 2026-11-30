@@ -11,10 +11,14 @@ An experiment on `next_gen` (step 5b in
 [`../libraries-migration.md`](../libraries-migration.md)). One codebase, one
 Runner, and two installable apps that can sit side by side on one phone:
 
-| Flavor | Name on the home screen | iOS bundle id / Android applicationId | Instruments |
-|---|---|---|---|
-| `stringlings` (default) | Stringlings | `name.howison.violinPracticeCompanion` (unchanged) | violin, viola |
-| `mandolin` | Mandolings | `name.howison.violinPracticeCompanion.mandolin` | mandolin only |
+| Flavor | Name on the home screen | iOS bundle id | Android applicationId | Instruments |
+|---|---|---|---|---|
+| `stringlings` (default) | Stringlings | `name.howison.violinPracticeCompanion` (unchanged) | `app.stringlings` | violin, viola |
+| `mandolin` | Mandolings | `name.howison.violinPracticeCompanion.mandolin` | `app.stringlings.mandolin` | mandolin only |
+
+The Android ids moved to `app.stringlings` on 2026-11-30, before the first
+Play upload (docs/google-play.md); iOS keeps its ids, which App Store Connect
+already holds.
 
 The user chose flavors over a separate `apps/mandolin` target: it proves the
 product split with almost no native work, and leaves the bigger move (below)

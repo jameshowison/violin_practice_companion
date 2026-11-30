@@ -44,15 +44,17 @@ if [[ ! -s "$CLIP" ]]; then
     || { echo "ffmpeg failed" >&2; exit 1; }
 fi
 
-BUNDLE="name.howison.violinPracticeCompanion"
+SUFFIX=""
 case "$FLAVOR" in
   ""|stringlings) ;;
-  mandolin) BUNDLE="$BUNDLE.mandolin" ;;
-  windlings) BUNDLE="$BUNDLE.windlings" ;;
+  mandolin) SUFFIX=".mandolin" ;;
+  windlings) SUFFIX=".windlings" ;;
   *) echo "unknown flavor $FLAVOR" >&2; exit 1 ;;
 esac
+BUNDLE="name.howison.violinPracticeCompanion$SUFFIX"   # iOS bundle id
 
 source scripts/dev_library_android.sh
+APP_ID="$ANDROID_PKG$SUFFIX"                           # Android applicationId
 DEFINES=()
 GRANTER=""
 if android_resolve "$DEVICE"; then
@@ -63,8 +65,8 @@ if android_resolve "$DEVICE"; then
   DEFINES+=(--dart-define=PARITY_VIDEO=/data/local/tmp/parity/clip_1080p.mp4)
   # flutter test installs the app itself, so grant as soon as it exists.
   ( for _ in $(seq 1 600); do
-      if android_adb shell pm grant "$BUNDLE" android.permission.RECORD_AUDIO 2>/dev/null &&
-         android_adb shell pm grant "$BUNDLE" android.permission.CAMERA 2>/dev/null; then
+      if android_adb shell pm grant "$APP_ID" android.permission.RECORD_AUDIO 2>/dev/null &&
+         android_adb shell pm grant "$APP_ID" android.permission.CAMERA 2>/dev/null; then
         # A reinstall can revoke them again; keep granting for a while.
         sleep 2
       else
@@ -98,7 +100,7 @@ flutter test "${PARITY_TEST:-integration_test/platform_parity_test.dart}" -d "$T
 status=$?
 # A flavor's test app is ours to remove; the stringlings app never is.
 if [[ -n "$FLAVOR" && "$FLAVOR" != stringlings && -n "${SERIAL:-}" ]]; then
-  android_adb uninstall "$BUNDLE" >/dev/null 2>&1 || true
+  android_adb uninstall "$APP_ID" >/dev/null 2>&1 || true
 fi
 grep -E '^\[parity\]|^[0-9:]+ \+[0-9]+.*(: [A-Za-z]|tests passed|tests failed)|^Expected|^  Actual|^Skip' "$LOG" \
   | grep -v ': loading ' | sed 's/^/  /'

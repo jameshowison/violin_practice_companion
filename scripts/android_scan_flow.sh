@@ -95,7 +95,7 @@ BEFORE="$(newest_piece)"
 step "launch"
 android_adb shell am force-stop "$PKG"
 # `am start`, not monkey: monkey's launcher intent silently did nothing on the emulator.
-android_adb shell am start -W -n "$PKG/.MainActivity" >/dev/null || fail "launch failed"
+android_adb shell am start -W -n "$PKG/$ANDROID_ACTIVITY" >/dev/null || fail "launch failed"
 ui_wait "Add a piece" 60 || fail "the piece list never appeared"
 
 step "Add a piece ▸ Scan a page ▸ Choose from Photos"

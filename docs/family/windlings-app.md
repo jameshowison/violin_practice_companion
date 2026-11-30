@@ -14,9 +14,9 @@ recorder. Everything string-specific is off. Step W2 added the fingering
 chart, the hole diagram, the fingering side panel and the colour lane
 (below, "Step W2").
 
-| Flavor | Name on the home screen | iOS bundle id / Android applicationId | Instruments |
-|---|---|---|---|
-| `windlings` | Windlings | `name.howison.violinPracticeCompanion.windlings` | recorder only |
+| Flavor | Name on the home screen | iOS bundle id | Android applicationId | Instruments |
+|---|---|---|---|---|
+| `windlings` | Windlings | `name.howison.violinPracticeCompanion.windlings` | `app.stringlings.windlings` | recorder only |
 
 ## Running it
 

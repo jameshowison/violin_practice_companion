@@ -1,0 +1,85 @@
+# Google Play
+
+How the Android app gets to Google Play. Started 2026-11-30, with the first
+upload (version 1.1.0, versionCode 7).
+
+## Identity
+
+- **Package name: `app.stringlings`** (reversed stringlings.app). Play never
+  lets it change after the first upload. The editions would be
+  `app.stringlings.mandolin` and `app.stringlings.windlings`, as separate
+  listings.
+- It is only the `applicationId`. The Kotlin `namespace`, where
+  `MainActivity` lives, stays `name.howison.violinPracticeCompanion`, and so
+  does the iOS bundle id (App Store Connect already holds it). So launch by
+  the activity's full name, as `$ANDROID_ACTIVITY` in
+  `scripts/dev_library_android.sh` does:
+  `am start -n app.stringlings/name.howison.violinPracticeCompanion.MainActivity`.
+  `app.stringlings/.MainActivity` doesn't exist.
+- Devices that had the app before the change (PaperT, the AVDs) still have
+  the old package as a separate app, library and all. Sync the dev library
+  into the new one (`scripts/sync_dev_library.sh`), then uninstall the old
+  one: `adb uninstall name.howison.violinPracticeCompanion`.
+
+## Signing
+
+Play App Signing: Google holds the app signing key and re-signs what users
+download. We sign uploads with the **upload key**, kept only in 1Password:
+Private vault, item **"Google Play upload key"**. The item holds the keystore
+(attached under the section "upload-keystore" as `jks`, so
+`op://Private/Google Play upload key/upload-keystore/jks`), its `password`
+(store and key alike) and the alias `upload`. RSA 4096, valid to 2054.
+Upload certificate SHA-256:
+`60:5A:F6:6D:61:11:87:B7:FC:F6:FF:C5:89:4E:A1:06:6F:01:71:54:6B:59:53:E5:E0:B0:D1:7B:73:87:48:E0`.
+If it is ever lost, Play Console can reset the upload key (App integrity),
+because Google, not we, holds the key users see.
+
+Consequences:
+- A Play install and a sideloaded APK have different signers, so neither can
+  update the other. PaperT stays on sideloaded profile builds
+  (`scripts/android_build.sh`, debug key).
+- Without the upload key a release build falls back to the debug key
+  (`android/app/build.gradle.kts`), which Play refuses at upload. So it
+  can't reach the store by mistake.
+
+## Building an upload
+
+```bash
+bash scripts/play_build.sh        # Touch ID for 1Password
+```
+
+It reads the key into a temp dir (deleted on exit), builds
+`build/app/outputs/bundle/stringlingsRelease/app-stringlings-release.aab`,
+checks that the bundle carries the Dart just compiled (the stale `libapp.so`
+trap, CLAUDE.md "Installing on a physical device") and that its signer is the
+upload key, and estimates the per-device download with bundletool
+(`~/.local/share/bundletool/bundletool.jar`, from Google's GitHub releases).
+
+**Bump the versionCode** (`version: x.y.z+N` in `pubspec.yaml`) before each
+upload: Play refuses one it has seen. iOS and Android share the number, and
+that's fine as long as it only goes up.
+
+Measured 2026-11-30: the bundle is 268 MB, and a device downloads ~178 MB
+(arm64; the OMR models are ~142 MB of it). Play's base-module limit is
+500 MB. Above 200 MB, Play warns users on mobile data, so we're under that
+too, but not by much: a bigger model set means fetching models on first scan
+or a Play Asset Delivery pack.
+
+## Getting to production (personal account)
+
+A personal developer account created after November 2023 must run a **closed
+test with at least 12 testers, opted in continuously for 14 days**, before it
+can apply for production access. Order:
+
+1. Play Console: create the app (free, Education), Play App Signing on.
+2. Internal testing: upload the bundle, add yourself, install from Play.
+3. Closed testing: 12+ testers for 14 days.
+4. Store listing, Data safety, content rating, then apply for production.
+
+Data safety: the app collects nothing (as on iOS, docs/privacy.md). But the
+document scanner (`flutter_doc_scanner`, ML Kit via Play Services) sends
+usage logs to Google (`firebaselogging.googleapis.com`, no images). Weigh how
+to declare that when filling in the form.
+
+Target API: Play wants API 36 for new apps (since 2026-08-31). The bundle
+targets 36 (`flutter.targetSdkVersion` in Flutter 3.44), minimum 24.

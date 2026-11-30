@@ -19,7 +19,10 @@
 # uid can read once it is world-readable.
 
 ADB="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
-ANDROID_PKG="name.howison.violinPracticeCompanion"
+ANDROID_PKG="app.stringlings"   # the applicationId; iOS keeps name.howison.…
+# MainActivity's class stays in the Kotlin namespace, so `am start -n` needs it
+# in full: "$ANDROID_PKG/.MainActivity" would look in app.stringlings.
+ANDROID_ACTIVITY="name.howison.violinPracticeCompanion.MainActivity"
 ANDROID_PREFS="shared_prefs/FlutterSharedPreferences.xml"
 
 # Sets SERIAL and returns 0 if $1 names a connected Android device; returns 1

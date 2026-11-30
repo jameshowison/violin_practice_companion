@@ -15,8 +15,11 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "name.howison.violinPracticeCompanion"
+        // The Play package name, for good: Play never lets it change after the
+        // first upload. Reversed stringlings.app. It differs from `namespace`
+        // (the Kotlin package, where MainActivity lives) and from the iOS
+        // bundle id, which keep the old name (2026-11-30, before any upload).
+        applicationId = "app.stringlings"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion
@@ -46,11 +49,27 @@ android {
         }
     }
 
+    // The Play upload key (docs/google-play.md). scripts/play_build.sh reads
+    // it out of 1Password into a temp file and passes it in through these
+    // variables; nothing about it is ever on disk in the repo. Without them
+    // a release build is signed with the debug key, which is what sideloaded
+    // builds (PaperT) have always had, and which Play refuses at upload.
+    val uploadKeystore = System.getenv("PLAY_UPLOAD_KEYSTORE")
+    if (uploadKeystore != null) {
+        signingConfigs {
+            create("upload") {
+                storeFile = file(uploadKeystore)
+                storePassword = System.getenv("PLAY_UPLOAD_PASSWORD")
+                keyAlias = System.getenv("PLAY_UPLOAD_ALIAS") ?: "upload"
+                keyPassword = System.getenv("PLAY_UPLOAD_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(
+                if (uploadKeystore != null) "upload" else "debug")
         }
     }
 }

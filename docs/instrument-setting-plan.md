@@ -89,8 +89,9 @@ tray.
   `instruments: [...]` and have `PieceRepository.loadAll` or the piece
   list's `applyLibrary` call filter on it. Not needed while every piece is
   playable on the violin.
-- **Android `applicationId`** is `name.howison.violinPracticeCompanion`, matching
-  the iOS bundle id (changed 2026-11-12, before any Play upload).
+- **Android `applicationId`** is `app.stringlings` (reversed stringlings.app,
+  changed 2026-11-30 before the first Play upload); the iOS bundle id stays
+  `name.howison.violinPracticeCompanion`.
 
 ## Later: store flavors
 
