@@ -466,8 +466,9 @@ top with adb (`-r` keeps the app's data):
 flutter build apk --release
 adb -s 987800972719184 install -r build/app/outputs/flutter-apk/app-stringlings-release.apk
 ```
-For the dev library, install a **profile** build instead (`flutter build apk
---profile`, `app-stringlings-profile.apk`). The sync uses `adb run-as`, which
+PaperT's standing build is a **profile** build with the tuner recording compiled in
+(`flutter build apk --profile --dart-define=TUNER_RECORDING=true`, then
+`app-stringlings-profile.apk`), which the dev library needs. The sync uses `adb run-as`, which
 fails on a release build, while a profile build is debuggable but still AOT, so
 nearly as fast. It has the same signing key, so it installs over a release build
 without losing data. Then run `bash scripts/sync_dev_library.sh 987800972719184`.
@@ -520,14 +521,17 @@ calibration trace does (`scripts/pull_sync_trace.sh <device>`).
 `--dart-define=TUNER_RECORDING=true` only (`kTunerRecording`; App Store and
 TestFlight builds leave it out). `device_install.sh` adds it automatically for
 Jamz and Hazel iPad — those two always get it — except with `--release-smoke`,
-the pre-upload smoke test that must match what ships. For any other device pass
+the pre-upload smoke test that must match what ships. **PaperT** (Android) always
+gets it too, but by hand, since `device_install.sh` is iOS-only:
+`flutter build apk --profile --dart-define=TUNER_RECORDING=true`. For any other device pass
 `--dart-define=TUNER_RECORDING=true`; `dev_run.sh` passes the same flag through.
 Its widget test runs only with `flutter test --dart-define=TUNER_RECORDING=true
 test/tuner_test.dart`. In such a build a long press on the tuner's title
 switches on a developer recording (● REC under the title, and a flag button to
 mark a moment): each listening run's microphone audio as a WAV, plus a CSV of
 what `TunerModel` did with every frame. `bash scripts/pull_tuner_sessions.sh
-<device>` copies them into the restricted checkout (never this repo) and
+<device>` (an iOS name, or an Android adb serial or AVD name, via run-as, so a
+debuggable build) copies them into the restricted checkout (never this repo) and
 replays the newest with `dart run tool/replay_tuner_session.dart <wav>`, which
 also takes `--set attack=150` etc. to try the model's settings on real audio,
 and `--frames 12.0-14.5` for the frames round a mark.
