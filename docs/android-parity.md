@@ -1,0 +1,125 @@
+# Android feature parity
+
+What the Android build does that the iOS build does, how that is shown, and
+what can't be had. Started 2026-11-30, alongside the first physical Android
+device (PaperT, a TCL NXTPAPER 14 tablet, Android 15).
+
+## How parity is tested
+
+Most of the app is shared Dart: library, engraving, fingering, chords,
+sections, measure editing, tempo, ABC import and export. The host suite
+(`bash scripts/test_all.sh`) covers it on any platform, and widget tests can
+render either look with `ThemeData(platform: …)`. Parity is about the parts
+that go through native code. Each of those has a test in
+`integration_test/platform_parity_test.dart`, which runs the real feature on
+a real platform and checks what came out: a file that decodes, a clock that
+moves at the right rate, a pitch that's heard. Passing on both platforms is
+the parity claim.
+
+```bash
+bash scripts/parity_test.sh dev-android          # emulator
+bash scripts/parity_test.sh dev-iphone-se        # simulator
+bash scripts/parity_test.sh 987800972719184 --flavor windlings --hear   # hardware
+```
+
+The runner makes a 1080p test clip with ffmpeg, puts it where the device can
+read it, and grants the microphone and camera first. On iOS it grants once,
+because a grant that changes anything terminates the app. `flutter test`
+reinstalls the app and wipes its data. On a device whose library matters, use
+`--flavor windlings`: that's a separate app id, so the real app is untouched.
+`--hear` asks hardware to prove the speaker reaches the microphone (the tuner
+hears the drone; a full calibration succeeds). Emulators and simulators can't.
+**The simulator plays through the Mac's speakers**, so don't run it during a
+call.
+
+The scan flow is driven through the native UI on Android by
+`scripts/android_scan_flow.sh` (photo picker, uCrop, recognition, the saved
+score checked against a corrected one). See CLAUDE.md, "Android emulator".
+
+## Results (2026-11-30)
+
+| Feature (native part) | iOS sim | Android emulator | Notes |
+|---|---|---|---|
+| AAC encode → decode (rendered score, recordings) | ✔ | ✔ | 3 s, 440 Hz in, same length and pitch out |
+| Rendered score: render, then play by the player's clock | ✔ 320 ms | ✔ 1.4–3.5 s | Clock at 0.935 for 100/107 bpm on both |
+| Tuner mic at its sample rate | ✔ 1.035 | ✔ 1.007 | mic clock / wall clock. The simulator also heard the drone (316/362 frames at 440 Hz) through the Mac's speaker and mic |
+| Teacher demo: camera + mic → decodable video | skipped (no camera) | ✔ | The emulator's mic records at **8 kHz**; check on hardware |
+| Video shrink to 720p, sound intact | ✔ HEVC | ✔ H.264 | Android had been falling back to 512×288. Fixed below |
+| Speaker route reported (speaker button shows) | ✔ | ✔ new | `AudioRoutePlugin.kt` |
+| Calibration mic envelope on the wall clock | ✔ | ✔ new | `AudioCalibrationPlugin.kt`, hardware timestamps |
+| Scan from photos (native picker + crop + OMR) | — | ✔ | `android_scan_flow.sh`; PaperT 51 s cold, emulator 26 s warm |
+
+Hardware runs (PaperT with `--hear`, and the iPhone) are still to do. They
+are where speaker→mic, Bluetooth delay and the 8 kHz question get answered.
+
+## Fixed while getting here
+
+- **Video shrink fell back to 288p on Android.** It chose HEVC whenever any
+  HEVC encoder existed. With Media3's encoder fallback on, it then took the
+  largest size that encoder supported. Android's software HEVC encoder (all an
+  emulator has, and some phones) gave 512×288 for a 720p target, and verify
+  passed it. Now HEVC is chosen only if an encoder takes the target size,
+  else H.264, and verify refuses a picture smaller than asked
+  (`VideoShrinker.kt`).
+- **No speaker button, no calibration on Android.** Ported both iOS-only
+  plugins:
+  - `AudioRoutePlugin.kt` reports the media output with iOS's port-type names
+    (`Speaker`, `BluetoothA2DPOutput`, `BluetoothHFP`…), so per-speaker
+    calibration keys and the call-mode check work unchanged. Route changes are
+    pushed: device callbacks, plus a 1 s poll, since switching between
+    connected devices has no public callback. `showPicker` opens the system
+    output switcher (Android 14+), SystemUI's media-output dialog (11–13), or
+    Bluetooth settings.
+  - `AudioCalibrationPlugin.kt` is the mic half of calibration. It produces
+    the same envelope as iOS: squared first difference over 1 ms hops, from
+    the UNPROCESSED source where available, preferring the built-in mic. Its
+    wall-clock start comes from `AudioRecord.getTimestamp`. Dart's just_audio
+    calibration path was already there.
+
+  A route also matters beyond the button. `AudioOutput.recordStartDelay` keys
+  on it, so before this Android never learned a speaker's start-up delay, and
+  the count-in's last beat ran early on slow speakers.
+
+## What can't be had
+
+- **AirPlay.** Apple's protocol, and Android has no AirPlay sender, so the
+  Kitchen speaker, the Pi receiver and AirPlay-only use of a Sonos are out of
+  reach. The iOS AirPlay work (one-stream limit, `seekFresh`, stale-speaker
+  recovery, CLAUDE.md "Audio on iOS" 3–7) has nothing to apply to.
+- **Sonos on Android:** only over Bluetooth, on models that have it (mainly
+  the portable ones), or line-in. Sonos isn't a Google Cast target from
+  Android, removed local-file playback from its Android app, and only
+  integrated music services can send to it. Relay apps (AirMusic) capture the
+  output with an unmeasurable delay.
+- **Google Cast:** possible in principle, but the Cast sender SDK is
+  proprietary Play Services. That goes against the goal of a GPL-clean Android
+  build (`docs/plan.md`, "Android goes cleanly GPL"), so it isn't planned.
+
+## Different, but equivalent
+
+- **Video playback.** iOS has one AVPlayer for sound and picture (one clock,
+  and AirPlay takes one stream). Android has just_audio for the sound and a
+  muted video_player for the picture, kept in step by corrective seeks
+  (`floating_video_overlay_io.dart`). It works, but has no parity test yet: a
+  picture-drift check would need frame timing from the overlay.
+- **Calibration and playback trace** (`scripts/pull_sync_trace.sh`) is an iOS
+  diagnostic. The Android plugin accepts the trace calls and records nothing.
+- **Audio session.** iOS needs one app-wide session set before anything plays
+  (`app_audio_session.dart`). Android has no equivalent to get wrong.
+- **Document scanner.** iOS uses VisionKit. Android uses Play Services ML
+  Kit, to be replaced with the camera app plus uCrop (`docs/doc_scanner_brief.md`).
+
+## Still to check
+
+- PaperT with `--flavor windlings --hear`: speaker → mic, a full calibration,
+  the demo's sample rate, shrink on a hardware encoder.
+- A Bluetooth speaker on PaperT: calibrate it, and check the cursor against
+  the sound.
+- Opening a `.stringlings` from Files or Quick Share (VIEW intent):
+  `adb shell am start -a android.intent.action.VIEW -d file://… -t application/octet-stream`.
+- `url_launcher` links (Thanks screen): the manifest's `<queries>` lists only
+  PROCESS_TEXT.
+- HE-AAC decode on hardware (`docs/plan.md`), and the decoder's anchor span on
+  a real recording (`docs/audio-sync-next-steps.md`).
+- The rule-2a smell `floating_video_overlay_io.dart:164`, which checks
+  `TargetPlatform` outside `lib/ui/adaptive/`. It predates this work.

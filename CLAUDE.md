@@ -212,10 +212,16 @@ reinstalls the app (wiping its own dirs), so push corpora to `/data/local/tmp/â€
 in `MainActivity.kt`): `MediaToolsPlugin` (video shrink, AAC encode), `ContentResolverPlugin`
 (content:// scans), `IncomingSharePlugin` (a
 `.stringlings` file opened in the app), `BundledAssetPlugin` (a bundled asset as a
-real file path, copied out of the APK). The decoder (MediaCodec) is the
-`packages/audio_decoder` plugin, registered by Flutter's generated registrant. **Still iOS-only**, and the Dart
-side degrades on `MissingPluginException`: `AudioRoutePlugin` and
-`AudioCalibrationPlugin` â€” both need a physical Android phone to build against.
+real file path, copied out of the APK), `AudioRoutePlugin` (the media output,
+with iOS's port-type names, and the system output switcher) and
+`AudioCalibrationPlugin` (the calibration's mic envelope, 2026-11-30). The
+decoder (MediaCodec) is the `packages/audio_decoder` plugin, registered by
+Flutter's generated registrant. **Still iOS-only:** `VideoTransportPlugin`
+(Android plays through just_audio plus a muted video_player). AirPlay itself
+can't exist on Android. **Parity** is tested by
+`bash scripts/parity_test.sh <device>`, which runs
+`integration_test/platform_parity_test.dart`; status and limits are in
+`docs/android-parity.md`.
 Scan titles are read in Dart on both platforms (homr_flutter's `TextReader`,
 PaddleOCR on ONNX Runtime; `docs/title_ocr.md`); ML Kit text recognition was
 removed as closed code. The document scanner (`flutter_doc_scanner`) is still

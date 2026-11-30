@@ -24,6 +24,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import kotlin.math.abs
 import kotlin.math.min
+import kotlin.math.roundToInt
 
 /**
  * Re-encodes an imported video's picture at a size it is actually shown at,
@@ -69,10 +70,17 @@ class VideoShrinker(private val context: Context) {
         }
 
         File(destination).delete()
-        // HEVC halves the bytes for the same picture; plenty of mid-range
-        // phones only have an H.264 encoder.
+        // HEVC halves the bytes for the same picture, but only an encoder that
+        // can take the target size will do. Having one isn't enough: with
+        // fallback on, Transformer quietly shrinks to what the encoder
+        // supports, and Android's software HEVC encoder (all an emulator has,
+        // and some phones) came out at 512×288 for a 720p target (parity test,
+        // 2026-11-30). Plenty of mid-range phones only have an H.264 encoder.
+        val scale = shortSide.toDouble() / probe.shortSide
+        val targetW = (probe.width * scale / 2).roundToInt() * 2
+        val targetH = (probe.height * scale / 2).roundToInt() * 2
         val mime =
-            if (EncoderUtil.getSupportedEncoders(MimeTypes.VIDEO_H265).isNotEmpty()) {
+            if (encodes(MimeTypes.VIDEO_H265, targetW, targetH)) {
                 MimeTypes.VIDEO_H265
             } else {
                 MimeTypes.VIDEO_H264
@@ -94,7 +102,7 @@ class VideoShrinker(private val context: Context) {
             .setEncoderFactory(encoderFactory)
             .addListener(object : Transformer.Listener {
                 override fun onCompleted(composition: Composition, exportResult: ExportResult) {
-                    val problem = verify(source, destination, probe)
+                    val problem = verify(source, destination, probe, shortSide)
                     if (problem != null) {
                         File(destination).delete()
                         result.error("shrink_failed", problem, source)
@@ -183,12 +191,29 @@ class VideoShrinker(private val context: Context) {
         }
     }
 
+    /** Whether some encoder for [mime] takes a [w]×[h] picture, either way round. */
+    private fun encodes(mime: String, w: Int, h: Int): Boolean =
+        EncoderUtil.getSupportedEncoders(mime).any { info ->
+            val video = try {
+                info.getCapabilitiesForType(mime).videoCapabilities
+            } catch (e: IllegalArgumentException) {
+                null
+            }
+            video != null && (video.isSizeSupported(w, h) || video.isSizeSupported(h, w))
+        }
+
     /** Null if [destination] is a faithful replacement for [source]. */
-    private fun verify(source: String, destination: String, before: Probe): String? {
+    private fun verify(source: String, destination: String, before: Probe, shortSide: Int): String? {
         val after = try {
             probe(destination)
         } catch (e: Exception) {
             return "The new file can't be read: ${e.message}"
+        }
+        // An encoder that fell back to a smaller size would make the picture
+        // worse than the import it replaces (a couple of pixels of rounding
+        // aside).
+        if (after.shortSide < min(shortSide, before.shortSide) - 4) {
+            return "The new picture came out at ${after.width}×${after.height}, smaller than ${shortSide}p."
         }
         // More than 100 ms longer or shorter than its source, and the copy has
         // lost or gained part of the performance.

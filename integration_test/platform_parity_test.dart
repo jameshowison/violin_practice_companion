@@ -1,0 +1,336 @@
+// Feature parity, on a real platform: each test drives one native-backed
+// feature through the same services and providers the screens use, and
+// checks what came out (a file that decodes, a clock that moves, a pitch
+// that's heard), not just that nothing threw. The same file runs on both
+// platforms, so passing on both is the parity claim:
+//
+//   flutter test integration_test/platform_parity_test.dart -d dev-iphone-se
+//   flutter test integration_test/platform_parity_test.dart -d emulator-5554
+//
+// `flutter test` reinstalls the app and wipes its data. Don't point it at a
+// device whose library matters (PaperT); use the emulator or a simulator.
+// What each platform does and doesn't have: docs/android-parity.md.
+import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+
+import 'package:audio_decoder/audio_decoder.dart';
+import 'package:camera/camera.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:integration_test/integration_test.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:violin_practice_companion/services/app_audio_session.dart';
+import 'package:violin_practice_companion/services/audio_output.dart';
+import 'package:violin_practice_companion/services/drone_player.dart';
+import 'package:violin_practice_companion/services/media_tools.dart';
+import 'package:violin_practice_companion/services/providers.dart';
+import 'package:violin_practice_companion/services/rendered_score_playback_service.dart';
+import 'package:violin_practice_companion/services/sync_calibrator.dart';
+import 'package:violin_practice_companion/services/teacher_recording_capture.dart';
+import 'package:violin_practice_companion/services/tuner_input.dart';
+import 'package:wav/wav.dart';
+
+/// A 1080p clip with a 440 Hz tone, made on the host by scripts/parity_test.sh.
+const _video = String.fromEnvironment('PARITY_VIDEO');
+
+/// Set on hardware with a speaker and microphone that can hear each other
+/// (a phone or tablet, not an emulator or simulator): then the tuner must
+/// hear the drone, not just run.
+const _hear = bool.fromEnvironment('PARITY_HEAR');
+
+/// Frequency of a mono signal by counting rising zero crossings.
+double _zeroCrossingHz(Float64List s, double rate) {
+  var crossings = 0;
+  for (var i = 1; i < s.length; i++) {
+    if (s[i - 1] < 0 && s[i] >= 0) crossings++;
+  }
+  return crossings / (s.length / rate);
+}
+
+double _rms(Float64List s) {
+  var sum = 0.0;
+  for (final v in s) {
+    sum += v * v;
+  }
+  return math.sqrt(sum / math.max(1, s.length));
+}
+
+Future<Directory> _scratch(String name) async {
+  final dir = Directory('${(await getTemporaryDirectory()).path}/parity_$name');
+  if (dir.existsSync()) dir.deleteSync(recursive: true);
+  return dir..createSync(recursive: true);
+}
+
+void main() {
+  IntegrationTestWidgetsFlutterBinding.ensureInitialized();
+  // What main() does before anything plays or listens. Without it the iOS
+  // session is configured natively but inactive, and the tuner's `record`
+  // fails with "Format conversion is not possible" (tuner_input_io.dart).
+  setUpAll(configureAppAudioSession);
+
+  // Rendered score and recordings are encoded and decoded natively:
+  // MediaToolsPlugin's encodeAac, the audio_decoder plugin.
+  testWidgets('AAC encode, then decode back: same length and pitch',
+      (tester) async {
+    await tester.runAsync(() async {
+      final dir = await _scratch('aac');
+      const rate = 44100, seconds = 3.0, hz = 440.0;
+      final n = (rate * seconds).round();
+      final tone = Float64List(n);
+      for (var i = 0; i < n; i++) {
+        tone[i] = 0.5 * math.sin(2 * math.pi * hz * i / rate);
+      }
+      final wav = '${dir.path}/tone.wav', mp4 = '${dir.path}/tone.mp4';
+      await Wav([tone], rate, WavFormat.pcm16bit).writeFile(wav);
+
+      await MediaTools.channel.invokeMethod<void>(
+          'encodeAac', {'input': wav, 'output': mp4, 'bitRate': 64000});
+      expect(File(mp4).existsSync(), isTrue, reason: 'no encoded file');
+      expect(File(mp4).lengthSync(), lessThan(File(wav).lengthSync() ~/ 4),
+          reason: 'not compressed');
+
+      final pcm = await const AudioDecoder().decodeFile(mp4);
+      expect(pcm, isNotNull, reason: 'decoder returned nothing');
+      // AAC priming and padding may add or trim a frame or two either end.
+      expect(pcm!.durationSeconds, closeTo(seconds, 0.1));
+      // Skip the edges, where priming lives.
+      final mid = Float64List.sublistView(pcm.samples,
+          (pcm.sampleRate * 0.5).round(), (pcm.sampleRate * 2.5).round());
+      expect(_zeroCrossingHz(mid, pcm.sampleRate), closeTo(hz, 3));
+      expect(_rms(mid), closeTo(0.5 / math.sqrt2, 0.08));
+    });
+  });
+
+  // The score's Play button: render the piece to a file, then play it
+  // through the recording player (NativeTransport on iOS, just_audio on
+  // Android). Checked by the player's own clock, which is what the cursor
+  // follows.
+  testWidgets('rendered score: renders a bundled piece and plays on time',
+      (tester) async {
+    await tester.runAsync(() async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final pieces = await container.read(piecesProvider.future);
+      final piece = pieces.firstWhere((p) => p.title == 'Lightly Row',
+          orElse: () => fail('Lightly Row is not in the bundled library'));
+      container.read(selectedPieceProvider.notifier).state = piece;
+      final parsed = await container.read(parsedPieceProvider.future);
+      expect(parsed, isNotNull);
+
+      // The provider's own service, but not through the provider: that one
+      // configures itself at the saved tempo and would supersede this call.
+      final service = RenderedScorePlaybackService(
+        container.read(midiGeneratorProvider),
+        cache: container.read(renderedScoreCacheProvider),
+      );
+      addTearDown(service.dispose);
+      final sw = Stopwatch()..start();
+      await service.configure(piece: parsed!, performanceBpm: 100, bpm: 100);
+      expect(service.loadedRender.value, isNotNull,
+          reason: 'no render loaded after ${sw.elapsedMilliseconds} ms');
+      debugPrintParity('render+load ${sw.elapsedMilliseconds} ms, '
+          'render ${service.loadedRender.value} bpm');
+
+      service.play();
+      final start = DateTime.now();
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      final p0 = service.rawAudioPosition;
+      final t0 = DateTime.now();
+      await Future<void>.delayed(const Duration(seconds: 2));
+      final p1 = service.rawAudioPosition;
+      final t1 = DateTime.now();
+      service.stop();
+
+      final wall = t1.difference(t0).inMilliseconds / 1000;
+      final media = (p1 - p0).inMilliseconds / 1000;
+      final rate = 100 / service.loadedRender.value!;
+      debugPrintParity('clock: ${media.toStringAsFixed(3)} s of audio in '
+          '${wall.toStringAsFixed(3)} s (rate ${rate.toStringAsFixed(3)}), '
+          'first ${t0.difference(start).inMilliseconds} ms to ${p0.inMilliseconds} ms');
+      expect(p0, greaterThan(Duration.zero), reason: 'never started');
+      // The clock moves at the playback rate, within 5%.
+      expect(media / wall, closeTo(rate, 0.05 * rate));
+    });
+  });
+  // The tuner's microphone (`record`, 48 kHz): frames must arrive, and their
+  // timestamps must keep pace with the wall clock, or every pitch is off by
+  // the same ratio (the decoder's wrong-sample-rate trap, for the mic). With
+  // the drone playing, also what the tuner hears of it.
+  testWidgets('tuner: the microphone runs at its sample rate (and hears the drone)',
+      (tester) async {
+    await tester.runAsync(() async {
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      final drone = container.read(dronePlayerFactoryProvider)();
+      final tuner = container.read(tunerInputFactoryProvider)();
+      addTearDown(() async {
+        await tuner.dispose();
+        await drone.dispose();
+      });
+      await drone.play(440);
+      final frames = <TunerFrame>[];
+      final arrived = <int>[]; // wall clock, µs, as each frame came in
+      final sw = Stopwatch()..start();
+      final stream = await tuner.start(minHz: 150, maxHz: 1400);
+      final sub = stream.listen((f) {
+        frames.add(f);
+        arrived.add(sw.elapsedMicroseconds);
+      });
+      await Future<void>.delayed(const Duration(seconds: 4));
+      final wall = sw.elapsedMilliseconds / 1000;
+      await sub.cancel();
+      await tuner.stop();
+      await drone.stop();
+
+      expect(frames, isNotEmpty, reason: 'no frames from the microphone');
+      // The mic's clock against the wall clock, between the first frame
+      // after the start-up second (the recorder may hand over a burst) and
+      // the last. Frames come in buffers, so arrival jitters by a buffer.
+      final i0 = frames.indexWhere((f) => f.at.inMilliseconds > 1000);
+      final micSpan = (frames.last.at - frames[i0].at).inMicroseconds / 1e6;
+      final wallSpan = (arrived.last - arrived[i0]) / 1e6;
+      final ratio = micSpan / wallSpan;
+      final perSecond = (frames.length - i0) / micSpan;
+      final heard = frames
+          .where((f) => f.pitch != null && (f.pitch!.hz / 440 - 1).abs() < 0.02)
+          .length;
+      final voiced = frames.where((f) => f.pitch != null).length;
+      debugPrintParity('tuner: ${frames.length} frames in '
+          '${wall.toStringAsFixed(2)} s wall, mic clock '
+          '${(frames.last.at.inMilliseconds / 1000).toStringAsFixed(2)} s, '
+          '${perSecond.toStringAsFixed(1)} frames/s, mic/wall '
+          '${ratio.toStringAsFixed(3)}; voiced $voiced, at 440 Hz ±2%: $heard');
+      // A wrong sample rate would be off by 48/44.1 (9%) or more.
+      expect(ratio, closeTo(1, 0.04));
+      if (_hear) {
+        expect(heard, greaterThan(frames.length ~/ 4),
+            reason: 'the tuner did not hear the drone at 440 Hz');
+      }
+    });
+  });
+
+  // Recording a teacher demo: camera + microphone into an .mp4 whose sound
+  // the decoder can read (it's aligned to the score afterwards).
+  testWidgets('teacher demo: records video with sound that decodes',
+      (tester) async {
+    await tester.runAsync(() async {
+      if ((await availableCameras()).isEmpty) {
+        markTestSkipped('no camera here (the iOS Simulator has none)');
+        return;
+      }
+      final capture = TeacherRecordingCapture();
+      addTearDown(capture.dispose);
+      await capture.initialize();
+      final id = 'parity_${DateTime.now().millisecondsSinceEpoch}';
+      await capture.start(id, 'demo');
+      await Future<void>.delayed(const Duration(seconds: 3));
+      final result = await capture.stop();
+      final file = File(result.videoPath);
+      expect(file.existsSync(), isTrue);
+      final pcm = await const AudioDecoder().decodeFile(result.videoPath);
+      expect(pcm, isNotNull, reason: 'the recording has no decodable sound');
+      debugPrintParity('demo: ${(file.lengthSync() / 1e6).toStringAsFixed(2)} MB, '
+          'sound ${pcm!.durationSeconds.toStringAsFixed(2)} s at '
+          '${pcm.sampleRate.round()} Hz');
+      expect(pcm.durationSeconds, closeTo(3, 0.6));
+      file.parent.deleteSync(recursive: true);
+    });
+  });
+
+  // An imported video is shrunk to 720p (MediaToolsPlugin shrinkVideo:
+  // AVAssetWriter on iOS, Media3 Transformer on Android), keeping its sound.
+  testWidgets('video shrink: 1080p in, 720p out, sound intact', (tester) async {
+    await tester.runAsync(() async {
+      if (_video.isEmpty) {
+        markTestSkipped('no PARITY_VIDEO (scripts/parity_test.sh makes one)');
+        return;
+      }
+      final dir = await _scratch('shrink');
+      // Into the app's own storage first, as an import does: on Android the
+      // probe goes through the media service, which can't read
+      // /data/local/tmp, and reported a valid clip there as having no video.
+      final source = '${dir.path}/video.mp4';
+      File(_video).copySync(source);
+      final out = '${dir.path}/video_720.mp4';
+      final sw = Stopwatch()..start();
+      final info = await MediaTools.channel.invokeMapMethod<String, Object?>(
+          'shrinkVideo', {
+        'source': source,
+        'destination': out,
+        'shortSide': 720,
+        'bitrate': 2000000,
+      });
+      debugPrintParity('shrink: ${sw.elapsedMilliseconds} ms, $info, from '
+          '${(File(_video).lengthSync() / 1e6).toStringAsFixed(2)} MB');
+      expect(info?['skipped'], isNull, reason: 'skipped: ${info?['skipped']}');
+      expect(File(out).existsSync(), isTrue);
+      final w = (info?['width'] as num?)?.toInt(),
+          h = (info?['height'] as num?)?.toInt();
+      if (w != null && h != null) expect(math.min(w, h), 720);
+      final pcm = await const AudioDecoder().decodeFile(out);
+      expect(pcm, isNotNull, reason: 'the shrunk video lost its sound');
+      final mid = Float64List.sublistView(pcm!.samples,
+          (pcm.sampleRate * 1).round(), (pcm.sampleRate * 3).round());
+      expect(_zeroCrossingHz(mid, pcm.sampleRate), closeTo(440, 5));
+    });
+  });
+  // Where the sound is going (AudioRoutePlugin, both platforms): with a route
+  // reported, the tray shows the speaker button and its audio sheet, and each
+  // speaker keeps its own calibration.
+  testWidgets('speaker route: reported, so the speaker button shows',
+      (tester) async {
+    await tester.runAsync(() async {
+      await AudioOutput.ensureStarted();
+      final route = await AudioOutput.fetchRoute();
+      debugPrintParity('route: $route');
+      expect(route, isNotNull, reason: 'no route: the speaker button is hidden');
+      expect(route!.portType, isNotEmpty);
+      expect(AudioOutput.canPick, isTrue);
+    });
+  });
+
+  // The calibration's microphone (AudioCalibrationPlugin): a click envelope
+  // in 1 ms hops, placed on the wall clock. Checked for shape and timing on
+  // any device; with PARITY_HEAR, a whole calibration must measure a delay.
+  testWidgets('calibration: the microphone envelope is on the wall clock',
+      (tester) async {
+    await tester.runAsync(() async {
+      const channel = MethodChannel('violin_practice_companion/audio_calibration');
+      final before = DateTime.now().microsecondsSinceEpoch / 1e6;
+      final info = await channel.invokeMapMethod<Object?, Object?>('start');
+      debugPrintParity('calibration mic: $info');
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
+      final capture = await channel.invokeMapMethod<Object?, Object?>('stop');
+      final after = DateTime.now().microsecondsSinceEpoch / 1e6;
+      expect(capture, isNotNull);
+      final energy = capture!['energy'];
+      expect(energy, isA<Float32List>());
+      final hop = (capture['hop'] as num).toDouble();
+      final start = (capture['startWall'] as num).toDouble();
+      final seconds = (energy as Float32List).length * hop;
+      debugPrintParity('calibration capture: ${energy.length} hops of '
+          '${(hop * 1000).toStringAsFixed(2)} ms = ${seconds.toStringAsFixed(2)} s, '
+          'starts ${((start - before) * 1000).round()} ms after start(), '
+          'clock valid ${capture['hostTimeValid']}, '
+          'drift ${((capture['driftSeconds'] as num? ?? 0) * 1000).toStringAsFixed(1)} ms');
+      expect(hop, closeTo(0.001, 0.0002));
+      expect(seconds, closeTo(after - before, 0.6));
+      // The first frame was captured after start() was asked for, and well
+      // before the capture ended.
+      expect(start, greaterThan(before - 0.3));
+      expect(start, lessThan(after - 1.0));
+
+      if (_hear) {
+        final result = await SyncCalibrator.calibrate();
+        debugPrintParity('calibration: $result');
+        expect(result.ok, isTrue, reason: '$result');
+      }
+    });
+  });
+}
+
+/// Measurements go to the test log, prefixed so they can be grepped out.
+// ignore: avoid_print
+void debugPrintParity(String line) => print('[parity] $line');

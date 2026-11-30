@@ -66,9 +66,10 @@ class AudioOutputRoute {
 }
 
 /// The current audio output route, kept fresh by the native side
-/// (`ios/Runner/AudioRoutePlugin.swift`), which pushes a report on every route
-/// change. On platforms without that plugin — macOS, Android, web, tests —
-/// [route] stays null and [latencySeconds] is 0, i.e. no compensation.
+/// (`ios/Runner/AudioRoutePlugin.swift`, `android/.../AudioRoutePlugin.kt`),
+/// which pushes a report on every route change. Where there is no plugin
+/// (tests, an old build) [route] stays null and [latencySeconds] is 0, i.e.
+/// no compensation.
 ///
 /// No conditional import is needed: a method channel is platform-neutral, and
 /// a missing native side is just a [MissingPluginException].

@@ -10,6 +10,8 @@ class MainActivity : FlutterActivity() {
     private var contentResolver: ContentResolverPlugin? = null
     private var incomingShare: IncomingSharePlugin? = null
     private var bundledAsset: BundledAssetPlugin? = null
+    private var audioRoute: AudioRoutePlugin? = null
+    private var audioCalibration: AudioCalibrationPlugin? = null
 
     // Registered by hand because they are app-local rather than pub packages —
     // GeneratedPluginRegistrant only knows about pubspec dependencies (which
@@ -24,6 +26,19 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger, applicationContext)
         bundledAsset = BundledAssetPlugin(
             flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        audioRoute = AudioRoutePlugin(
+            flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+        audioCalibration = AudioCalibrationPlugin(
+            flutterEngine.dartExecutor.binaryMessenger, applicationContext)
+            .also { it.activity = this }
+    }
+
+    // The calibration asks for the microphone itself (as iOS's plugin does).
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
+    ) {
+        if (audioCalibration?.onPermissionResult(requestCode, grantResults) == true) return
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     // A shared piece (.stringlings) opened from Files, Quick Share or a mail
@@ -48,6 +63,11 @@ class MainActivity : FlutterActivity() {
         incomingShare = null
         bundledAsset?.dispose()
         bundledAsset = null
+        audioRoute?.dispose()
+        audioRoute = null
+        audioCalibration?.activity = null
+        audioCalibration?.dispose()
+        audioCalibration = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 }
