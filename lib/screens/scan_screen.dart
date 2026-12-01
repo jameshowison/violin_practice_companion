@@ -7,7 +7,12 @@ import '../services/providers.dart';
 import 'piece_detail_screen.dart';
 
 class ScanScreen extends ConsumerStatefulWidget {
-  const ScanScreen({super.key});
+  const ScanScreen({super.key, this.sharedFiles = const []});
+
+  /// Images or PDFs another app handed over (see `incoming_share_handler.dart`).
+  /// When there are any, the scan starts on them at once, at the crop step,
+  /// and cancelling it leaves the screen.
+  final List<String> sharedFiles;
 
   @override
   ConsumerState<ScanScreen> createState() => _ScanScreenState();
@@ -16,6 +21,16 @@ class ScanScreen extends ConsumerStatefulWidget {
 class _ScanScreenState extends ConsumerState<ScanScreen> {
   OmrScanStage? _stage;
   bool _scanning = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.sharedFiles.isNotEmpty) {
+      _scanning = true;
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => _scan(OmrImageSource.shared));
+    }
+  }
 
   Future<void> _scan(OmrImageSource source) async {
     setState(() {
@@ -28,6 +43,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       var pdfs = const <Uint8List>[];
       final result = await OmrService().scan(
         source: source,
+        sharedFiles: widget.sharedFiles,
         onSourcePages: (pages) => sources = pages,
         onSourceDocuments: (docs) => pdfs = docs,
         onProgress: (stage) {

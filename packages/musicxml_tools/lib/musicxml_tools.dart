@@ -19,6 +19,7 @@ export 'src/services/measure_xml_editor.dart';
 export 'src/services/meter_repair.dart';
 export 'src/services/musicxml_beamer.dart';
 export 'src/services/musicxml_consistency.dart';
+export 'src/services/musicxml_file_reader.dart';
 export 'src/services/musicxml_normalizer.dart';
 export 'src/services/musicxml_parser.dart';
 export 'src/services/preamble_xml_generator.dart';

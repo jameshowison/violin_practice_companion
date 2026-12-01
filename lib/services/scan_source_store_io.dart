@@ -139,6 +139,10 @@ class ScanSourceStore {
   Future<List<Uint8List>> originals(String pieceId) async =>
       [for (final f in await _originalFiles(pieceId)) await f.readAsBytes()];
 
+  /// The paths of [originals]' files, in page order.
+  Future<List<String>> originalPaths(String pieceId) async =>
+      [for (final f in await _originalFiles(pieceId)) f.path];
+
   /// How many pages [originals] would return, without reading them.
   Future<int> originalCount(String pieceId) async =>
       (await _originalFiles(pieceId)).length;

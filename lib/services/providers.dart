@@ -501,14 +501,16 @@ final scanOriginalCountProvider = FutureProvider.autoDispose.family<int, String>
 
 /// What to call a scanned piece's original pages, by where they came from:
 /// "Original photo" for the camera or the photo library, "Original PDF" for a
-/// PDF picked in Files, and "Original page" for an image from Files or a scan
+/// PDF picked in Files or handed over by another app, and "Original page" for
+/// an image from Files or another app, or a scan
 /// from before the source was recorded.
 final scanOriginalLabelProvider =
     FutureProvider.autoDispose.family<String, String>((ref, pieceId) async {
   final store = ref.read(scanSourceStoreProvider);
   return switch (await store.source(pieceId)) {
     OmrImageSource.camera || OmrImageSource.photoLibrary => 'Original photo',
-    OmrImageSource.file when (await store.documents(pieceId)).isNotEmpty =>
+    OmrImageSource.file || OmrImageSource.shared
+        when (await store.documents(pieceId)).isNotEmpty =>
       'Original PDF',
     _ => 'Original page',
   };

@@ -215,7 +215,8 @@ Push corpora to `/data/local/tmp/…`,
 **What's native on Android** (`android/app/src/main/kotlin/…`, registered by hand
 in `MainActivity.kt`): `MediaToolsPlugin` (video shrink, AAC encode), `ContentResolverPlugin`
 (content:// scans), `IncomingSharePlugin` (a
-`.stringlings` file opened in the app), `BundledAssetPlugin` (a bundled asset as a
+file opened in or shared to the app: `.stringlings`, MusicXML, a PDF or photo to scan;
+on iOS the Photos share sheet goes through `ios/ShareExtension` and an App Group), `BundledAssetPlugin` (a bundled asset as a
 real file path, copied out of the APK), `AudioRoutePlugin` (the media output,
 with iOS's port-type names, and the system output switcher) and
 `AudioCalibrationPlugin` (the calibration's mic envelope, 2026-11-30),

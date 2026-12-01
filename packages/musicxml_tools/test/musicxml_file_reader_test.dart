@@ -1,0 +1,124 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:musicxml_tools/musicxml_tools.dart';
+import 'package:test/test.dart';
+
+String _note(String step, {String voice = '1', String staff = '1'}) => '''
+<note><pitch><step>$step</step><octave>4</octave></pitch><duration>1</duration>
+<voice>$voice</voice><type>quarter</type><staff>$staff</staff></note>''';
+
+String _score(String parts, {String partList = '', String title = 'Lightly Row'}) => '''
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE score-partwise PUBLIC "-//Recordare//DTD MusicXML 4.0 Partwise//EN" "http://www.musicxml.org/dtds/partwise.dtd">
+<score-partwise version="4.0">
+  <work><work-title>$title</work-title></work>
+  <part-list>$partList</part-list>
+  $parts
+</score-partwise>''';
+
+const _attrs = '<attributes><divisions>1</divisions><key><fifths>2</fifths></key>'
+    '<time><beats>2</beats><beat-type>4</beat-type></time>'
+    '<clef><sign>G</sign><line>2</line></clef></attributes>';
+
+Uint8List _bytes(String s) => Uint8List.fromList(utf8.encode(s));
+
+List<String> _steps(String xml) =>
+    MusicXmlParser().parse(xml).measures.expand((m) => m.notes).map((n) => n.pitch.replaceAll(RegExp(r'\d'), '')).toList();
+
+void main() {
+  test('a one-part score reads as it is, titled from the file', () {
+    final xml = _score(
+      '<part id="P1"><measure number="1">$_attrs${_note('A')}${_note('B')}</measure></part>',
+      partList: '<score-part id="P1"><part-name>Violin</part-name></score-part>',
+    );
+    final f = MusicXmlFileReader.read(_bytes(xml), fileName: 'x.musicxml');
+    expect(f.title, 'Lightly Row');
+    expect(f.notes, isEmpty);
+    expect(_steps(f.xml), ['A', 'B']);
+  });
+
+  test('keeps only the first part', () {
+    final xml = _score(
+      '<part id="P1"><measure number="1">$_attrs${_note('A')}${_note('B')}</measure></part>'
+      '<part id="P2"><measure number="1">$_attrs${_note('C')}${_note('D')}</measure></part>',
+      partList: '<part-group type="start" number="1"/>'
+          '<score-part id="P1"><part-name>Violin I</part-name></score-part>'
+          '<score-part id="P2"><part-name>Piano</part-name></score-part>'
+          '<part-group type="stop" number="1"/>',
+    );
+    final f = MusicXmlFileReader.read(_bytes(xml));
+    expect(_steps(f.xml), ['A', 'B']);
+    expect(f.xml, isNot(contains('P2')));
+    expect(f.notes, ['Kept the first of 2 parts, Violin I.']);
+  });
+
+  test('keeps the top staff’s first voice', () {
+    final xml = _score(
+      '<part id="P1"><measure number="1">'
+      '<attributes><divisions>1</divisions><staves>2</staves>'
+      '<clef number="1"><sign>G</sign><line>2</line></clef>'
+      '<clef number="2"><sign>F</sign><line>4</line></clef></attributes>'
+      '${_note('E')}${_note('F')}'
+      '<backup><duration>2</duration></backup>'
+      '${_note('G', voice: '2')}<forward><duration>1</duration><voice>2</voice></forward>'
+      '<backup><duration>2</duration></backup>'
+      '${_note('C', voice: '5', staff: '2')}${_note('D', voice: '5', staff: '2')}'
+      '</measure></part>',
+    );
+    final f = MusicXmlFileReader.read(_bytes(xml));
+    expect(_steps(f.xml), ['E', 'F']);
+    expect(f.xml, isNot(contains('<backup')));
+    expect(f.xml, isNot(contains('<staves')));
+    expect(f.xml, isNot(contains('<sign>F')));
+    expect(f.notes, ['Kept the top staff only.', 'Kept the first voice only.']);
+  });
+
+  test('a forward inside the kept voice stays', () {
+    final xml = _score('<part id="P1"><measure number="1">$_attrs'
+        '${_note('A')}<forward><duration>1</duration></forward></measure></part>');
+    expect(MusicXmlFileReader.read(_bytes(xml)).xml, contains('<forward>'));
+  });
+
+  test('reads a compressed .mxl through its container', () {
+    final xml = _score('<part id="P1"><measure number="1">$_attrs${_note('C')}</measure></part>');
+    const container = '<?xml version="1.0"?><container><rootfiles>'
+        '<rootfile full-path="score/tune.xml" media-type="application/vnd.recordare.musicxml+xml"/>'
+        '</rootfiles></container>';
+    final archive = Archive()
+      ..addFile(ArchiveFile.bytes('mimetype', utf8.encode('application/vnd.recordare.musicxml')))
+      ..addFile(ArchiveFile.bytes('META-INF/container.xml', utf8.encode(container)))
+      ..addFile(ArchiveFile.bytes('score/tune.xml', utf8.encode(xml)));
+    final mxl = Uint8List.fromList(ZipEncoder().encode(archive));
+    expect(_steps(MusicXmlFileReader.read(mxl).xml), ['C']);
+  });
+
+  test('reads UTF-16 with a byte-order mark', () {
+    final xml = _score('<part id="P1"><measure number="1">$_attrs${_note('D')}</measure></part>',
+        title: 'Für Elise');
+    final b = <int>[0xFF, 0xFE];
+    for (final u in xml.codeUnits) {
+      b..add(u & 0xFF)..add(u >> 8);
+    }
+    final f = MusicXmlFileReader.read(Uint8List.fromList(b));
+    expect(f.title, 'Für Elise');
+    expect(_steps(f.xml), ['D']);
+  });
+
+  test('falls back to the file name for a title', () {
+    final xml = _score('<part id="P1"><measure number="1">$_attrs${_note('D')}</measure></part>',
+        title: '');
+    expect(MusicXmlFileReader.read(_bytes(xml), fileName: '/x/Song_of_the_Wind.mxl').title,
+        'Song of the Wind');
+  });
+
+  test('refuses what it can’t read, in words', () {
+    expect(() => MusicXmlFileReader.read(_bytes('not xml <')), throwsFormatException);
+    expect(() => MusicXmlFileReader.read(_bytes('<html/>')), throwsFormatException);
+    expect(() => MusicXmlFileReader.read(_bytes('<score-timewise/>')),
+        throwsA(isA<FormatException>().having((e) => e.message, 'message', contains('timewise'))));
+    expect(() => MusicXmlFileReader.read(_bytes(_score('<part id="P1"><measure number="1"/></part>'))),
+        throwsFormatException);
+  });
+}

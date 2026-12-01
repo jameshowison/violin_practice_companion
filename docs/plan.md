@@ -610,6 +610,30 @@ score with duplicated bars.
 
 ### Phase 1: Getting music in and out
 
+**Status (2026-12-01):** 1.1–1.3 built. Checked on `dev-iphone-se`: a
+`.musicxml` opened in the app (`simctl openurl`) is imported and opened;
+a batch in the App Group inbox (what the Share Extension writes) opens the
+crop screen, at launch and when the app comes to the front; the chat share
+offers the MusicXML and the briefing (also on the clipboard). Not yet seen:
+- the Share Extension itself in the Photos share sheet (native UI: a tap by
+  hand), and on a device (its App Group needs provisioning: the first
+  device build per flavor needs `-allowProvisioningUpdates`)
+- Open in for a PDF or image on iOS: Preview and Photos own those types, so
+  `simctl openurl` never reaches the app; Files ▸ Share ▸ Stringlings does
+- Android, below
+
+Decisions taken:
+- Incoming files are routed by extension (`IncomingFileKind`); the native
+  halves name every copy, and make HEIC and other images JPEG (the Share
+  Extension only copies: ~120 MB can't decode a 48 MP HEIC, so the app
+  converts when it drains the inbox).
+- A MusicXML import keeps the first part, and in it the top staff's first
+  voice (`MusicXmlFileReader`), and says what it left out.
+- The briefing is `assets/engine/agent_briefing.md`, sent as the share's
+  text and put on the clipboard (some chat apps drop text sent with files).
+  `test/agent_briefing_test.dart` fails if it names an element no import
+  code handles.
+
 1.1 **Open a PDF or photo in Stringlings to scan it.** It should work from
 Files, Mail and Drive, and from the Photos share sheet.
 

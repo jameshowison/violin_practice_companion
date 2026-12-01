@@ -54,6 +54,7 @@ import '../widgets/notation_switcher.dart';
 import '../widgets/preamble_preview.dart';
 import '../widgets/piece_actions.dart';
 import '../widgets/print_sheet.dart';
+import '../widgets/chat_app_share.dart';
 import '../widgets/share_piece_sheet.dart';
 import '../widgets/section_chip_row.dart';
 import '../widgets/section_minimap.dart';
@@ -479,6 +480,19 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                         showSharePieceSheet(context, piece);
                       },
                     ),
+                  // The music, its scan and a briefing on how the app reads
+                  // MusicXML, for a question to an agent (plan.md §8, 1.3).
+                  ListTile(
+                    key: const ValueKey('ask_chat_drawer_tile'),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    leading: const Icon(Icons.forum_outlined),
+                    title: const Text('Ask a chat app about it…'),
+                    onTap: () {
+                      Navigator.of(context).pop(); // the drawer
+                      shareWithChatApp(context, ref, piece);
+                    },
+                  ),
                   // Rename, keywords, ABC, hide or delete: what press and hold
                   // on the piece list offers, in plain sight.
                   const Divider(),

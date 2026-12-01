@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
@@ -159,6 +160,43 @@ class PieceShareIo {
         } catch (_) {}
       }
     }
+  }
+
+  /// Writes a piece's files for a chat app (plan.md §8, 1.3) into a fresh
+  /// `share_out_` folder ([sweepOldExports] clears it), and returns their
+  /// paths, MusicXML first: `<title>.musicxml`, `<title>.abc` when there is
+  /// [abc], then copies of [scanFiles] (the scan's original pages or PDFs)
+  /// named `<title> page <n>.<ext>`.
+  Future<List<String>> exportForAgent({
+    required String title,
+    required String musicXml,
+    String? abc,
+    List<String> scanFiles = const [],
+  }) async {
+    final outDir = Directory(
+        '${(await _tempDir()).path}/share_out_${DateTime.now().millisecondsSinceEpoch}');
+    await outDir.create(recursive: true);
+    final base = shareFileNameFor(title)
+        .replaceFirst(RegExp('\\.$kShareFileExtension\$'), '');
+    final out = <String>[];
+    Future<void> write(String name, String text) async {
+      final f = File('${outDir.path}/$name');
+      await f.writeAsString(text);
+      out.add(f.path);
+    }
+
+    await write('$base.musicxml', musicXml);
+    if (abc != null && abc.trim().isNotEmpty) await write('$base.abc', abc);
+    for (var i = 0; i < scanFiles.length; i++) {
+      final src = File(scanFiles[i]);
+      if (!await src.exists()) continue;
+      final ext = src.path.split('.').last;
+      final kind = ext.toLowerCase() == 'pdf' ? 'scan' : 'page ${i + 1}';
+      final dest = '${outDir.path}/$base $kind.$ext';
+      await src.copy(dest);
+      out.add(dest);
+    }
+    return out;
   }
 
   // ── Import ────────────────────────────────────────────────────────────────
@@ -360,6 +398,10 @@ class PieceShareIo {
     if (!await theirs.exists() || !await ours.exists()) return false;
     return await theirs.length() == await ours.length();
   }
+
+  /// The bytes of a file the system opened in the app (a MusicXML file;
+  /// see `incoming_share_handler.dart`).
+  Future<Uint8List> readIncoming(String path) => File(path).readAsBytes();
 
   /// Deletes an incoming share file once imported, but only one the system
   /// put in this app's own `Documents/Inbox` (iOS) or cache (Android) — never

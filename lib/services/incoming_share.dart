@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 
-/// Share files (`.stringlings`) the system has opened in the app — from
-/// AirDrop, Files, Messages, Mail or Quick Share — as local paths.
+/// Files the system has opened in the app — from AirDrop, Files, Messages,
+/// Mail, Drive, Photos or Quick Share — as local paths, in batches: a shared
+/// piece (`.stringlings`), MusicXML, or pages to scan (PDFs and images, which
+/// the native side has made JPEG or PNG). See [IncomingFileKind].
 ///
 /// The native halves (`ios/Runner/IncomingSharePlugin.swift`,
 /// `android/.../IncomingSharePlugin.kt`) QUEUE paths rather than pushing
@@ -16,10 +18,12 @@ class IncomingShareChannel {
   static final instance = IncomingShareChannel._();
 
   static const _channel = MethodChannel('stringlings/incoming_share');
-  final _paths = StreamController<String>.broadcast();
+  final _batches = StreamController<List<String>>.broadcast();
   bool _started = false;
 
-  Stream<String> get paths => _paths.stream;
+  /// What each drain of the native queue found. Several photos shared at
+  /// once arrive together, so they can be scanned as one piece.
+  Stream<List<String>> get batches => _batches.stream;
 
   void start() {
     if (_started) return;
@@ -33,13 +37,33 @@ class IncomingShareChannel {
   Future<void> _drain() async {
     try {
       final list = await _channel.invokeListMethod<String>('takePending');
-      for (final p in list ?? const <String>[]) {
-        _paths.add(p);
-      }
+      if (list != null && list.isNotEmpty) _batches.add(list);
     } on MissingPluginException {
       // No native half on this platform.
     } on PlatformException {
       // Nothing to take.
     }
+  }
+}
+
+/// What an incoming file is, by its extension (the native halves name every
+/// copy with one).
+enum IncomingFileKind {
+  /// A shared piece, or anything not recognised (the share import refuses
+  /// what isn't one, with a message).
+  share,
+  musicXml,
+
+  /// An image or PDF of printed music, to scan.
+  scan;
+
+  static IncomingFileKind of(String path) {
+    final name = path.split('/').last.toLowerCase();
+    final ext = name.contains('.') ? name.split('.').last : '';
+    return switch (ext) {
+      'musicxml' || 'mxl' || 'xml' => musicXml,
+      'pdf' || 'jpg' || 'jpeg' || 'png' => scan,
+      _ => share,
+    };
   }
 }

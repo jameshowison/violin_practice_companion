@@ -1,4 +1,7 @@
 // The Mandolin edition (experiment, docs/family/mandolin-app.md): its own
 // bundle id, so it installs beside Stringlings.
-PRODUCT_BUNDLE_IDENTIFIER = name.howison.violinPracticeCompanion.mandolin
+// APP_BUNDLE_IDENTIFIER also names the Share Extension and the App Group
+// (ios/ShareExtension, ios/Runner/Runner.entitlements).
+APP_BUNDLE_IDENTIFIER = name.howison.violinPracticeCompanion.mandolin
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_IDENTIFIER)
 APP_DISPLAY_NAME = Mandolings

@@ -32,12 +32,13 @@ class OmrService implements OmrServiceBase {
   @override
   Future<OmrScanResult?> scan({
     OmrImageSource source = OmrImageSource.camera,
+    List<String> sharedFiles = const [],
     void Function(OmrScanStage stage)? onProgress,
     void Function(List<ScanSourcePage> pages)? onSourcePages,
     void Function(List<Uint8List> pdfs)? onSourceDocuments,
   }) async {
     onProgress?.call(OmrScanStage.capturing);
-    final pages = await _acquire(source);
+    final pages = await _acquire(source, sharedFiles);
     if (pages == null || pages.isEmpty) return null;
 
     // No preprocessing before the crop, and no binarization after it: the
@@ -106,7 +107,8 @@ class OmrService implements OmrServiceBase {
   /// page order, from the chosen [source]. Returns null if the user cancels
   /// the picker. The cropper and the recogniser both decode either format,
   /// so no conversion is needed here.
-  Future<List<Uint8List>?> _acquire(OmrImageSource source) async {
+  Future<List<Uint8List>?> _acquire(
+      OmrImageSource source, List<String> sharedFiles) async {
     switch (source) {
       case OmrImageSource.camera:
         return _acquireFromCamera();
@@ -114,6 +116,8 @@ class OmrService implements OmrServiceBase {
         return _acquireFromPhotos();
       case OmrImageSource.file:
         return _acquireFromFile();
+      case OmrImageSource.shared:
+        return _acquireFromShared(sharedFiles);
     }
   }
 
@@ -193,16 +197,36 @@ class OmrService implements OmrServiceBase {
       if (bytes == null) continue; // unreadable entry — skip rather than abort the whole selection
 
       await StorageCleanup.instance.deleteScratch(file.path); // picker's copy
-      final isPdf = (file.extension ?? '').toLowerCase() == 'pdf';
-      if (isPdf) {
-        _pdfs.add(bytes);
-        pages.addAll(await _rasterizeAllPdfPages(bytes));
-      } else {
-        pages.add(bytes);
-      }
+      await _addPages(pages, bytes);
     }
     if (pages.isEmpty) return null;
     return pages;
+  }
+
+  /// Pages from files another app handed over (see `incoming_share.dart`).
+  /// The native side has already made any HEIC or other image a JPEG.
+  Future<List<Uint8List>?> _acquireFromShared(List<String> paths) async {
+    final pages = <Uint8List>[];
+    for (final path in paths) {
+      final file = File(path);
+      if (!await file.exists()) continue;
+      await _addPages(pages, await file.readAsBytes());
+    }
+    return pages.isEmpty ? null : pages;
+  }
+
+  /// Adds [bytes] to [pages]: a PDF as every one of its pages (and keeps the
+  /// PDF itself), an image as itself. Told apart by content, not by name:
+  /// a mail attachment's name can be anything.
+  Future<void> _addPages(List<Uint8List> pages, Uint8List bytes) async {
+    final isPdf = bytes.length > 4 &&
+        bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46; // %PDF
+    if (isPdf) {
+      _pdfs.add(bytes);
+      pages.addAll(await _rasterizeAllPdfPages(bytes));
+    } else {
+      pages.add(bytes);
+    }
   }
 
   /// Render every page of a PDF to PNG bytes for the OMR pipeline, in

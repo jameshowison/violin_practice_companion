@@ -12,6 +12,7 @@ environment:
 resolution: workspace  # resolved with the app; see the root pubspec.yaml
 
 dependencies:
+  archive: ^4.7.1  # .mxl (compressed MusicXML) import
   meta: ^1.15.0
   xml: ^7.0.1
 

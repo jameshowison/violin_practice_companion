@@ -1,4 +1,7 @@
 // The Windlings edition (experiment, docs/family/windlings-app.md): the
 // recorder, with its own bundle id, so it installs beside Stringlings.
-PRODUCT_BUNDLE_IDENTIFIER = name.howison.violinPracticeCompanion.windlings
+// APP_BUNDLE_IDENTIFIER also names the Share Extension and the App Group
+// (ios/ShareExtension, ios/Runner/Runner.entitlements).
+APP_BUNDLE_IDENTIFIER = name.howison.violinPracticeCompanion.windlings
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_IDENTIFIER)
 APP_DISPLAY_NAME = Windlings

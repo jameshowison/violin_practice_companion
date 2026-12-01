@@ -14,6 +14,7 @@
 		3B4A3752690DEB55049621CF /* Pods_RunnerTests.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B7E53CF3751D174E7473DF33 /* Pods_RunnerTests.framework */; };
 		3FA6AD36FB1ED25813A49657 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FCC7E6C5851F2DEB855AACB3 /* Foundation.framework */; };
 		74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74858FAE1ED2DC5600515810 /* AppDelegate.swift */; };
+		75603E383B2170DDBAF988A6 /* ShareViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F673F2EDC27223121BE5AA1 /* ShareViewController.swift */; };
 		7884E8682EC3CC0700C636F2 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8672EC3CC0400C636F2 /* SceneDelegate.swift */; };
 		7884E8732EC3CC0700C636F3 /* AudioRoutePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8722EC3CC0400C636F3 /* AudioRoutePlugin.swift */; };
 		7884E8A12EC3CC0700C636F3 /* BundledAssetPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7884E8A02EC3CC0400C636F3 /* BundledAssetPlugin.swift */; };
@@ -24,7 +25,9 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		A1CA11B12F10000100C0FFEE /* AudioCalibrationPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1CA11B02F10000100C0FFEE /* AudioCalibrationPlugin.swift */; };
+		DC1BDA6F6039AE0D631B4AFC /* ShareExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = BB06F8B45245282ADDE8FAAC /* ShareExtension.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		F140DCA0FC785AEB1F465B47 /* AirPlayHarnessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D6A02BD9E98CB1B6E1A295 /* AirPlayHarnessTests.swift */; };
+		F73076747B5CAD0178054022 /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FCC7E6C5851F2DEB855AACB3 /* Foundation.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -42,9 +45,27 @@
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
 		};
+		C45C80B73B4200D03B704C11 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E2178DBC3C2D942C818A0816;
+			remoteInfo = ShareExtension;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		21809F812CB1343F5C50543F /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DC1BDA6F6039AE0D631B4AFC /* ShareExtension.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		9705A1C41CF9048500538489 /* Embed Frameworks */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -63,11 +84,14 @@
 		02ECDC35BD3502FE58F64652 /* Pods-RunnerTests.release-windlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release-windlings.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release-windlings.xcconfig"; sourceTree = "<group>"; };
 		03160B271DCB00E7251E53FD /* Pods-RunnerTests.release-stringlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release-stringlings.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release-stringlings.xcconfig"; sourceTree = "<group>"; };
 		04D124F73B7684F3181CB7A0 /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		0F673F2EDC27223121BE5AA1 /* ShareViewController.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = ShareViewController.swift; sourceTree = "<group>"; };
 		1383ED2DE421AB0ACFBC6F99 /* Release-mandolin.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Release-mandolin.xcconfig"; path = "Flutter/Release-mandolin.xcconfig"; sourceTree = "<group>"; };
+		14931E92C006C09BDF45F9CC /* Runner.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
 		1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = GeneratedPluginRegistrant.h; sourceTree = "<group>"; };
 		1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.c.objc; path = GeneratedPluginRegistrant.m; sourceTree = "<group>"; };
 		150382856B3E9B601709FC58 /* Pods-RunnerTests.debug-mandolin.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug-mandolin.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug-mandolin.xcconfig"; sourceTree = "<group>"; };
 		22CC3BF5036B1152CC41EE61 /* Pods-RunnerTests.profile-windlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile-windlings.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile-windlings.xcconfig"; sourceTree = "<group>"; };
+		24CCBB7572FD3CF0E2ACA972 /* Info.plist */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
 		2766B987477FC7CEB94474DF /* Pods-Runner.debug-mandolin.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug-mandolin.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug-mandolin.xcconfig"; sourceTree = "<group>"; };
 		2A0BD483DE2BDA893ABD0749 /* Pods-RunnerTests.debug-stringlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug-stringlings.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug-stringlings.xcconfig"; sourceTree = "<group>"; };
 		2CAC4EFEF3EA38CDBC730B82 /* Pods-RunnerTests.release-mandolin.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release-mandolin.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release-mandolin.xcconfig"; sourceTree = "<group>"; };
@@ -82,6 +106,7 @@
 		447589650203B5023AF6FBFF /* Pods-Runner.profile-stringlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile-stringlings.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile-stringlings.xcconfig"; sourceTree = "<group>"; };
 		5686FC37084B3D55E2C427C3 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		64F961C8A64BD50CFF986153 /* Pods-RunnerTests.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile.xcconfig"; sourceTree = "<group>"; };
+		667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = stringlings.xcconfig; sourceTree = "<group>"; };
 		74560CA8A4875DC80C4B65C8 /* Pods-Runner.debug-windlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug-windlings.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug-windlings.xcconfig"; sourceTree = "<group>"; };
 		74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "Runner-Bridging-Header.h"; sourceTree = "<group>"; };
 		74858FAE1ED2DC5600515810 /* AppDelegate.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -108,16 +133,28 @@
 		B12B88FC3E89115E5C79BC78 /* Pods-Runner.profile-mandolin.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile-mandolin.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile-mandolin.xcconfig"; sourceTree = "<group>"; };
 		B481AFDBB5AB02071BF6776C /* Pods-RunnerTests.profile-stringlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.profile-stringlings.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.profile-stringlings.xcconfig"; sourceTree = "<group>"; };
 		B7E53CF3751D174E7473DF33 /* Pods_RunnerTests.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_RunnerTests.framework; sourceTree = BUILT_PRODUCTS_DIR; };
+		BB06F8B45245282ADDE8FAAC /* ShareExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ShareExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		BFBDAE3B6C32179BEF18666E /* windlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = windlings.xcconfig; sourceTree = "<group>"; };
 		D01943F541860527292B4DEC /* Pods-Runner.debug-stringlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug-stringlings.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug-stringlings.xcconfig"; sourceTree = "<group>"; };
 		DC2524C55BE69D18B9A564FF /* Pods-Runner.profile.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.profile.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.profile.xcconfig"; sourceTree = "<group>"; };
 		E0C5D437AACAB101D2FE8F13 /* Pods-RunnerTests.release.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.release.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.release.xcconfig"; sourceTree = "<group>"; };
 		F070524F186E06F1A56668E5 /* Debug-windlings.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = "Debug-windlings.xcconfig"; path = "Flutter/Debug-windlings.xcconfig"; sourceTree = "<group>"; };
+		F2968A7A40C0ECA6BE461AC0 /* ShareExtension.entitlements */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.plist.entitlements; path = ShareExtension.entitlements; sourceTree = "<group>"; };
 		F30FD2886FB1BEF0C46B2E27 /* Pods-Runner.release-mandolin.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.release-mandolin.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.release-mandolin.xcconfig"; sourceTree = "<group>"; };
+		F4D40106F9739FC3763D350B /* mandolin.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; path = mandolin.xcconfig; sourceTree = "<group>"; };
 		FCC07A072EFF01A1344A7C59 /* Pods-RunnerTests.debug-windlings.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug-windlings.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug-windlings.xcconfig"; sourceTree = "<group>"; };
 		FCC7E6C5851F2DEB855AACB3 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		5306F7096A94FDE97B0BE84E /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				F73076747B5CAD0178054022 /* Foundation.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		97C146EB1CF9000F007C117D /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -163,6 +200,20 @@
 			name = Frameworks;
 			sourceTree = "<group>";
 		};
+		68028E12B5E199F0D3D220C6 /* ShareExtension */ = {
+			isa = PBXGroup;
+			children = (
+				0F673F2EDC27223121BE5AA1 /* ShareViewController.swift */,
+				24CCBB7572FD3CF0E2ACA972 /* Info.plist */,
+				F2968A7A40C0ECA6BE461AC0 /* ShareExtension.entitlements */,
+				667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */,
+				F4D40106F9739FC3763D350B /* mandolin.xcconfig */,
+				BFBDAE3B6C32179BEF18666E /* windlings.xcconfig */,
+			);
+			name = ShareExtension;
+			path = ShareExtension;
+			sourceTree = "<group>";
+		};
 		9740EEB11CF90186004384FC /* Flutter */ = {
 			isa = PBXGroup;
 			children = (
@@ -190,6 +241,7 @@
 				CB5CD897D42B4852F304D56D /* Pods */,
 				3E65834448579E48C93B35FA /* Frameworks */,
 				E4C7E4145F9508CBA8DE3608 /* RunnerUITests */,
+				68028E12B5E199F0D3D220C6 /* ShareExtension */,
 			);
 			sourceTree = "<group>";
 		};
@@ -199,6 +251,7 @@
 				97C146EE1CF9000F007C117D /* Runner.app */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 				3D5A350087160DCC636AB220 /* RunnerUITests.xctest */,
+				BB06F8B45245282ADDE8FAAC /* ShareExtension.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -221,6 +274,7 @@
 				7884E9A12EC4AA0100C636F3 /* IncomingSharePlugin.swift */,
 				A1CA11B02F10000100C0FFEE /* AudioCalibrationPlugin.swift */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
+				14931E92C006C09BDF45F9CC /* Runner.entitlements */,
 			);
 			path = Runner;
 			sourceTree = "<group>";
@@ -324,6 +378,7 @@
 				97C146EB1CF9000F007C117D /* Frameworks */,
 				97C146EC1CF9000F007C117D /* Resources */,
 				9705A1C41CF9048500538489 /* Embed Frameworks */,
+				21809F812CB1343F5C50543F /* Embed Foundation Extensions */,
 				3B06AD1E1E4923F5004D2608 /* Thin Binary */,
 				EBCB7F7A2E2341407A3B9CA7 /* [CP] Embed Pods Frameworks */,
 				61D9FE90DB352C91E59763C7 /* [CP] Copy Pods Resources */,
@@ -331,11 +386,29 @@
 			buildRules = (
 			);
 			dependencies = (
+				263D5626C43903B23AF6FD36 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		E2178DBC3C2D942C818A0816 /* ShareExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 9747BDF9D9CDBBB44C4757B1 /* Build configuration list for PBXNativeTarget "ShareExtension" */;
+			buildPhases = (
+				D48A8771457F6510BFAE0A3E /* Sources */,
+				5306F7096A94FDE97B0BE84E /* Frameworks */,
+				A48A450173FA5E50AAB8947A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ShareExtension;
+			productName = ShareExtension;
+			productReference = BB06F8B45245282ADDE8FAAC /* ShareExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -373,6 +446,7 @@
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
 				29BEF070A7CEAB5EB591D84F /* RunnerUITests */,
+				E2178DBC3C2D942C818A0816 /* ShareExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -400,6 +474,13 @@
 				3B3967161E833CAA004F5970 /* AppFrameworkInfo.plist in Resources */,
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A48A450173FA5E50AAB8947A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -550,9 +631,23 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		D48A8771457F6510BFAE0A3E /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				75603E383B2170DDBAF988A6 /* ShareViewController.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		263D5626C43903B23AF6FD36 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			name = ShareExtension;
+			target = E2178DBC3C2D942C818A0816 /* ShareExtension */;
+			targetProxy = C45C80B73B4200D03B704C11 /* PBXContainerItemProxy */;
+		};
 		331C8086294A63A400263BE5 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
@@ -636,6 +731,99 @@
 				VALIDATE_PRODUCT = YES;
 			};
 			name = "Profile-windlings";
+		};
+		17910822BD1B1DC7EC908D5D /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		199D5A18D4CAAD88D6566061 /* Debug-stringlings */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-stringlings";
+		};
+		1C946A30596529A4D1D9667D /* Profile-stringlings */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Profile-stringlings";
 		};
 		1F5866B5ADA8025F00B61EF1 /* Profile-mandolin */ = {
 			isa = XCBuildConfiguration;
@@ -748,6 +936,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -841,6 +1030,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -960,6 +1150,68 @@
 			};
 			name = "Release-stringlings";
 		};
+		3BB6AF48E0EC42DE9822BC50 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		41314E28C84466172EE4208A /* Release-mandolin */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F4D40106F9739FC3763D350B /* mandolin.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Release-mandolin";
+		};
 		42886EA6D67227E622188EA5 /* Release-windlings */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 02ECDC35BD3502FE58F64652 /* Pods-RunnerTests.release-windlings.xcconfig */;
@@ -982,6 +1234,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1004,6 +1257,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1018,6 +1272,37 @@
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = "Profile-stringlings";
+		};
+		526C39665D382992A7348ECB /* Debug-windlings */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BFBDAE3B6C32179BEF18666E /* windlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-windlings";
 		};
 		5282ADB89586C70EBB743E4D /* Debug-windlings */ = {
 			isa = XCBuildConfiguration;
@@ -1110,12 +1395,44 @@
 			};
 			name = "Profile-stringlings";
 		};
+		5D80CD779621B21A0255906D /* Profile-mandolin */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F4D40106F9739FC3763D350B /* mandolin.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Profile-mandolin";
+		};
 		65E452B80B57CCF7CF02B556 /* Profile-mandolin */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 1383ED2DE421AB0ACFBC6F99 /* Release-mandolin.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1201,6 +1518,37 @@
 			};
 			name = "Debug-stringlings";
 		};
+		75962D7672F9033E07C1DA9A /* Release-windlings */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BFBDAE3B6C32179BEF18666E /* windlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Release-windlings";
+		};
 		7DCFE85DDD33BBB021C6D039 /* Debug-mandolin */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -1257,6 +1605,37 @@
 				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = "Debug-mandolin";
+		};
+		7DDF7D33C28C712ADF9E27DB /* Release-stringlings */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Release-stringlings";
 		};
 		8124D5C4A413DFD6CB1E2BA9 /* Release-windlings */ = {
 			isa = XCBuildConfiguration;
@@ -1413,6 +1792,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1436,6 +1816,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1458,6 +1839,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1528,6 +1910,37 @@
 			};
 			name = "Release-stringlings";
 		};
+		AEDE87CF078D8DBAC87F0FA0 /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 667890E9FACB9BFDFE55DE95 /* stringlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
+		};
 		B2134EF490B2A846C1BC3D87 /* Release-stringlings */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 03160B271DCB00E7251E53FD /* Pods-RunnerTests.release-stringlings.xcconfig */;
@@ -1580,6 +1993,37 @@
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Profile;
+		};
+		C1AF11DAD032675E5F100240 /* Debug-mandolin */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = F4D40106F9739FC3763D350B /* mandolin.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Debug-mandolin";
 		};
 		CBC14246A30908B4EAF04DF6 /* Release-mandolin */ = {
 			isa = XCBuildConfiguration;
@@ -1641,6 +2085,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1656,12 +2101,44 @@
 			};
 			name = "Release-stringlings";
 		};
+		CE46088AB55F013979E8D2DB /* Profile-windlings */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = BFBDAE3B6C32179BEF18666E /* windlings.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = ShareExtension/ShareExtension.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = V8MB2893V6;
+				ENABLE_TESTABILITY = NO;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = ShareExtension/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "";
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = "Profile-windlings";
+		};
 		CF173E6983E9945A7C2DEC13 /* Profile-windlings */ = {
 			isa = XCBuildConfiguration;
 			baseConfigurationReference = 7C4D7B358625A6334CF88E0F /* Release-windlings.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1883,6 +2360,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1905,6 +2383,7 @@
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = V8MB2893V6;
 				ENABLE_BITCODE = NO;
@@ -1958,6 +2437,25 @@
 				A7676FC67F5BC391D116C4B4 /* Release-stringlings */,
 				2690592E1FABE7B90BB0F098 /* Release-mandolin */,
 				8124D5C4A413DFD6CB1E2BA9 /* Release-windlings */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		9747BDF9D9CDBBB44C4757B1 /* Build configuration list for PBXNativeTarget "ShareExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3BB6AF48E0EC42DE9822BC50 /* Debug */,
+				17910822BD1B1DC7EC908D5D /* Release */,
+				AEDE87CF078D8DBAC87F0FA0 /* Profile */,
+				1C946A30596529A4D1D9667D /* Profile-stringlings */,
+				5D80CD779621B21A0255906D /* Profile-mandolin */,
+				CE46088AB55F013979E8D2DB /* Profile-windlings */,
+				199D5A18D4CAAD88D6566061 /* Debug-stringlings */,
+				C1AF11DAD032675E5F100240 /* Debug-mandolin */,
+				526C39665D382992A7348ECB /* Debug-windlings */,
+				7DDF7D33C28C712ADF9E27DB /* Release-stringlings */,
+				41314E28C84466172EE4208A /* Release-mandolin */,
+				75962D7672F9033E07C1DA9A /* Release-windlings */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

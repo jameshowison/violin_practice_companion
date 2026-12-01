@@ -4,18 +4,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../screens/piece_detail_screen.dart';
+import '../screens/scan_screen.dart';
 import '../services/incoming_share.dart';
 import '../services/piece_list_providers.dart';
 import '../services/piece_share.dart';
 import '../services/providers.dart';
+import 'musicxml_import_flow.dart';
 
 /// The app's one Navigator, so a share file that arrives while any screen is
 /// up can show its dialogs and then open the piece.
 final appNavigatorKey = GlobalKey<NavigatorState>();
 
-/// Imports each shared piece (`.stringlings`) the system opens in the app, one
-/// at a time, then opens it. Sits in `MaterialApp.builder`, above every route,
-/// and reaches the Navigator through [appNavigatorKey].
+/// Takes each file the system opens in the app, one job at a time: a shared
+/// piece (`.stringlings`) or a MusicXML file is imported and opened, and the
+/// images and PDFs that arrived together are scanned as one piece, starting
+/// at the crop step. Sits in `MaterialApp.builder`, above every route, and
+/// reaches the Navigator through [appNavigatorKey].
 class IncomingShareHandler extends ConsumerStatefulWidget {
   const IncomingShareHandler({super.key, required this.child});
 
@@ -27,16 +31,27 @@ class IncomingShareHandler extends ConsumerStatefulWidget {
 }
 
 class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
-  StreamSubscription<String>? _sub;
-  final _queue = <String>[];
+  StreamSubscription<List<String>>? _sub;
+
+  /// Each job is one file, or the pages to scan that arrived together.
+  final _queue = <(IncomingFileKind, List<String>)>[];
   bool _running = false;
 
   @override
   void initState() {
     super.initState();
     if (!pieceShareSupported) return;
-    _sub = IncomingShareChannel.instance.paths.listen((path) {
-      _queue.add(path);
+    _sub = IncomingShareChannel.instance.batches.listen((paths) {
+      final pages = <String>[];
+      for (final p in paths) {
+        final kind = IncomingFileKind.of(p);
+        if (kind == IncomingFileKind.scan) {
+          pages.add(p);
+        } else {
+          _queue.add((kind, [p]));
+        }
+      }
+      if (pages.isNotEmpty) _queue.add((IncomingFileKind.scan, pages));
       _pump();
     });
     IncomingShareChannel.instance.start();
@@ -59,7 +74,15 @@ class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
           await Future<void>.delayed(const Duration(milliseconds: 100));
           if (!mounted) return;
         }
-        await _import(_queue.removeAt(0));
+        final (kind, paths) = _queue.removeAt(0);
+        switch (kind) {
+          case IncomingFileKind.share:
+            await _import(paths.single);
+          case IncomingFileKind.musicXml:
+            await _importMusicXml(paths.single);
+          case IncomingFileKind.scan:
+            await _scan(paths);
+        }
       }
     } finally {
       _running = false;
@@ -133,6 +156,40 @@ class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
     }
   }
 
+  Future<void> _importMusicXml(String path) async {
+    final io = PieceShareIo();
+    try {
+      final bytes = await io.readIncoming(path);
+      if (!mounted) return;
+      await runMusicXmlImport(ref, appNavigatorKey.currentState!,
+          bytes: bytes, fileName: path.split('/').last, toRoot: true);
+    } catch (e) {
+      final context = appNavigatorKey.currentContext;
+      if (context != null && context.mounted) {
+        await _showError(context, '$e', title: 'Couldn’t import the music');
+      }
+    } finally {
+      await io.discardIncoming(path);
+    }
+  }
+
+  /// Opens the scan on [paths], from the piece list; the files go once the
+  /// scan screen does (it has read them by then, or was cancelled).
+  Future<void> _scan(List<String> paths) async {
+    final nav = appNavigatorKey.currentState!;
+    final io = PieceShareIo();
+    try {
+      nav.popUntil((r) => r.isFirst);
+      await nav.push(MaterialPageRoute<void>(
+        builder: (_) => ScanScreen(sharedFiles: paths),
+      ));
+    } finally {
+      for (final p in paths) {
+        await io.discardIncoming(p);
+      }
+    }
+  }
+
   static String _summary(ShareImportResult r) {
     String recs(int n) => n == 1 ? '1 recording' : '$n recordings';
     final title = '“${r.title}”';
@@ -179,11 +236,12 @@ class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
         ),
       );
 
-  static Future<void> _showError(BuildContext context, String message) =>
+  static Future<void> _showError(BuildContext context, String message,
+          {String title = 'Couldn’t add the shared piece'}) =>
       showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: const Text('Couldn’t add the shared piece'),
+          title: Text(title),
           content: Text(message),
           actions: [
             TextButton(

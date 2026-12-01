@@ -1,12 +1,14 @@
 # Stringlings Privacy Policy
 
-_Last updated: 17 November 2026_
+_Last updated: 1 December 2026_
 
 The app does not collect, store or share any personal data, and has no ads or analytics.
 
 The app has no accounts and features work entirely on device. Everything you add or make in the app (scans, photos, recordings, video and practice settings) stays on your device unless you share it.
 
 The camera, microphone and photo library are used only for features you start, and nothing you make is sent to us or anyone else unless you share it yourself.
+
+"Ask a chat app about it" hands a piece's music, the pages it was scanned from and a note on how the app reads music files to the share sheet, for you to send to a chat app (such as an AI assistant) you choose. The app itself sends nothing anywhere: what happens to it then is up to that app and its own privacy policy.
 
 If you have chosen in your device's settings to share crash and diagnostic data with app developers, Apple or Google may pass us anonymous crash reports from the app. We use them only to fix bugs.
 

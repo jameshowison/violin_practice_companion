@@ -2,8 +2,10 @@ import 'dart:typed_data';
 
 /// Where the page image comes from before the OMR pipeline runs.
 /// [camera] drives the live document scanner; [photoLibrary] picks an existing
-/// photo; [file] picks an image or PDF from the file system.
-enum OmrImageSource { camera, photoLibrary, file }
+/// photo; [file] picks an image or PDF from the file system; [shared] takes
+/// images or PDFs another app handed over (Open in, the share sheet), passed
+/// to [OmrServiceBase.scan] as `sharedFiles`.
+enum OmrImageSource { camera, photoLibrary, file, shared }
 
 /// Stages reported via [OmrServiceBase.scan]'s `onProgress` callback, in
 /// order. Capture and crop happen on-device before handing the colour crop to
@@ -58,8 +60,13 @@ abstract class OmrServiceBase {
   /// [onSourceDocuments] receives, at the same moment, each PDF the pages
   /// were rendered from, whole, so the piece can keep the document itself
   /// and not only its rendered pages. Not called when no PDF was picked.
+  ///
+  /// [sharedFiles] are the local paths of the images and PDFs to scan when
+  /// [source] is [OmrImageSource.shared], in page order. The caller owns
+  /// them; the scan only reads them.
   Future<OmrScanResult?> scan({
     OmrImageSource source = OmrImageSource.camera,
+    List<String> sharedFiles = const [],
     void Function(OmrScanStage stage)? onProgress,
     void Function(List<ScanSourcePage> pages)? onSourcePages,
     void Function(List<Uint8List> pdfs)? onSourceDocuments,

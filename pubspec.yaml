@@ -181,6 +181,8 @@ flutter:
     # The font licence, read by LicenseRegistry; the .ttf files are under
     # the fonts: block above and need no assets line.
     - assets/engine/fonts/OFL.txt
+    # The briefing sent with a piece to a chat app (lib/services/agent_briefing.dart).
+    - assets/engine/agent_briefing.md
     # Licences for the bundled JS, soundfont and homr models — the parts no pub
     # package carries a LICENSE for. Registered in lib/services/bundled_licenses.dart.
     - assets/engine/licenses/

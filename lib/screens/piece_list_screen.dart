@@ -7,12 +7,14 @@ import '../models/piece_filter.dart';
 import '../models/piece_library.dart';
 import '../models/piece_library_view.dart';
 import '../models/piece_layout.dart';
+import '../services/musicxml_import.dart';
 import '../services/piece_list_providers.dart';
 import '../services/providers.dart';
 import 'package:score_view/score_view.dart';
 import '../theme/skin_style.dart';
 import '../ui/adaptive/adaptive.dart';
 import '../ui/adaptive/swipe_actions.dart';
+import '../widgets/musicxml_import_flow.dart';
 import '../widgets/piece_actions.dart';
 import '../widgets/piece_filter_panel.dart';
 import '../widgets/piece_row.dart';
@@ -46,7 +48,7 @@ import '../widgets/player_badge.dart';
 class PieceListScreen extends ConsumerWidget {
   const PieceListScreen({super.key});
 
-  Future<void> _addPiece(BuildContext context) async {
+  Future<void> _addPiece(BuildContext context, WidgetRef ref) async {
     final choice = await showAppActionSheet<String>(
       context,
       title: 'Add a piece',
@@ -63,9 +65,22 @@ class PieceListScreen extends ConsumerWidget {
           label: 'Import from ABC',
           icon: Icons.library_music,
         ),
+        AppSheetAction(
+          key: ValueKey('import_musicxml_fab'),
+          value: 'musicxml',
+          label: 'Import a MusicXML file',
+          icon: Icons.file_open,
+        ),
       ],
     );
     if (!context.mounted || choice == null) return;
+    if (choice == 'musicxml') {
+      final file = await pickMusicXmlFile();
+      if (file == null || !context.mounted) return;
+      await runMusicXmlImport(ref, Navigator.of(context),
+          bytes: file.bytes, fileName: file.name);
+      return;
+    }
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) =>
           choice == 'scan' ? const ScanScreen() : const AbcImportScreen(),
@@ -162,7 +177,7 @@ class PieceListScreen extends ConsumerWidget {
             key: const ValueKey('add_piece_button'),
             icon: const Icon(Icons.add),
             tooltip: 'Add a piece',
-            onPressed: () => _addPiece(context),
+            onPressed: () => _addPiece(context, ref),
           ),
           IconButton(
             key: const ValueKey('tuner_button'),

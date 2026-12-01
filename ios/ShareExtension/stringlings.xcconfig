@@ -1,0 +1,7 @@
+// The Share Extension's settings for the stringlings flavor: the app's bundle id
+// and display name, and its version (Generated.xcconfig), which the App Store
+// requires an extension to match. Not the Pods xcconfigs: the extension
+// links no pods.
+#include "../Flutter/Generated.xcconfig"
+#include "../Flutter/stringlings.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_IDENTIFIER).ShareExtension
