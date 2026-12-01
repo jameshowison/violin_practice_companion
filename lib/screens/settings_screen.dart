@@ -7,6 +7,7 @@ import '../models/app_edition.dart';
 import '../services/instrument_setting.dart';
 import '../services/players.dart';
 import '../services/practice_mode.dart';
+import '../widgets/library_dialogs.dart';
 import '../widgets/player_badge.dart';
 import '../theme/app_skin.dart';
 import '../theme/skins.dart';
@@ -96,6 +97,12 @@ class SettingsScreen extends ConsumerWidget {
                   if (p.id == current?.id)
                     Text('Playing',
                         style: TextStyle(color: theme.colorScheme.primary)),
+                  IconButton(
+                    key: ValueKey('rename_player_${p.id}'),
+                    tooltip: 'Rename ${p.name}',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _renamePlayer(context, ref, p),
+                  ),
                   if (p.id != players.first.id)
                     IconButton(
                       key: ValueKey('remove_player_${p.id}'),
@@ -422,6 +429,20 @@ class _SkinTile extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Asks for [player]'s new name. A blank or unchanged name changes nothing.
+Future<void> _renamePlayer(
+    BuildContext context, WidgetRef ref, Player player) async {
+  final name = await showTextEntryDialog(
+    context,
+    title: 'Rename player',
+    label: 'Name',
+    initial: player.name,
+  );
+  final trimmed = name?.trim() ?? '';
+  if (trimmed.isEmpty || trimmed == player.name) return;
+  ref.read(playersProvider.notifier).rename(player.id, trimmed);
 }
 
 /// Asks, then removes [player]: their settings and recents go; recordings

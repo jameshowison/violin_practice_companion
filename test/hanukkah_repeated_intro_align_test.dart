@@ -15,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:violin_practice_companion/services/piece_aligner.dart';
 import 'package:violin_practice_companion/services/midi_generator.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
+import 'package:score_sync/score_sync.dart';
 
 import 'support/restricted_fixtures.dart';
 
@@ -58,5 +59,10 @@ void main() {
     final beatMs = 60000 / result.generationBpm;
     expect(bar[42], closeTo(75.3, 0.4));
     expect(audioAt(barMs[43] + beatMs), closeTo(87.6, 0.4));
+    // A pause in the rests is a pause, not a squeezed run: no "alignment
+    // may be off" (ScoreAligner.looksCompressed), on the anchors as aligned
+    // and as playback judges them again from the store.
+    expect(result.hasCompressedAnchors, isFalse);
+    expect(ScoreAligner.looksCompressed(result.anchors, midi), isFalse);
   }, timeout: const Timeout(Duration(minutes: 5)));
 }

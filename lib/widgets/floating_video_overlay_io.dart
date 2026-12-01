@@ -58,6 +58,17 @@ class FloatingVideoOverlay extends ConsumerStatefulWidget {
   final int startNote;
   final int startIndex;
 
+  /// On a wide screen, the title row's slot for the docked video (see
+  /// [dockedVideoSlotWidthProvider]): docked, the video follows it, just left
+  /// of the title, and leaves the back button and the key uncovered. Null
+  /// (a portrait phone, where the title has no room to give) docks in the
+  /// bar's top-left corner.
+  final LayerLink? dockLink;
+
+  /// Whether Play would play the whole piece (nothing selected, or Play
+  /// through): only then does a start on bar 1 show the recording's intro.
+  final bool wholePiece;
+
   const FloatingVideoOverlay({
     super.key,
     required this.service,
@@ -65,6 +76,8 @@ class FloatingVideoOverlay extends ConsumerStatefulWidget {
     this.startMeasure = 1,
     this.startNote = 0,
     this.startIndex = -1,
+    this.wholePiece = true,
+    this.dockLink,
   });
 
   @override
@@ -132,7 +145,8 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     _maybeLoad();
     if (oldWidget.startMeasure != widget.startMeasure ||
         oldWidget.startNote != widget.startNote ||
-        oldWidget.startIndex != widget.startIndex) {
+        oldWidget.startIndex != widget.startIndex ||
+        oldWidget.wholePiece != widget.wholePiece) {
       if (widget.service.playbackState != PlaybackState.playing) _showStart();
     }
   }
@@ -223,7 +237,8 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
         fromNote: widget.startNote,
         fromIndex: widget.startIndex);
     if (scoreSec == null) return;
-    final target = service.audioPositionForScoreSeconds(scoreSec) +
+    final target = service.audioPositionForScoreSeconds(scoreSec,
+            fromTheTop: widget.wholePiece && scoreSec <= 0) +
         Duration(milliseconds: service.avOffsetMs);
     final at = target.isNegative ? Duration.zero : target;
     if (native) {
@@ -293,6 +308,18 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     super.dispose();
   }
 
+  double? _publishedSlotWidth;
+
+  /// Tells the title row how wide a slot to leave, after this frame: a
+  /// provider can't be changed while the tree is building.
+  void _publishSlotWidth(double? width) {
+    if (width == _publishedSlotWidth) return;
+    _publishedSlotWidth = width;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(dockedVideoSlotWidthProvider.notifier).state = width;
+    });
+  }
+
   void _setMode(VideoWindowMode mode) {
     _controlsTimer?.cancel();
     _tapShown = false;
@@ -332,6 +359,14 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
     final screen = MediaQuery.sizeOf(context);
     final pad = MediaQuery.paddingOf(context);
 
+    final link = widget.dockLink;
+    final slotWidth = mode == VideoWindowMode.docked && link != null
+        ? (widget.toolbarHeight * _aspect)
+            .clamp(widget.toolbarHeight, screen.width * 0.4)
+            .toDouble()
+        : null;
+    _publishSlotWidth(slotWidth);
+
     switch (mode) {
       case VideoWindowMode.hidden:
         return const Positioned(width: 0, height: 0, child: SizedBox.shrink());
@@ -340,6 +375,25 @@ class _FloatingVideoOverlayState extends ConsumerState<FloatingVideoOverlay> {
       case VideoWindowMode.docked:
         final height = widget.toolbarHeight;
         final width = (height * _aspect).clamp(height, screen.width * 0.4);
+        if (link != null) {
+          // Drawn wherever the title row's slot is laid out. The follower
+          // hit-tests where it is drawn, so the tap lands on the video.
+          return Positioned(
+            key: const ValueKey('video_docked'),
+            left: 0,
+            top: 0,
+            width: width,
+            height: height,
+            child: CompositedTransformFollower(
+              link: link,
+              showWhenUnlinked: false,
+              child: GestureDetector(
+                onTap: () => _setMode(VideoWindowMode.floating),
+                child: _videoSurface(context, BoxFit.cover),
+              ),
+            ),
+          );
+        }
         return Positioned(
           key: const ValueKey('video_docked'),
           left: pad.left,

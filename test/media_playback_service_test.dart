@@ -183,4 +183,37 @@ void main() {
           isNull);
     });
   });
+
+  group('seekTargetAudioSec', () {
+    // A recording with 6.9 s of talking before bar 1, then 2 s bars.
+    const anchors = [
+      ScoreAudioAnchor(0, 6.9),
+      ScoreAudioAnchor(2000, 8.9),
+      ScoreAudioAnchor(4000, 10.9),
+    ];
+
+    double target({double start = 0, bool top = false, bool intro = true}) =>
+        MediaPlaybackService.seekTargetAudioSec(
+            anchors: anchors,
+            isAligned: true,
+            startOffsetSeconds: start,
+            fromTheTop: top,
+            playsIntro: intro);
+
+    test('the whole piece from the top plays the intro', () {
+      expect(target(top: true), 0);
+    });
+
+    test('a selection starting on bar 1 starts on bar 1, every pass', () {
+      expect(target(), closeTo(6.9, 1e-9));
+    });
+
+    test('a later bar seeks to its anchor', () {
+      expect(target(start: 2), closeTo(8.9, 1e-9));
+    });
+
+    test('a rendered score never plays an intro without a count', () {
+      expect(target(top: true, intro: false), closeTo(6.9, 1e-9));
+    });
+  });
 }

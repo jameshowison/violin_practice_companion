@@ -29,6 +29,11 @@ void main() {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
       await tester.pump();
     }
+    // The label and the PDF list are read from disk too, after the pages.
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
   }
 
   testWidgets('pages through the originals, counting them in the title',
@@ -36,13 +41,34 @@ void main() {
     await tester.runAsync(() => ScanSourceStore(root: docs).save('tune_1', [
           ScanSourcePage(original: jpg, cropped: jpg),
           ScanSourcePage(original: jpg, cropped: jpg),
-        ]));
+        ], source: OmrImageSource.photoLibrary));
     await pump(tester, 'tune_1');
     expect(find.text('Original photo · page 1 of 2'), findsOneWidget);
     await tester.fling(find.byKey(const ValueKey('scan_photo_pages')),
         const Offset(-600, 0), 2000);
     await tester.pumpAndSettle();
     expect(find.text('Original photo · page 2 of 2'), findsOneWidget);
+  });
+
+  testWidgets('a PDF import is called one, and its PDF can be shared',
+      (tester) async {
+    await tester.runAsync(() => ScanSourceStore(root: docs).save(
+        'tune_1', [ScanSourcePage(original: jpg, cropped: jpg)],
+        source: OmrImageSource.file,
+        pdfs: [Uint8List.fromList('%PDF-1.4'.codeUnits)]));
+    await pump(tester, 'tune_1');
+    expect(find.text('Original PDF'), findsOneWidget);
+    expect(find.byTooltip('Share the PDF'), findsOneWidget);
+  });
+
+  testWidgets('an image from Files is an original page, with nothing to share',
+      (tester) async {
+    await tester.runAsync(() => ScanSourceStore(root: docs).save(
+        'tune_1', [ScanSourcePage(original: jpg, cropped: jpg)],
+        source: OmrImageSource.file));
+    await pump(tester, 'tune_1');
+    expect(find.text('Original page'), findsOneWidget);
+    expect(find.byTooltip('Share the PDF'), findsNothing);
   });
 
   testWidgets('says so when nothing was kept', (tester) async {

@@ -490,6 +490,25 @@ every UI change is checked on `dev-iphone-se` and then on `dev-android`.
 
 ### Phase 0: Bugs and quick fixes (one session)
 
+**Status (2026-12-01):** 0.1–0.6 built, tested, and checked on `dev-ipad`
+and `dev-android`. Still open from this phase:
+- the two §7.3 player items (the tray collapsing after a switch, and
+  changing a take's "only this player" limit after recording)
+- 0.1 checked by ear on a device: the paused video moves to bar 1 when it
+  is selected, but nobody has listened to a loop yet
+- **New:** at phone width, Verovio itself engraves Gossec's `pizz.` and
+  `D.C. al Fine` on one baseline, overlapping. The lift in 0.3 keeps them
+  as Verovio placed them; separating them needs text widths, so it is left
+  for now.
+
+Decisions taken:
+- 0.6 recomputes the flag on load (`ScoreAligner.looksCompressed`, from the
+  stored anchors and the score), so no medium is realigned. The aligner
+  version is unchanged.
+- 0.3 moves the tempo and direction words out of the flat lane in the SVG
+  (`VerovioEngraver.liftDirections`): above the stack where there is room,
+  below it on a first system. All of a system's words move together.
+
 0.1 **A selection starting at bar 1 plays the recording's intro.**
 `_seekTargetAudioSec` (`lib/services/media_playback_service.dart:898-901`)
 returns 0.0 when `startOffsetSeconds <= 0`. The count-in path has the same

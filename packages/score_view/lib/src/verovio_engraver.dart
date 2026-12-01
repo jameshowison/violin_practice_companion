@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:ui' show Rect, Size, Offset;
 
 import 'package:flutter/foundation.dart';
@@ -1149,6 +1150,129 @@ class VerovioEngraver {
     ..._allGroupRanges(svg, 'fing'),
     ..._allGroupRanges(svg, 'harm'),
   ]);
+
+  /// [svg] with every tempo mark and direction (`Allegretto`, `pizz.`,
+  /// `D.C. al Fine`) that would sit inside its system's annotation stack
+  /// moved up to sit just above it.
+  ///
+  /// The app draws the fingering channel (and the chord and note-name rows
+  /// above it) FLAT across a system, on the system's highest fingering. But
+  /// Verovio places each direction just above the fingering under it, so
+  /// where that fingering is low the words land inside the flat channel, on
+  /// top of its labels (Gossec's last line, 2026-11-30). This puts them where
+  /// Verovio would have put them had every fingering been at the top.
+  ///
+  /// [stacks] gives, per system, the stack's top and bottom in viewBox units,
+  /// null where the system has none; [lineContent] says which system a text
+  /// is on. A text whose ink is clear of the stack, above it or below the
+  /// staff, is left where it is.
+  ///
+  /// The texts' own `y` is in Verovio's inner units, inside its page-margin
+  /// group's `translate`, which [flattenForRenderer]'s `scale(sx, sy)` group
+  /// then maps onto the viewBox: `viewBox y = (y + margin) * sy`.
+  static String liftDirections(
+    String svg,
+    List<({double top, double bottom})?> stacks,
+    List<({double top, double bottom})> lineContent,
+  ) {
+    if (stacks.every((s) => s == null)) return svg;
+    final sy = double.tryParse(
+            _innerScaleRe.firstMatch(svg)?.group(1) ?? '') ??
+        1.0;
+    final margin = double.tryParse(
+            _pageMarginRe.firstMatch(svg)?.group(1) ?? '') ??
+        0.0;
+    int lineOf(double y) {
+      var best = 0;
+      var bestDist = double.infinity;
+      for (var l = 0; l < lineContent.length; l++) {
+        final c = lineContent[l];
+        final d = y < c.top ? c.top - y : (y > c.bottom ? y - c.bottom : 0.0);
+        if (d < bestDist) {
+          bestDist = d;
+          best = l;
+        }
+      }
+      return best;
+    }
+
+    // Each direction text, in viewBox units: its baseline, cap height and
+    // system. The text's own size is "0px"; the size is on its tspan.
+    final texts = [
+      for (final m in _directionTextRe.allMatches(svg))
+        () {
+          final y = (double.parse(m[2]!) + margin) * sy;
+          final after =
+              svg.substring(m.end, math.min(svg.length, m.end + 600));
+          final size = _fontSizeRe
+                  .allMatches(after)
+                  .map((f) => double.parse(f.group(1)!))
+                  .firstWhere((v) => v > 0, orElse: () => 0) *
+              sy;
+          return (match: m, y: y, size: size, line: lineOf(y));
+        }(),
+    ];
+
+    // One move per system, the same for every text above its staff there,
+    // so texts Verovio stacked to keep apart (`pizz.` over `D.C. al Fine`
+    // at phone width) stay apart.
+    final moveOf = <int, double>{};
+    for (var l = 0; l < stacks.length; l++) {
+      final stack = stacks[l];
+      if (stack == null) continue;
+      final hits = [
+        for (final t in texts)
+          // Cap height, near enough, for the italic and bold text fonts here.
+          if (t.line == l &&
+              t.size > 0 &&
+              t.y - 0.72 * t.size < stack.bottom &&
+              t.y > stack.top)
+            t,
+      ];
+      if (hits.isEmpty) continue;
+      final size = hits.map((t) => t.size).reduce(math.max);
+      final cap = 0.72 * size;
+      final pad = 0.2 * size;
+      final lowest = hits.map((t) => t.y).reduce(math.max);
+      final highest = hits.map((t) => t.y).reduce(math.min);
+      // Above the stack where there is room for it: below the system above's
+      // ink (or the page top). Otherwise (a tempo mark on the first system)
+      // just below the stack, between it and the staff, where Verovio had
+      // already left the text most of the room it needs.
+      final up = stack.top - pad - lowest;
+      final ceiling = (l == 0 ? 0.0 : lineContent[l - 1].bottom) + cap;
+      moveOf[l] = highest + up >= ceiling
+          ? up
+          // Down: the highest text's top just clears the stack's floor.
+          : stack.bottom + pad + cap - highest;
+    }
+    if (moveOf.isEmpty) return svg;
+
+    final out = StringBuffer();
+    var at = 0;
+    for (final t in texts) {
+      final move = moveOf[t.line];
+      final stack = t.line < stacks.length ? stacks[t.line] : null;
+      // Only the texts above the staff: one below it (a dynamic's words) stays.
+      if (move == null || stack == null || t.y - 0.72 * t.size >= stack.bottom) {
+        continue;
+      }
+      out
+        ..write(svg.substring(at, t.match.start))
+        ..write('${t.match[1]}y="${((t.y + move) / sy - margin).toStringAsFixed(1)}"');
+      at = t.match.end;
+    }
+    out.write(svg.substring(at));
+    return out.toString();
+  }
+
+  static final _directionTextRe = RegExp(
+      r'(<g\b[^>]*\bclass="(?:tempo|dir)\b[^"]*"[^>]*>\s*<text\b[^>]*?\s)y="(-?[\d.]+)"');
+  static final _fontSizeRe = RegExp(r'font-size="([\d.]+)px"');
+  static final _pageMarginRe = RegExp(
+      r'class="page-margin" transform="translate\(-?[\d.]+, (-?[\d.]+)\)"');
+  static final _innerScaleRe =
+      RegExp(r'<g transform="scale\([\d.]+, ([\d.]+)\)"');
 
   /// Cuts [ranges] (start, end-exclusive) out of [svg], back to front so earlier
   /// indices stay valid.

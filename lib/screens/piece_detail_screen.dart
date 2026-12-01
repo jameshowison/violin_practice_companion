@@ -44,6 +44,7 @@ import '../services/staff_overlays.dart';
 import '../widgets/count_in_label.dart';
 import '../widgets/fingering_view.dart';
 import '../widgets/floating_video_overlay.dart';
+import '../widgets/video_window_mode.dart';
 import '../widgets/jianpu_view.dart';
 import '../widgets/new_chords_block.dart';
 import '../widgets/measure_edit_panel.dart';
@@ -114,6 +115,9 @@ class PieceDetailScreen extends ConsumerStatefulWidget {
 /// the app is frontmost and Android scopes `FLAG_KEEP_SCREEN_ON` to the window,
 /// so backgrounding already suspends this without help.
 class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
+  /// Where the docked video sits on a wide screen: a slot in the title row,
+  /// which the overlay's follower draws over.
+  final _videoDockLink = LayerLink();
   // Outlives the compact layout, which a rotation rebuilds from scratch.
   final _drawers = _CompactDrawerMemo();
 
@@ -284,6 +288,7 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
     // The bar's height in every build: the dev stamp runs on after the title
     // rather than taking a line of its own (see [_FoldingTitle]).
     const barHeight = 56.0;
+    final videoSlotWidth = ref.watch(dockedVideoSlotWidthProvider);
 
     final mascots = SkinStyle.of(context).mascots;
     // Back closes an open measure edit first (asking if it would lose work),
@@ -331,6 +336,14 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
             const SizedBox(width: 4),
             const _KeySummary(),
             const SizedBox(width: 8),
+            // The docked video, just left of the title, on a wide screen.
+            if (!thin && videoSlotWidth != null) ...[
+              CompositedTransformTarget(
+                link: _videoDockLink,
+                child: SizedBox(width: videoSlotWidth, height: barHeight),
+              ),
+              const SizedBox(width: 8),
+            ],
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -440,7 +453,10 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                       contentPadding: EdgeInsets.zero,
                       dense: true,
                       leading: const Icon(Icons.photo_outlined),
-                      title: const Text('Original photo'),
+                      title: Text(ref
+                              .watch(scanOriginalLabelProvider(piece.id))
+                              .valueOrNull ??
+                          'Original page'),
                       onTap: () {
                         Navigator.of(context).pop(); // the drawer
                         Navigator.of(context).push(MaterialPageRoute(
@@ -875,6 +891,9 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
           startMeasure: ref.watch(playbackStartMeasureProvider),
           startNote: ref.watch(playbackStartNoteProvider),
           startIndex: ref.watch(measureSelectionProvider)?.startPerf ?? -1,
+          wholePiece: ref.watch(playedSelectionProvider) == null ||
+              ref.watch(playModeProvider) == PlayMode.through,
+          dockLink: thin ? null : _videoDockLink,
         ),
       // Practice mode's last step: everything black, app bar and tray
       // included. A tap brings back the dimmed step.

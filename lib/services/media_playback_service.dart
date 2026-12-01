@@ -417,13 +417,18 @@ class MediaPlaybackService extends PlaybackServiceBase {
     _anchors = alignment == null
         ? const []
         : dropDegenerateSegments(sortAnchors(alignment.anchors));
-    alignmentLooksUncertain.value = alignment?.hasCompressedAnchors ?? false;
     _generationBpm = alignment?.generationBpm ?? 0;
 
     // The generation BPM matters only when there are anchors to be consistent
     // with; unaligned, the timeline is never consulted, and the current tempo
     // is as good a value as any.
     await loadPieceAtBpm(piece, alignment?.generationBpm ?? currentBpm);
+    // Judged afresh rather than read from the store, which keeps whatever
+    // rule was current when the medium was aligned: a stored flag from before
+    // pauses in rests were excused would otherwise stay up until a realign.
+    alignmentLooksUncertain.value = alignment != null &&
+        ScoreAligner.looksCompressed(alignment.anchors,
+            generator.generate(piece, alignment.generationBpm));
 
     try {
       if (audio.isAsset) {
@@ -847,7 +852,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
             startScoreSec: countInLandingSeconds,
             countScoreSec:
                 countInSeconds + countInLandingSeconds - startOffsetSeconds,
-            fromBeginning: startOffsetSeconds <= 0,
+            fromBeginning: _fromTheTop(startOffsetSeconds),
             preroll: leadInMode == RecordingLeadInMode.preroll,
             speed: playbackSpeed.value,
           );
@@ -889,16 +894,42 @@ class MediaPlaybackService extends PlaybackServiceBase {
   }
 
   /// The real-audio position to start playback from for a [play] that began
-  /// at [startOffsetSeconds]. Starting from the piece's true beginning
-  /// (`startOffsetSeconds == 0`) seeks to the recording's real `0` instead of
+  /// at [startOffsetSeconds]. A play of the whole piece from its true
+  /// beginning ([_fromTheTop]) seeks to the recording's real `0` instead of
   /// [_audioSecForScoreSec]'s answer (the first anchor — see
   /// docs/audio-sync-dtw-open-boundaries.md) so any unmatched intro the
-  /// recording has still plays; starting mid-piece has no such intro to play
-  /// and seeks straight to the mapped position as before.
-  double _seekTargetAudioSec(double startOffsetSeconds) =>
-      !isAligned || (startOffsetSeconds <= 0 && playsIntroWithoutCount)
+  /// recording has still plays. A selection, even one starting on bar 1, and
+  /// a start mid-piece have no intro to play, and seek straight to the mapped
+  /// position.
+  double _seekTargetAudioSec(double startOffsetSeconds,
+          {bool? fromTheTop}) =>
+      seekTargetAudioSec(
+        anchors: _anchors,
+        isAligned: isAligned,
+        startOffsetSeconds: startOffsetSeconds,
+        fromTheTop: fromTheTop ?? _fromTheTop(startOffsetSeconds),
+        playsIntro: playsIntroWithoutCount,
+      );
+
+  /// [_seekTargetAudioSec], pure, for tests.
+  @visibleForTesting
+  static double seekTargetAudioSec({
+    required List<ScoreAudioAnchor> anchors,
+    required bool isAligned,
+    required double startOffsetSeconds,
+    required bool fromTheTop,
+    required bool playsIntro,
+  }) =>
+      !isAligned || (fromTheTop && playsIntro)
           ? 0.0
-          : _audioSecForScoreSec(startOffsetSeconds);
+          : audioSecForScoreSec(anchors, startOffsetSeconds);
+
+  /// Whether this play-through is the whole piece from its first note: it
+  /// starts at score 0 and runs to the piece's end ([selectionEndSeconds] is
+  /// null). Only then does the recording's intro belong to it. A selection of
+  /// the opening bars, and every pass of its loop, starts on bar 1 itself.
+  bool _fromTheTop(double startOffsetSeconds) =>
+      startOffsetSeconds <= 0 && selectionEndSeconds == null;
 
   /// Whether a from-the-top play with no count-in still plays whatever comes
   /// before the first anchor. True for a recording, whose intro is part of
@@ -909,8 +940,15 @@ class MediaPlaybackService extends PlaybackServiceBase {
 
   /// Where in the recording a play from [scoreSeconds] would begin — the
   /// same choice [play] makes — for showing a paused video at that spot.
-  Duration audioPositionForScoreSeconds(double scoreSeconds) => Duration(
-      microseconds: (_seekTargetAudioSec(scoreSeconds) * 1e6).round());
+  /// [fromTheTop] says whether that play would be the whole piece (no
+  /// selection); by default, any start at score 0.
+  Duration audioPositionForScoreSeconds(double scoreSeconds,
+          {bool? fromTheTop}) =>
+      Duration(
+          microseconds: (_seekTargetAudioSec(scoreSeconds,
+                      fromTheTop: fromTheTop ?? scoreSeconds <= 0) *
+                  1e6)
+              .round());
 
   /// Nothing to highlight yet while real playback is still inside an
   /// unmatched intro (see [_seekTargetAudioSec]) — [_scoreSecForAudioSec]

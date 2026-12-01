@@ -26,6 +26,11 @@ import 'omr_service_base.dart';
 /// given and compresses after, in a background isolate, so a scan is never
 /// held up by it; [compressAll] converts what was stored before.
 ///
+/// Beside the pages: `source.txt`, where they came from (an
+/// [OmrImageSource] name), and `document_<n>.pdf`, each PDF a file import
+/// rendered its pages from, kept whole so it can be opened at full quality
+/// or sent on. A piece scanned before these existed has neither.
+///
 /// The folder is part of the dev-library sync (`dev_library_io.dart`), so the
 /// sources of a scan made on any dev device come back to the Mac.
 class ScanSourceStore {
@@ -47,13 +52,24 @@ class ScanSourceStore {
     return Directory('${docs.path}/$folder/$pieceId');
   }
 
-  Future<void> save(String pieceId, List<ScanSourcePage> pages) async {
+  Future<void> save(
+    String pieceId,
+    List<ScanSourcePage> pages, {
+    OmrImageSource? source,
+    List<Uint8List> pdfs = const [],
+  }) async {
     final dir = await _dir(pieceId);
     await dir.create(recursive: true);
     for (var i = 0; i < pages.length; i++) {
       final n = i + 1;
       await _write(dir, 'page_${n}_original', pages[i].original);
       await _write(dir, 'page_${n}_crop', pages[i].cropped);
+    }
+    if (source != null) {
+      await File('${dir.path}/$_sourceFile').writeAsString(source.name);
+    }
+    for (var i = 0; i < pdfs.length; i++) {
+      await File('${dir.path}/document_${i + 1}.pdf').writeAsBytes(pdfs[i]);
     }
     if (compressInBackground) {
       unawaited(compress(pieceId).catchError((Object e) {
@@ -140,6 +156,33 @@ class ScanSourceStore {
   }
 
   static final _original = RegExp(r'^page_(\d+)_original\.\w+$');
+
+  static const _sourceFile = 'source.txt';
+  static final _document = RegExp(r'^document_(\d+)\.pdf$');
+
+  /// Where [pieceId]'s pages came from, or null when that wasn't recorded
+  /// (a scan from before it was, or a piece that wasn't scanned).
+  Future<OmrImageSource?> source(String pieceId) async {
+    final file = File('${(await _dir(pieceId)).path}/$_sourceFile');
+    if (!await file.exists()) return null;
+    final name = (await file.readAsString()).trim();
+    return OmrImageSource.values.where((s) => s.name == name).firstOrNull;
+  }
+
+  /// The paths of the PDFs [pieceId]'s pages were rendered from, in the
+  /// order picked. Paths rather than files, so screens needn't touch
+  /// `dart:io`.
+  Future<List<String>> documents(String pieceId) async {
+    final dir = await _dir(pieceId);
+    if (!await dir.exists()) return const [];
+    final byNumber = <int, File>{};
+    await for (final e in dir.list()) {
+      if (e is! File) continue;
+      final m = _document.firstMatch(e.uri.pathSegments.last);
+      if (m != null) byNumber[int.parse(m.group(1)!)] = e;
+    }
+    return [for (final n in byNumber.keys.toList()..sort()) byNumber[n]!.path];
+  }
 
   /// Idempotent: a piece that was never scanned has nothing to remove.
   Future<void> delete(String pieceId) async {

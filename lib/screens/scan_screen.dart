@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/omr_service.dart';
@@ -23,9 +25,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
     try {
       List<ScanSourcePage>? sources;
+      var pdfs = const <Uint8List>[];
       final result = await OmrService().scan(
         source: source,
         onSourcePages: (pages) => sources = pages,
+        onSourceDocuments: (docs) => pdfs = docs,
         onProgress: (stage) {
           if (mounted) setState(() => _stage = stage);
         },
@@ -42,7 +46,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       // Best-effort: losing the diagnostics must never lose the piece.
       if (sources != null) {
         try {
-          await ref.read(scanSourceStoreProvider).save(piece.id, sources!);
+          await ref
+              .read(scanSourceStoreProvider)
+              .save(piece.id, sources!, source: source, pdfs: pdfs);
         } catch (_) {}
       }
       ref.invalidate(piecesProvider);

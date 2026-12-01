@@ -946,14 +946,20 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
   ///
   /// jovial parse is synchronous and fast (a few ms); currentColor resolves
   /// Verovio's CSS stroke:currentColor on staff lines/stems/beams.
-  ScalableImage _imageFor(EngravedScore score) => ScalableImage.fromSvgString(
-        widget.colourNoteheads
-            ? VerovioEngraver.colourNoteheads(
-                score.svg, noteheadFillsFor(score, widget.noteNames))
-            : score.svg,
-        currentColor: Colors.black,
-        warnF: (_) {},
-      );
+  ScalableImage _imageFor(EngravedScore score) {
+    final svg = VerovioEngraver.liftDirections(
+        score.svg,
+        annotationStacksOf(score, withNameRow: widget.withNameRow),
+        score.lineContent);
+    return ScalableImage.fromSvgString(
+      widget.colourNoteheads
+          ? VerovioEngraver.colourNoteheads(
+              svg, noteheadFillsFor(score, widget.noteNames))
+          : svg,
+      currentColor: Colors.black,
+      warnF: (_) {},
+    );
+  }
 
   /// Puts a finished engrave on screen and reports what it achieved.
   void _publish(EngravedScore score, _EngraveRequest req) {
@@ -2062,6 +2068,27 @@ double annotationStackHeightOf(
 }) =>
     _stackHeight(annotationStackOf(score, scale, withNameRow: withNameRow),
         _reservedRows(score, withNameRow));
+
+/// Per system, where the whole reserved annotation stack sits, in viewBox
+/// units: from the fingering register (or the chord register, with no
+/// fingering) up by [annotationStackHeightOf]. Null on a system with neither.
+/// The stack's size is proportional to the staff space, so the same at every
+/// screen scale, which is why this can be worked out once per engrave (for
+/// [VerovioEngraver.liftDirections]).
+List<({double top, double bottom})?> annotationStacksOf(
+  EngravedScore score, {
+  bool withNameRow = false,
+}) {
+  final height = annotationStackHeightOf(score, 1.0, withNameRow: withNameRow);
+  return [
+    for (var l = 0; l < score.lineCount; l++)
+      if ((score.fingRegister(l) ?? score.harmRegister(l)) case final bottom?
+          when height > 0)
+        (top: bottom - height, bottom: bottom)
+      else
+        null,
+  ];
+}
 
 /// The room the tightest system offers for the annotation stack, in screen px:
 /// from the previous system's ink down to that system's own annotation register.

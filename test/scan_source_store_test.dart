@@ -37,6 +37,31 @@ void main() {
         png);
   });
 
+  test('records where the pages came from, and keeps each PDF whole',
+      () async {
+    final store = ScanSourceStore(root: docs);
+    final pdf1 = Uint8List.fromList('%PDF-1.4 one'.codeUnits);
+    final pdf2 = Uint8List.fromList('%PDF-1.4 two'.codeUnits);
+    await store.save('tune_1', [ScanSourcePage(original: png, cropped: png)],
+        source: OmrImageSource.file, pdfs: [pdf1, pdf2]);
+    expect(await store.source('tune_1'), OmrImageSource.file);
+    final pdfs = await store.documents('tune_1');
+    expect(pdfs.map((p) => p.split('/').last),
+        ['document_1.pdf', 'document_2.pdf']);
+    expect(File(pdfs.first).readAsBytesSync(), pdf1);
+    // The pages are still the pages: a PDF is not an original page.
+    expect(await store.originalCount('tune_1'), 1);
+  });
+
+  test('a scan from before the source was recorded has none', () async {
+    final store = ScanSourceStore(root: docs);
+    await store.save('tune_1', [ScanSourcePage(original: jpg, cropped: png)]);
+    expect(await store.source('tune_1'), isNull);
+    expect(await store.documents('tune_1'), isEmpty);
+    expect(await store.source('never_scanned'), isNull);
+    expect(await store.documents('never_scanned'), isEmpty);
+  });
+
   test('a HEIC page is named .heic, by its lowercase ftyp brand', () async {
     // What an iPhone photo starts with: box size, `ftyp`, major brand.
     Uint8List heif(String brand) => Uint8List.fromList(

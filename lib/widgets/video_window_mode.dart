@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Where the selected medium's video is showing on the piece screen.
 enum VideoWindowMode {
-  /// In the app bar's top-left corner, the bar's full height. The default.
+  /// In the app bar, the bar's full height: on a tablet or a landscape phone
+  /// just left of the title, on a portrait phone in the top-left corner. The
+  /// default.
   docked,
 
   /// A movable, resizable window over the music.
@@ -37,3 +39,10 @@ void showVideo(WidgetRef ref) {
   ref.read(videoWindowModeProvider.notifier).state =
       ref.read(lastShownVideoModeProvider);
 }
+
+/// How wide the docked video is, for the title row to leave it a slot of
+/// that width just left of the title (on a wide screen; see
+/// `FloatingVideoOverlay.dockLink`). Set by the overlay; null while the video
+/// is not docked there.
+final dockedVideoSlotWidthProvider =
+    StateProvider.autoDispose<double?>((_) => null);

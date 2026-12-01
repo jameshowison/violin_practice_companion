@@ -54,9 +54,14 @@ abstract class OmrServiceBase {
   /// [onSourcePages] receives every page's source images once the last crop
   /// is done, before recognition starts, so the caller can keep what a
   /// nonsense result was recognised from.
+  ///
+  /// [onSourceDocuments] receives, at the same moment, each PDF the pages
+  /// were rendered from, whole, so the piece can keep the document itself
+  /// and not only its rendered pages. Not called when no PDF was picked.
   Future<OmrScanResult?> scan({
     OmrImageSource source = OmrImageSource.camera,
     void Function(OmrScanStage stage)? onProgress,
     void Function(List<ScanSourcePage> pages)? onSourcePages,
+    void Function(List<Uint8List> pdfs)? onSourceDocuments,
   });
 }

@@ -34,6 +34,7 @@ class OmrService implements OmrServiceBase {
     OmrImageSource source = OmrImageSource.camera,
     void Function(OmrScanStage stage)? onProgress,
     void Function(List<ScanSourcePage> pages)? onSourcePages,
+    void Function(List<Uint8List> pdfs)? onSourceDocuments,
   }) async {
     onProgress?.call(OmrScanStage.capturing);
     final pages = await _acquire(source);
@@ -63,6 +64,7 @@ class OmrService implements OmrServiceBase {
       for (var i = 0; i < pages.length; i++)
         ScanSourcePage(original: pages[i], cropped: croppedPages[i]),
     ]);
+    if (_pdfs.isNotEmpty) onSourceDocuments?.call(List.of(_pdfs));
 
     // The title is printed over the first page's music: read it from the
     // page around the top of that crop. Never fails the scan.
@@ -172,6 +174,9 @@ class OmrService implements OmrServiceBase {
     return pages;
   }
 
+  /// The PDFs [_acquireFromFile] rendered pages from, whole.
+  final _pdfs = <Uint8List>[];
+
   Future<List<Uint8List>?> _acquireFromFile() async {
     final result = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -190,6 +195,7 @@ class OmrService implements OmrServiceBase {
       await StorageCleanup.instance.deleteScratch(file.path); // picker's copy
       final isPdf = (file.extension ?? '').toLowerCase() == 'pdf';
       if (isPdf) {
+        _pdfs.add(bytes);
         pages.addAll(await _rasterizeAllPdfPages(bytes));
       } else {
         pages.add(bytes);

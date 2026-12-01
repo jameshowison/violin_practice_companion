@@ -140,6 +140,44 @@ void main() {
     expect(find.text("Theo's instrument"), findsOneWidget);
   });
 
+  testWidgets('renaming a player in Settings', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final sp = await SharedPreferences.getInstance();
+    final container = ProviderContainer(
+        overrides: [sharedPreferencesProvider.overrideWithValue(sp)]);
+    addTearDown(container.dispose);
+    final theo = container.read(playersProvider.notifier).add('Theo', colour: 1);
+    tester.view.physicalSize = const Size(375, 667) * 3;
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(UncontrolledProviderScope(
+      container: container,
+      child: const MaterialApp(home: Scaffold(body: SettingsScreen())),
+    ));
+
+    Future<void> rename(String id, String to) async {
+      final button = find.byKey(ValueKey('rename_player_$id'));
+      await tester.scrollUntilVisible(button, 200,
+          scrollable: find.byType(Scrollable).first);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.enterText(
+          find.byKey(const ValueKey('text_entry_field')), to);
+      await tester.tap(find.byKey(const ValueKey('text_entry_save')));
+      await tester.pumpAndSettle();
+    }
+
+    await rename('p1', 'Maya');
+    await rename(theo.id, '  Theodore ');
+    expect(container.read(playersProvider).map((p) => p.name),
+        ['Maya', 'Theodore']);
+    // Ids are what settings hang on, so renaming keeps them.
+    expect(container.read(playersProvider).map((p) => p.id), ['p1', theo.id]);
+
+    await rename(theo.id, '   '); // blank: no change
+    expect(container.read(playersProvider).last.name, 'Theodore');
+  });
+
   test('copy to all players: one player\'s look for a piece becomes everyone\'s',
       () async {
     final c = await containerWith({

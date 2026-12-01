@@ -232,15 +232,60 @@ class ScoreAligner<S> {
     final placed =
         contentStartSeconds != null ? refined : refineFirstAnchor(refined);
 
+    final timed = _timing(piece, estimatedBpm);
     return AutoAlignmentResult(
-      restsAbsorbPauses(
-          placed, _timing(piece, estimatedBpm)),
+      restsAbsorbPauses(placed, timed),
       estimatedBpm,
       dtwResult.averageCost,
-      // Judged on the barline anchors: the pass above adds anchors inside
-      // bars, whose short segments would read as outliers.
-      hasCompressedAnchors: hasCompressedRun(placed),
+      hasCompressedAnchors: looksCompressed(placed, timed),
     );
+  }
+
+  /// [AutoAlignmentResult.hasCompressedAnchors] for [anchors] on [midi]'s
+  /// timeline: [hasCompressedRun] on the barline anchors, excusing the
+  /// segments where [restsAbsorbPauses] put a pause into the rests.
+  ///
+  /// A performer who stops in a rest (Sounds of Hanukkah's teacher video
+  /// stops for ~12 s across a barline) makes the bars either side many times
+  /// slower than their neighbours. That is a real pause, correctly placed,
+  /// not the squeezed run the check exists for, and flagging it told the user
+  /// a correct alignment "may be off". A run that is too fast is still
+  /// flagged wherever it is, and so is a slow run with no rest to take the
+  /// pause, which DTW couldn't place.
+  ///
+  /// Judged on barlines only: [restsAbsorbPauses] adds anchors inside bars,
+  /// whose short segments would read as outliers. So this gives the same
+  /// answer for the anchors before that pass (as [alignChroma] has them) and
+  /// after it (as stored), which lets playback recompute the flag on load
+  /// rather than trust one stored by an older rule.
+  static bool looksCompressed(List<ScoreAudioAnchor> anchors, TimedScore midi) {
+    final onsets = [for (final s in midi.measureOnsetSeconds) s * 1000];
+    bool onBarline(double ms) {
+      var lo = 0, hi = onsets.length;
+      while (lo < hi) {
+        final mid = (lo + hi) >> 1;
+        if (onsets[mid] < ms) {
+          lo = mid + 1;
+        } else {
+          hi = mid;
+        }
+      }
+      bool near(int k) =>
+          k >= 0 && k < onsets.length && (onsets[k] - ms).abs() < 0.5;
+      return near(lo) || near(lo - 1);
+    }
+
+    final barlines = [
+      for (final a in anchors)
+        if (onBarline(a.scoreMs)) a,
+    ]..sort((a, b) => a.scoreMs.compareTo(b.scoreMs));
+    final absorbed = <(int, int)>[];
+    restsAbsorbPauses(barlines, midi, absorbed: absorbed);
+    return hasCompressedRun(barlines, excusedSegments: {
+      // Segment k runs from barlines[k - 1] to barlines[k].
+      for (final (from, to) in absorbed)
+        for (var k = from + 1; k <= to; k++) k,
+    });
   }
 
   /// How many times slower than the piece's median pace a stretch between
@@ -262,8 +307,12 @@ class ScoreAligner<S> {
   /// are added where the music starts and stops sounding, and barlines inside
   /// the run are moved onto the new curve. A run with no rest in it, a
   /// fermata or a real ritardando, is left alone.
+  ///
+  /// [absorbed], when given, receives each run this did warp, as the indices
+  /// into [anchors] of its first and last anchor.
   static List<ScoreAudioAnchor> restsAbsorbPauses(
-      List<ScoreAudioAnchor> anchors, TimedScore midi) {
+      List<ScoreAudioAnchor> anchors, TimedScore midi,
+      {List<(int, int)>? absorbed}) {
     if (anchors.length < 3) return anchors;
     double paceOf(int i) =>
         (anchors[i + 1].audioSec - anchors[i].audioSec) /
@@ -330,6 +379,7 @@ class ScoreAligner<S> {
         i = hi;
         continue;
       }
+      absorbed?.add((i, hi));
       final restPace = median + spare / restMs;
       // The warped curve at the cuts, then the run's barlines placed on it.
       final curve = <ScoreAudioAnchor>[from];
@@ -669,10 +719,16 @@ class ScoreAligner<S> {
   /// An isolated single flagged segment (not part of a run of 2+) doesn't
   /// count: with only one bad segment there's no way to tell which of its two
   /// endpoint anchors is at fault.
+  ///
+  /// [excusedSegments] are segments known to be slow for a good reason (a
+  /// pause in the rests, see [looksCompressed]), numbered as `pace` is below:
+  /// segment `i` runs from `anchors[i - 1]` to `anchors[i]`. They are never
+  /// flagged and never count as a neighbour's pace.
   static bool hasCompressedRun(
     List<ScoreAudioAnchor> anchors, {
     double outlierRatio = 0.6,
     int medianWindowRadius = 3,
+    Set<int> excusedSegments = const {},
   }) {
     final n = anchors.length;
     if (n < _minAnchorsForDetection) return false;
@@ -683,7 +739,9 @@ class ScoreAligner<S> {
     for (var i = 1; i < n; i++) {
       final scoreDelta = anchors[i].scoreMs - anchors[i - 1].scoreMs;
       final audioDelta = anchors[i].audioSec - anchors[i - 1].audioSec;
-      if (scoreDelta > 0) pace[i] = audioDelta / scoreDelta;
+      if (scoreDelta > 0 && !excusedSegments.contains(i)) {
+        pace[i] = audioDelta / scoreDelta;
+      }
     }
 
     final flagged = List<bool>.filled(n, false);
