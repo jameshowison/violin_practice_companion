@@ -13,6 +13,7 @@ import '../services/media_import.dart';
 import '../services/media_playback_service.dart';
 import '../services/media_transport.dart';
 import '../services/playback_service_base.dart';
+import '../services/players.dart';
 import '../services/providers.dart';
 import '../services/rendered_score_playback_service.dart';
 import '../services/sync_calibrator.dart';
@@ -21,6 +22,7 @@ import '../services/video_shrinker.dart';
 import '../services/second_screen.dart';
 import '../ui/adaptive/adaptive.dart';
 import 'alignment_rating.dart';
+import 'take_limit_dialog.dart';
 import 'practice_bar.dart' show PracticeToggleButton;
 import 'tempo_controls.dart';
 import 'video_window_mode.dart';
@@ -219,6 +221,12 @@ class _MediaPicker extends ConsumerWidget {
                   : null,
               ratingLine:
                   ratingSummary(m, stale: ratedBeforeRealign(ref, m)),
+              onLimit: m.isRemovable && ref.watch(multiplePlayersProvider)
+                  ? () {
+                      Navigator.pop(menuContext);
+                      _changeLimit(context, ref, m);
+                    }
+                  : null,
               onDelete: m.isRemovable
                   ? () {
                       Navigator.pop(menuContext);
@@ -348,6 +356,20 @@ class _MediaPicker extends ConsumerWidget {
     ref.read(selectedMediaIdProvider(piece.id).notifier).state = media.id;
   }
 
+  /// The take's player limit, changed after recording ("only this player" or
+  /// shared). Limited to the playing player, whose takes these are to limit.
+  Future<void> _changeLimit(
+      BuildContext context, WidgetRef ref, PieceMedia media) async {
+    final player = ref.read(currentPlayerProvider);
+    if (player == null) return;
+    final only =
+        await askTakeLimit(context, player, limited: media.playerId != null);
+    if (only == null) return;
+    await ref
+        .read(mediaActionsProvider)
+        .setPlayerLimit(piece.id, media, only ? player.id : null);
+  }
+
   Future<void> _confirmDelete(
       BuildContext context, WidgetRef ref, PieceMedia media) async {
     final confirmed = await showDialog<bool>(
@@ -395,6 +417,10 @@ class _MediaRow extends StatelessWidget {
   final bool isSelected;
   final VoidCallback? onRealign;
   final VoidCallback? onRate;
+
+  /// Change who the take is for: only this player, or every player. Offered
+  /// only when there is more than one player.
+  final VoidCallback? onLimit;
   final VoidCallback? onDelete;
 
   /// [ratingSummary] of this medium, shown under its name.
@@ -405,6 +431,7 @@ class _MediaRow extends StatelessWidget {
     required this.isSelected,
     this.onRealign,
     this.onRate,
+    this.onLimit,
     this.onDelete,
     this.ratingLine,
   });
@@ -430,7 +457,10 @@ class _MediaRow extends StatelessWidget {
       subtitle: _subtitle(),
       // Null rather than an empty Row for a medium with neither action —
       // bundled tracks and the synthesized score keep exactly the row they had.
-      trailing: onRealign == null && onRate == null && onDelete == null
+      trailing: onRealign == null &&
+              onRate == null &&
+              onLimit == null &&
+              onDelete == null
           ? null
           : Row(
               mainAxisSize: MainAxisSize.min,
@@ -451,6 +481,18 @@ class _MediaRow extends StatelessWidget {
                     tooltip: 'How well did it follow?',
                     highlighted: media.alignmentRating != null,
                     onPressed: onRate!,
+                  ),
+                if (onLimit != null)
+                  _RowAction(
+                    key: ValueKey('media_limit_${media.id}'),
+                    icon: media.playerId == null
+                        ? Icons.group_outlined
+                        : Icons.person_outline,
+                    tooltip: media.playerId == null
+                        ? 'Shared with all players'
+                        : 'Only this player',
+                    highlighted: media.playerId != null,
+                    onPressed: onLimit!,
                   ),
                 if (onDelete != null)
                   _RowAction(
@@ -503,6 +545,7 @@ class _RowAction extends StatelessWidget {
   final VoidCallback onPressed;
 
   const _RowAction({
+    super.key,
     required this.icon,
     required this.tooltip,
     required this.onPressed,

@@ -345,19 +345,24 @@ class PieceActions {
 /// offers by press and hold, here in plain sight (a hidden gesture must never
 /// be the only way to do something).
 ///
-/// [host] is the piece screen's own context: each tile closes the drawer
-/// first, and the dialogs it then opens need a context that outlives it.
+/// [host] and [hostRef] are the piece screen's own: each tile closes the
+/// drawer first, and the dialogs it then opens, and the edits after them,
+/// need a context and a ref that outlive it. The drawer's own ref is disposed
+/// with it ("Cannot use ref after the widget was disposed", saving keywords).
 /// After Hide or Delete the piece screen pops back to the list, where the
 /// snackbar offers Undo.
 class PieceEditTiles extends ConsumerWidget {
-  const PieceEditTiles({super.key, required this.host, required this.piece});
+  const PieceEditTiles(
+      {super.key, required this.host, required this.hostRef, required this.piece});
 
   final BuildContext host;
+  final WidgetRef hostRef;
   final Piece piece;
 
   /// "Copy to all players" (docs/family/layers.md): the playing player's
   /// view settings for this piece, once, and any takes limited to them.
-  Future<void> _copyToAll(WidgetRef ref) async {
+  Future<void> _copyToAll() async {
+    final ref = hostRef;
     final store = ref.read(pieceMediaStoreProvider);
     final player = ref.read(currentPlayerProvider);
     final prefs = ref.read(sharedPreferencesProvider);
@@ -384,7 +389,7 @@ class PieceEditTiles extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final actions = PieceActions(host, ref);
+    final actions = PieceActions(host, hostRef);
     final bundled = actions.isBundled(piece);
     final error = Theme.of(context).colorScheme.error;
     void run(void Function() act) {
@@ -414,7 +419,7 @@ class PieceEditTiles extends ConsumerWidget {
             () => run(() => actions.exportAbc(piece))),
         if (ref.watch(multiplePlayersProvider))
           tile('piece_copy_to_players', Icons.group_outlined,
-              'Copy to all players…', () => run(() => _copyToAll(ref))),
+              'Copy to all players…', () => run(_copyToAll)),
         if (bundled)
           tile('piece_edit_hide', Icons.visibility_off_outlined,
               'Hide from list', () => run(() async {

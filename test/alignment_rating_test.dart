@@ -115,4 +115,29 @@ void main() {
     expect(await MediaAlignmentStore().load(media.alignmentKey), isNotNull,
         reason: 'a rating judges the alignment; it must not throw it away');
   });
+
+  test("a take's player limit can be changed after recording", () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+    final media = recording();
+    await PieceMediaStore().add('p1', media);
+    const alignment = MediaAlignment(
+        anchors: [ScoreAudioAnchor(0, 1), ScoreAudioAnchor(1500, 2.5)],
+        generationBpm: 80);
+    await MediaAlignmentStore().save(media.alignmentKey, alignment);
+
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    final actions = container.read(mediaActionsProvider);
+    await actions.setPlayerLimit('p1', media, 'kid');
+    final limited = (await PieceMediaStore().load('p1')).single;
+    expect(limited.playerId, 'kid');
+    expect(limited.isFor('kid'), isTrue);
+    expect(limited.isFor('other'), isFalse);
+
+    await actions.setPlayerLimit('p1', limited, null);
+    expect((await PieceMediaStore().load('p1')).single.playerId, isNull);
+    expect(await MediaAlignmentStore().load(media.alignmentKey), isNotNull,
+        reason: 'who a take is for does not change how it aligns');
+  });
 }

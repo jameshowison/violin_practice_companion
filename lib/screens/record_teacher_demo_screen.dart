@@ -15,6 +15,7 @@ import '../services/providers.dart';
 import '../services/teacher_recording_capture.dart';
 import '../services/video_shrinker.dart';
 import '../services/players.dart';
+import '../widgets/take_limit_dialog.dart';
 
 enum _Stage { initializing, preview, recording, aligning, error }
 
@@ -193,28 +194,7 @@ class _RecordTeacherDemoScreenState
   Future<String?> _askLimit() async {
     if (!ref.read(multiplePlayersProvider)) return null;
     final player = ref.read(currentPlayerProvider)!;
-    final only = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        key: const ValueKey('limit_recording_dialog'),
-        title: const Text('Limit to only this player?'),
-        content: Text('Recordings are shared with every player of this '
-            'piece, like a teacher\'s demo. Limit this one if it is '
-            '${player.name}\'s own practice take.'),
-        actions: [
-          TextButton(
-            key: const ValueKey('limit_recording_only'),
-            onPressed: () => Navigator.of(context).pop(true),
-            child: Text('Only ${player.name}'),
-          ),
-          FilledButton(
-            key: const ValueKey('limit_recording_share'),
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Share with all players'),
-          ),
-        ],
-      ),
-    );
+    final only = await askTakeLimit(context, player);
     return only == true ? player.id : null;
   }
 

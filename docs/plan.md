@@ -386,10 +386,14 @@ instrument moves into its own app:
 - **Annotate,** as a player-layer feature (deferred in layers step 2).
 - **(decision) A chromatic mode in the string tuner:** `pitch_tuner` has
   it; there is no UI. The drone is done.
-- **Players:**
-  - the tray collapsed once after a player switch
-  - there is no way to change a take's "only this player" limit after
-    recording
+- ~~**Players:**~~ Done 2026-12-01:
+  - ~~the tray collapsed once after a player switch~~ It was the opening
+    peek retreating while the switcher was open: the peek's 3 s start once
+    the score is laid out, which on a slow engrave is many seconds after
+    the piece opens. A player switch now cancels a pending peek.
+  - ~~there is no way to change a take's "only this player" limit after
+    recording~~ A person/group icon on each user take in the media picker,
+    when there is more than one player (`MediaActions.setPlayerLimit`)
 - **(decision) Fit vs Large on Song of the Wind:** Fit still draws smaller
   than Large because of `sectionFitMaxSpread` (1.25). Loosen it, or accept
   it?
@@ -492,8 +496,7 @@ every UI change is checked on `dev-iphone-se` and then on `dev-android`.
 
 **Status (2026-12-01):** 0.1–0.6 built, tested, and checked on `dev-ipad`
 and `dev-android`. Still open from this phase:
-- the two §7.3 player items (the tray collapsing after a switch, and
-  changing a take's "only this player" limit after recording)
+- ~~the two §7.3 player items~~ done 2026-12-01 (§7.3)
 - 0.1 checked by ear on a device: the paused video moves to bar 1 when it
   is selected, but nobody has listened to a loop yet
 - ~~At phone width, Verovio engraves Gossec's `pizz.` and `D.C. al Fine`

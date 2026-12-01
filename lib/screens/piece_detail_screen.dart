@@ -35,6 +35,7 @@ import '../services/midi_generator.dart';
 import '../services/nonstandard_fingerings.dart';
 import '../services/playback_service_base.dart';
 import '../services/piece_activity_store.dart';
+import '../services/players.dart' show currentPlayerProvider;
 import '../services/providers.dart';
 import '../services/instrument_setting.dart';
 import '../services/media_catalog.dart';
@@ -482,7 +483,7 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                   // on the piece list offers, in plain sight.
                   const Divider(),
                   const _DrawerLabel('This piece'),
-                  PieceEditTiles(host: context, piece: piece),
+                  PieceEditTiles(host: context, hostRef: ref, piece: piece),
                   const Divider(),
                   // Second because it is the other question that decides what
                   // everything else says: which instrument the numbers are
@@ -1649,6 +1650,13 @@ class _CompactPieceLayoutState extends ConsumerState<_CompactPieceLayout> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _setTray(true);
       });
+    });
+    // A player switch during the opening peek keeps the tray out: the peek
+    // retreating while the switcher was open read as the switch collapsing
+    // the tray (the score is engraved again for the new player, and the
+    // peek's few seconds start only once it is laid out).
+    ref.listen(currentPlayerProvider.select((p) => p?.id), (prev, next) {
+      if (prev != next) _trayPeek?.cancel();
     });
     // Practice mode's Fade button lives in the tray, so entering the mode
     // brings the tray up.

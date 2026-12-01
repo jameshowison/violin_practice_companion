@@ -825,6 +825,19 @@ class MediaActions {
     _ref.invalidate(pieceMediaProvider(pieceId));
   }
 
+  /// Limits [media] to one player ([playerId]), or shares it with every
+  /// player of the piece (null). Its alignment is the same either way.
+  Future<void> setPlayerLimit(
+      String pieceId, PieceMedia media, String? playerId) async {
+    assert(media.isRemovable,
+        'Only imported or recorded media have a stored row to limit');
+    if (media.playerId == playerId) return;
+    await _ref
+        .read(pieceMediaStoreProvider)
+        .update(pieceId, media.withPlayer(playerId));
+    _ref.invalidate(pieceMediaProvider(pieceId));
+  }
+
   /// Everything a piece's media own, for when the piece itself is deleted.
   Future<void> deleteAllFor(String pieceId) async {
     final store = _ref.read(pieceMediaStoreProvider);
