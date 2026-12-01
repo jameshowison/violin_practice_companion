@@ -840,6 +840,17 @@ Phase 3 comes after Phase 2 so that chords transpose with the notes.
   Grace, Will the Circle) land exactly; without them, a melisma no slur
   marks has to be nudged (`test/lyrics_editor_align_test.dart`).
 - Works on the source score, so a transposed view's edits need no mapping.
+- **Scan, first measurement** (`integration_test/lyric_ocr_probe_test.dart`,
+  on `dev-iphone-se`, counts only): TextReader over the whole page, lines
+  kept when they sit just under a staff, scored against the spike's keys
+  as syllables in order. Clean pages: Sourwood, Single Girl and Wagoner's
+  Lad 100%, Barbara Allen 94%, Gundagai 77%, Frog 58%; 0.6–1.3 s a page.
+  Every page also picks up extra text under a staff (5–54 syllables:
+  chord names, credits, dynamics), and a piano-vocal page (two staves a
+  system, lyrics between them, chords above) needs the system, not the
+  staff, as the unit. Next: classify lines per system as the spike did,
+  align per system with `LyricAligner` (`LyricSlot.systemStart`), offer
+  the result in the editor, and only then try phone photos.
 
 
 - **Model:** MusicXML `<lyric>` per note, with verses. The measure editor
