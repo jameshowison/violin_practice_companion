@@ -1151,9 +1151,12 @@ class VerovioEngraver {
     ..._allGroupRanges(svg, 'harm'),
   ]);
 
-  /// [svg] with every tempo mark and direction (`Allegretto`, `pizz.`,
-  /// `D.C. al Fine`) that would sit inside its system's annotation stack
-  /// moved up to sit just above it.
+  /// [svg] with every tempo mark, direction (`Allegretto`, `pizz.`,
+  /// `D.C. al Fine`) and sign over a note (fermata, breath mark, trill, turn)
+  /// that would sit inside its system's annotation stack moved up to sit just
+  /// above it, or, where there is no room above, under the notes. And where
+  /// two direction texts overlap each other, a technique word (`pizz.`) goes
+  /// under the notes and the jump or tempo stays.
   ///
   /// The app draws the fingering channel (and the chord and note-name rows
   /// above it) FLAT across a system, on the system's highest fingering. But
@@ -1175,13 +1178,16 @@ class VerovioEngraver {
     List<({double top, double bottom})?> stacks,
     List<({double top, double bottom})> lineContent,
   ) {
-    if (stacks.every((s) => s == null)) return svg;
+    if (lineContent.isEmpty) return svg;
     final sy = double.tryParse(
             _innerScaleRe.firstMatch(svg)?.group(1) ?? '') ??
         1.0;
     final margin = double.tryParse(
             _pageMarginRe.firstMatch(svg)?.group(1) ?? '') ??
         0.0;
+    final viewBoxHeight =
+        double.tryParse(_viewBoxHeightRe.firstMatch(svg)?.group(1) ?? '') ??
+            double.infinity;
     int lineOf(double y) {
       var best = 0;
       var bestDist = double.infinity;
@@ -1196,78 +1202,189 @@ class VerovioEngraver {
       return best;
     }
 
-    // Each direction text, in viewBox units: its baseline, cap height and
-    // system. The text's own size is "0px"; the size is on its tspan.
-    final texts = [
-      for (final m in _directionTextRe.allMatches(svg))
-        () {
-          final y = (double.parse(m[2]!) + margin) * sy;
-          final after =
-              svg.substring(m.end, math.min(svg.length, m.end + 600));
-          final size = _fontSizeRe
-                  .allMatches(after)
-                  .map((f) => double.parse(f.group(1)!))
-                  .firstWhere((v) => v > 0, orElse: () => 0) *
-              sy;
-          return (match: m, y: y, size: size, line: lineOf(y));
-        }(),
-    ];
-
-    // One move per system, the same for every text above its staff there,
-    // so texts Verovio stacked to keep apart (`pizz.` over `D.C. al Fine`
-    // at phone width) stay apart.
-    final moveOf = <int, double>{};
-    for (var l = 0; l < stacks.length; l++) {
-      final stack = stacks[l];
-      if (stack == null) continue;
-      final hits = [
-        for (final t in texts)
-          // Cap height, near enough, for the italic and bold text fonts here.
-          if (t.line == l &&
-              t.size > 0 &&
-              t.y - 0.72 * t.size < stack.bottom &&
-              t.y > stack.top)
-            t,
-      ];
-      if (hits.isEmpty) continue;
-      final size = hits.map((t) => t.size).reduce(math.max);
-      final cap = 0.72 * size;
-      final pad = 0.2 * size;
-      final lowest = hits.map((t) => t.y).reduce(math.max);
-      final highest = hits.map((t) => t.y).reduce(math.min);
-      // Above the stack where there is room for it: below the system above's
-      // ink (or the page top). Otherwise (a tempo mark on the first system)
-      // just below the stack, between it and the staff, where Verovio had
-      // already left the text most of the room it needs.
-      final up = stack.top - pad - lowest;
-      final ceiling = (l == 0 ? 0.0 : lineContent[l - 1].bottom) + cap;
-      moveOf[l] = highest + up >= ceiling
-          ? up
-          // Down: the highest text's top just clears the stack's floor.
-          : stack.bottom + pad + cap - highest;
+    // What may move, in document order. Texts: [y] is the baseline and [top]
+    // its cap height above it. Signs: [y] is the glyph's origin, and an
+    // upright one is drawn up from it to [top].
+    final marks = <_LiftMark>[];
+    for (final m in _directionTextRe.allMatches(svg)) {
+      final tagEnd = svg.indexOf('>', m.end);
+      final tag = svg.substring(m.start, tagEnd < 0 ? m.end : tagEnd);
+      final after = svg.substring(m.end, math.min(svg.length, m.end + 600));
+      // The text's own size is "0px"; the size is on its tspan.
+      final size = _fontSizeRe
+          .allMatches(after)
+          .map((f) => double.parse(f.group(1)!))
+          .firstWhere((v) => v > 0, orElse: () => 0);
+      if (size <= 0) continue;
+      final words = _wordsRe.firstMatch(after)?.group(1)?.trim() ?? '';
+      // Width, roughly: half an em a character suits the italic and bold text
+      // fonts here, and errs wide on lower case.
+      final width = words.length * 0.5 * size;
+      final x = double.tryParse(_textXRe.firstMatch(tag)?.group(1) ?? '') ?? 0;
+      final anchor = _textAnchorRe.firstMatch(tag)?.group(1) ?? 'start';
+      final left = switch (anchor) {
+        'end' => x - width,
+        'middle' => x - width / 2,
+        _ => x,
+      };
+      final classes = m[2]!.split(' ').toSet();
+      final y = (double.parse(m[3]!) + margin) * sy;
+      marks.add(_LiftMark(
+        start: m.start + m[1]!.length,
+        end: m.end,
+        isText: true,
+        y: y,
+        height: 0.72 * size * sy,
+        pad: 0.2 * size * sy,
+        left: left,
+        right: left + width,
+        // A jump or a tempo is where the score says it is; a technique word
+        // (`pizz.`, `arco`) can go under the notes instead.
+        movable: classes.intersection(_fixedDirectionClasses).isEmpty,
+        line: lineOf(y),
+      ));
     }
-    if (moveOf.isEmpty) return svg;
+    for (final m in _signRe.allMatches(svg)) {
+      final code = int.parse(m[3]!, radix: 16);
+      // SMuFL's fermatas (U+E4C0–E4CD) pair above (even) with below (odd).
+      final fermata = m[2] == 'fermata' && code >= 0xE4C0 && code <= 0xE4CD;
+      if (fermata && code.isOdd) continue; // already below the staff
+      final glyphScale = double.parse(m[7]!);
+      // A staff space is 250 font units, and none of these glyphs (fermata,
+      // breath mark, trill, turn, mordent) is over 1.4 spaces tall.
+      final space = 250 * glyphScale * sy;
+      final y = (double.parse(m[6]!) + margin) * sy;
+      final x = double.parse(m[5]!);
+      marks.add(_LiftMark(
+        start: m.start,
+        end: m.end,
+        isText: false,
+        y: y,
+        height: 1.4 * space,
+        pad: 0.3 * space,
+        left: x,
+        right: x + 2.4 * 250 * glyphScale,
+        movable: true,
+        line: lineOf(y),
+        turns: fermata,
+        glyphHead: '${m[1]}${m[3]}${m[4]}${m[5]}, ',
+        glyphScale: '${m[7]}, ${m[8]}',
+      ));
+    }
+    if (marks.isEmpty) return svg;
+
+    // How far down the system's room goes: to the next system's ink, or its
+    // stack where that reaches higher, or the page's foot.
+    double floorBelow(int l) {
+      if (l + 1 >= lineContent.length) return viewBoxHeight;
+      final next = l + 1 < stacks.length ? stacks[l + 1] : null;
+      return math.min(lineContent[l + 1].top, next?.top ?? double.infinity);
+    }
+
+    for (var l = 0; l < lineContent.length; l++) {
+      final stack = l < stacks.length ? stacks[l] : null;
+      // The marks above the staff: up to the stack's floor, or with no stack,
+      // in the system's upper half. A dynamic's words below stay put.
+      final c = lineContent[l];
+      final above = stack?.bottom ?? (c.top + c.bottom) / 2;
+      final onLine = [
+        for (final m in marks)
+          if (m.line == l && m.top < above) m,
+      ];
+      if (onLine.isEmpty) continue;
+
+      // 1. Out of the stack. One move for the whole system, so marks Verovio
+      // stacked to keep apart stay apart.
+      if (stack != null) {
+        final hits = [
+          for (final m in onLine)
+            if (m.top < stack.bottom && m.bottom > stack.top) m,
+        ];
+        if (hits.isNotEmpty) {
+          final pad = hits.map((m) => m.pad).reduce(math.max);
+          final lowest = hits.map((m) => m.bottom).reduce(math.max);
+          final highest = hits.map((m) => m.top).reduce(math.min);
+          // Above the stack where there is room for it: below the system
+          // above's ink (or the page top).
+          final up = stack.top - pad - lowest;
+          final ceiling = l == 0 ? 0.0 : lineContent[l - 1].bottom;
+          if (highest + up >= ceiling) {
+            for (final m in onLine) {
+              m.y += up;
+            }
+          } else {
+            // No room above (a tempo mark on the first system): texts go just
+            // below the stack, between it and the staff, where Verovio had
+            // already left them most of the room they need. A sign (a fermata,
+            // a trill) has no such room, as it sits on its note, so it goes
+            // under the notes.
+            final down = stack.bottom + pad - highest;
+            for (final m in onLine) {
+              if (m.isText) {
+                m.y += down;
+              } else if (m.top < stack.bottom) {
+                m.under(lineContent[l].bottom, floorBelow(l));
+              }
+            }
+          }
+        }
+      }
+
+      // 2. Clear of each other: where two texts overlap, the one that can go
+      // under the notes does (`pizz.` beside `D.C. al Fine` at phone width).
+      final texts = [
+        for (final m in onLine)
+          if (m.isText && !m.isUnder) m,
+      ];
+      for (var i = 0; i < texts.length; i++) {
+        for (var j = i + 1; j < texts.length; j++) {
+          final a = texts[i], b = texts[j];
+          if (a.isUnder || b.isUnder) continue;
+          final overlap = a.left < b.right &&
+              b.left < a.right &&
+              a.top < b.bottom &&
+              b.top < a.bottom;
+          if (!overlap) continue;
+          final mover = a.movable ? a : (b.movable ? b : null);
+          mover?.under(lineContent[l].bottom, floorBelow(l));
+        }
+      }
+    }
 
     final out = StringBuffer();
     var at = 0;
-    for (final t in texts) {
-      final move = moveOf[t.line];
-      final stack = t.line < stacks.length ? stacks[t.line] : null;
-      // Only the texts above the staff: one below it (a dynamic's words) stays.
-      if (move == null || stack == null || t.y - 0.72 * t.size >= stack.bottom) {
-        continue;
-      }
+    for (final m in marks) {
+      if (!m.moved) continue;
       out
-        ..write(svg.substring(at, t.match.start))
-        ..write('${t.match[1]}y="${((t.y + move) / sy - margin).toStringAsFixed(1)}"');
-      at = t.match.end;
+        ..write(svg.substring(at, m.start))
+        ..write(m.rewrite(sy, margin));
+      at = m.end;
     }
     out.write(svg.substring(at));
     return out.toString();
   }
 
+  static const _fixedDirectionClasses = {
+    'tempo',
+    'dacapo',
+    'dalsegno',
+    'fine',
+    'coda',
+    'segno',
+    'tocoda',
+  };
   static final _directionTextRe = RegExp(
-      r'(<g\b[^>]*\bclass="(?:tempo|dir)\b[^"]*"[^>]*>\s*<text\b[^>]*?\s)y="(-?[\d.]+)"');
+      r'(<g\b[^>]*\bclass="((?:tempo|dir)\b[^"]*)"[^>]*>\s*<text\b[^>]*?\s)y="(-?[\d.]+)"');
+  static final _textXRe = RegExp(r'\sx="(-?[\d.]+)"');
+  static final _textAnchorRe = RegExp(r'text-anchor="(\w+)"');
+  static final _wordsRe = RegExp(r'>([^<]*[^<\s][^<]*)<');
+  static final _signRe = RegExp(
+      r'(<g\b[^>]*\bclass="(fermata|breath|trill|turn|mordent)\b[^"]*"[^>]*>\s*'
+      r'<use\b[^>]*?xlink:href="#)'
+      r'(E[0-9A-F]{3})([^"]*"[^>]*?transform="translate\()(-?[\d.]+), (-?[\d.]+)'
+      r'\) scale\(([\d.]+), ([\d.]+)\)');
+  static final _viewBoxHeightRe =
+      RegExp(r'<svg\b[^>]*viewBox="[\d.-]+ [\d.-]+ [\d.]+ ([\d.]+)"');
   static final _fontSizeRe = RegExp(r'font-size="([\d.]+)px"');
   static final _pageMarginRe = RegExp(
       r'class="page-margin" transform="translate\(-?[\d.]+, (-?[\d.]+)\)"');
@@ -2010,4 +2127,66 @@ class NoteAnchor {
   });
 
   Offset get center => rect.center;
+}
+
+/// One mark [VerovioEngraver.liftDirections] may move: a direction's text, or
+/// a sign over a note (a fermata, a trill, a breath mark). Positions are viewBox units; [left]/[right] are Verovio's inner
+/// units, which is all an overlap test needs.
+class _LiftMark {
+  _LiftMark({
+    required this.start,
+    required this.end,
+    required this.isText,
+    required this.y,
+    required this.height,
+    required this.pad,
+    required this.left,
+    required this.right,
+    required this.movable,
+    required this.line,
+    this.turns = false,
+    this.glyphHead = '',
+    this.glyphScale = '',
+  }) : _y0 = y;
+
+  /// The span of the SVG that [rewrite] replaces.
+  final int start, end;
+  final bool isText;
+  double y;
+  final double _y0;
+  final double height, pad, left, right;
+  final bool movable;
+  final int line;
+  // A sign's `<use>`, up to its translate's y, and its scale.
+  final String glyphHead, glyphScale;
+
+  /// A fermata, printed turned over below a note. Other signs (a trill, a
+  /// breath mark) go under the notes upright.
+  final bool turns;
+  bool isUnder = false;
+
+  /// Ink extent. An upright fermata and a text both rise from [y]; a fermata
+  /// turned under the notes hangs from it.
+  double get top => turns && isUnder ? y : y - height;
+  double get bottom => turns && isUnder ? y + height : y;
+  bool get moved => y != _y0 || isUnder;
+
+  /// Under the system's ink, if it fits above [floor]; a fermata is turned
+  /// over, as it is printed below a note. Turned by a negative y scale, since
+  /// the SVG defines only the glyphs Verovio used, and SMuFL's fermata below is
+  /// the one above mirrored.
+  void under(double inkBottom, double floor) {
+    final target = turns ? inkBottom + pad : inkBottom + pad + height;
+    if (target + (turns ? height + pad : pad) > floor) return;
+    y = target;
+    isUnder = true;
+  }
+
+  String rewrite(double sy, double margin) {
+    final inner = (y / sy - margin).toStringAsFixed(1);
+    return isText
+        ? 'y="$inner"'
+        : '$glyphHead$inner) scale('
+            '${turns && isUnder ? glyphScale.replaceFirst(', ', ', -') : glyphScale})';
+  }
 }

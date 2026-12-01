@@ -496,10 +496,14 @@ and `dev-android`. Still open from this phase:
   changing a take's "only this player" limit after recording)
 - 0.1 checked by ear on a device: the paused video moves to bar 1 when it
   is selected, but nobody has listened to a loop yet
-- **New:** at phone width, Verovio itself engraves Gossec's `pizz.` and
-  `D.C. al Fine` on one baseline, overlapping. The lift in 0.3 keeps them
-  as Verovio placed them; separating them needs text widths, so it is left
-  for now.
+- ~~At phone width, Verovio engraves Gossec's `pizz.` and `D.C. al Fine`
+  on one baseline, overlapping.~~ Done 2026-12-01: where two direction
+  texts overlap (width estimated from the characters), a technique word
+  goes under the notes and a jump or tempo stays. The same pass now moves
+  signs over a note (fermata, breath mark, trill, turn, mordent) out of
+  the lane too: above it where there's room, otherwise under the notes, a
+  fermata turned over (the Andantino's bar 16). Verovio's own clash of a
+  breath mark with a fermata on one note (book2 chorus, bar 4) is left.
 
 Decisions taken:
 - 0.6 recomputes the flag on load (`ScoreAligner.looksCompressed`, from the
