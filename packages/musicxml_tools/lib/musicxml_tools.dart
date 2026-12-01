@@ -1,6 +1,7 @@
 /// MusicXML in pure Dart: see README.md.
 library;
 
+export 'src/models/chord_symbol.dart';
 export 'src/models/clef.dart';
 export 'src/models/duration_step.dart';
 export 'src/models/key_signature.dart';
@@ -11,6 +12,7 @@ export 'src/models/section.dart';
 export 'src/models/transpose.dart';
 export 'src/services/abc_exporter.dart';
 export 'src/services/bar_rest_repair.dart';
+export 'src/services/chord_suggester.dart';
 export 'src/services/chord_xml_injector.dart';
 export 'src/services/fingering_xml_injector.dart';
 export 'src/services/jianpu_digits.dart';

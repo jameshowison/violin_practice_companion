@@ -1,8 +1,10 @@
 import 'package:meta/meta.dart';
 import 'package:xml/xml.dart';
 
+import '../models/chord_symbol.dart';
 import '../models/key_signature.dart';
 import '../models/note_event.dart';
+import 'musicxml_parser.dart';
 
 /// Serializes edited notes back into a piece's MusicXML, one measure at a time.
 ///
@@ -93,6 +95,13 @@ class MeasureXmlEditor {
   /// of whatever note ends up at that position. A group whose note is gone goes
   /// with it: the ornament belonged to that note, and re-hanging it on the next
   /// one would invent an ornament nobody wrote.
+  ///
+  /// Chord symbols come from the notes: each note's [NoteEvent.chordSymbol]
+  /// is written as a `<harmony>` just before it (and its grace notes), and
+  /// the bar's own `<harmony>`s before its notes go. One whose label matches
+  /// is reused as it was, so a publisher's `<offset>` or `<frame>` survives
+  /// an edit that doesn't touch its chord. A `<harmony>` after the bar's last
+  /// note, which no note reads, is left where it is.
   static String replaceMeasureNotes(
       String musicXml, int measureNumber, List<NoteEvent> notes, int divisions) {
     final doc = XmlDocument.parse(musicXml);
@@ -132,20 +141,48 @@ class MeasureXmlEditor {
     final graceBefore = <int, List<XmlElement>>{};
     var position = 0;
     var pending = <XmlElement>[];
+    // The `<harmony>`s some timed note reads (the parser gives each to the
+    // next one), by the label it reads them as, to reuse below.
+    final harmonies = <XmlElement>{};
+    final harmonyByLabel = <String, List<XmlElement>>{};
+    var pendingHarmony = <XmlElement>[];
     for (final child in children) {
-      if (isGrace(child)) {
+      if (child is XmlElement && child.name.local == 'harmony') {
+        pendingHarmony.add(child);
+      } else if (isGrace(child)) {
         pending.add(child as XmlElement);
       } else if (isReplaceable(child)) {
         if (pending.isNotEmpty) {
           graceBefore[position] = pending;
           pending = <XmlElement>[];
         }
+        for (final h in pendingHarmony) {
+          harmonies.add(h);
+          final label = MusicXmlParser.parseHarmonyLabel(h);
+          if (label != null) (harmonyByLabel[label] ??= []).add(h);
+        }
+        pendingHarmony = <XmlElement>[];
         position++;
       }
     }
+    XmlElement? harmonyFor(String label) {
+      final reused = harmonyByLabel[label];
+      if (reused != null && reused.isNotEmpty) return reused.removeAt(0).copy();
+      return ChordSymbol.parse(label)?.toHarmony();
+    }
 
-    // Both kinds go; the grace notes come back below, at their anchors.
-    bool isRemovable(XmlNode n) => isGrace(n) || isReplaceable(n);
+    // A chord symbol on a stacked note belongs before its stem's first note:
+    // nothing may stand between the notes of one chord.
+    final symbolAt = <int, String>{};
+    for (var i = 0, primary = 0; i < notes.length; i++) {
+      if (!notes[i].isChord) primary = i;
+      final c = notes[i].chordSymbol;
+      if (c != null) symbolAt.putIfAbsent(primary, () => c);
+    }
+
+    // All three kinds go; the grace notes and chords come back below.
+    bool isRemovable(XmlNode n) =>
+        isGrace(n) || isReplaceable(n) || harmonies.contains(n);
     final firstRemovable = children.indexWhere(isRemovable);
     final int insertIndex;
     if (firstRemovable != -1) {
@@ -168,6 +205,8 @@ class MeasureXmlEditor {
     };
     children.insertAll(insertIndex, [
       for (var i = 0; i < notes.length; i++) ...[
+        if (symbolAt[i] case final c?)
+          if (harmonyFor(c) case final h?) h,
         ...?graceBefore[i]?.map((g) => g.copy()),
         buildNoteElement(notes[i], divisions,
             tupletStart: starts.contains(i), tupletStop: stops.contains(i)),

@@ -10,6 +10,7 @@ import '../services/instrument_setting.dart' show instrumentFeaturesProvider;
 import '../services/measure_edit_session.dart';
 import '../services/providers.dart';
 import '../services/tuplet_editor.dart';
+import 'chord_picker_sheet.dart';
 import 'key_signature_dialog.dart';
 import 'measure_edit_row.dart';
 import 'time_signature_dialog.dart';
@@ -576,6 +577,26 @@ class _ControlPanel extends ConsumerWidget {
           // the whole stack.
           _group(context, 'CHORD', [_stackToggle(context, ctl)]),
           _divider(context),
+          // The chord name that starts at this note: a `<harmony>`, shown
+          // over the staff and in the chord lane. Only where chords show.
+          if (ref.watch(instrumentFeaturesProvider).chords) ...[
+            _group(context, 'CHORD NAME', [
+              _chordNameButton(context, ref, ctl),
+              const SizedBox(width: 4),
+              KeyedSubtree(
+                key: const ValueKey('chord_move_prev'),
+                child: _iconBtn(Icons.chevron_left,
+                    onPressed: _chordMove(-1) ? () => ctl.moveChord(-1) : null),
+              ),
+              const SizedBox(width: 4),
+              KeyedSubtree(
+                key: const ValueKey('chord_move_next'),
+                child: _iconBtn(Icons.chevron_right,
+                    onPressed: _chordMove(1) ? () => ctl.moveChord(1) : null),
+              ),
+            ]),
+            _divider(context),
+          ],
           _group(context, 'NOTE / MEASURE', [
             _labelBtn(context, Icons.swap_horiz, 'rest',
                 onPressed:
@@ -746,6 +767,50 @@ class _ControlPanel extends ConsumerWidget {
         btn(Bowing.up, 'up', 'Up-bow: push the bow, tip to frog.'),
       ],
     );
+  }
+
+  /// The selected note's chord name, or a + to add one. Opens the picker.
+  Widget _chordNameButton(
+      BuildContext context, WidgetRef ref, MeasureEditController ctl) {
+    final i = session.selectedIndex;
+    final current = i == null
+        ? null
+        : session.notes[ChordEditor.primaryIndexOf(session.notes, i)].chordSymbol;
+    final parsed = ref.read(parsedPieceProvider).valueOrNull;
+    Future<void> pick() async {
+      final picked = await showChordPicker(context,
+          keyFifths: session.key,
+          keyMode: parsed?.keyMode ?? KeyMode.major,
+          current: current);
+      if (picked != null) ctl.setChordSymbol(picked.label);
+    }
+
+    return Tooltip(
+      message: i == null
+          ? 'Select a note to start a chord on it.'
+          : (current == null
+              ? 'Start a chord at this note.'
+              : 'Change or remove the chord $current.'),
+      child: _squareToggle(
+        context,
+        current == null
+            ? const Icon(Icons.add, size: 20)
+            : FittedBox(child: Text(current, style: const TextStyle(fontSize: 14))),
+        current == null ? 'add' : 'edit',
+        key: const ValueKey('chord_name_button'),
+        active: current != null,
+        onTap: i == null ? null : pick,
+      ),
+    );
+  }
+
+  /// Whether the selected note's chord can move one note in [dir].
+  bool _chordMove(int dir) {
+    final i = session.selectedIndex;
+    if (i == null) return false;
+    return MeasureEditController.chordMoveTarget(
+            session.notes, ChordEditor.primaryIndexOf(session.notes, i), dir) !=
+        null;
   }
 
   // Stack / unstack the selected note onto the previous note's stem. Filled

@@ -485,6 +485,59 @@ class MeasureEditController extends StateNotifier<MeasureEditSession?> {
     ));
   }
 
+  // ── Chord symbols ──────────────────────────────────────────────────────
+
+  /// Starts chord [label] (`Am`, `D/F#`) at the selected note, or with null
+  /// removes the one there. It goes on the stem: a `<harmony>` stands before
+  /// a chord's first note. Saved as a `<harmony>` by
+  /// [MeasureXmlEditor.replaceMeasureNotes].
+  void setChordSymbol(String? label) {
+    final s = state;
+    final sel = s?.selectedIndex;
+    if (s == null || sel == null) return;
+    final i = ChordEditor.primaryIndexOf(s.notes, sel);
+    final n = s.notes[i];
+    if (n.chordSymbol == label) return;
+    _update(s.copyWith(
+      notes: ChordEditor.replaceAt(
+        s.notes,
+        i,
+        label == null
+            ? n.copyWith(clearChordSymbol: true)
+            : n.copyWith(chordSymbol: label),
+      ),
+    ));
+  }
+
+  /// Moves the selected note's chord to the previous ([dir] −1) or next (+1)
+  /// beat-carrying note of the bar, and selects that note. Stacked notes are
+  /// stepped over. Does nothing at the bar's edge, or onto a note that has a
+  /// chord of its own.
+  void moveChord(int dir) {
+    final s = state;
+    final sel = s?.selectedIndex;
+    if (s == null || sel == null) return;
+    final from = ChordEditor.primaryIndexOf(s.notes, sel);
+    final to = chordMoveTarget(s.notes, from, dir);
+    if (to == null) return;
+    final label = s.notes[from].chordSymbol!;
+    final notes = [...s.notes];
+    notes[from] = notes[from].copyWith(clearChordSymbol: true);
+    notes[to] = notes[to].copyWith(chordSymbol: label);
+    _update(s.copyWith(notes: notes, selectedIndex: to));
+  }
+
+  /// Where [moveChord] would take the chord at [from], or null.
+  static int? chordMoveTarget(List<NoteEvent> notes, int from, int dir) {
+    if (notes[from].chordSymbol == null) return null;
+    var i = from + dir;
+    while (i >= 0 && i < notes.length && notes[i].isChord) {
+      i += dir;
+    }
+    if (i < 0 || i >= notes.length || notes[i].chordSymbol != null) return null;
+    return i;
+  }
+
   /// [notes] fingered as they will be once saved: the whole piece with this
   /// measure swapped in goes back through the mapper, so Auto sees the same
   /// neighbours (across the barlines too) as the piece view will.

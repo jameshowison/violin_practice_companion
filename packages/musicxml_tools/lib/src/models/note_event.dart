@@ -217,6 +217,7 @@ class NoteEvent {
     bool clearTuplet = false,
     bool clearScoreFinger = false,
     bool clearBowing = false,
+    bool clearChordSymbol = false,
   }) =>
       NoteEvent(
         pitch: pitch ?? this.pitch,
@@ -229,7 +230,8 @@ class NoteEvent {
             clearScoreFinger ? null : (scoreFinger ?? this.scoreFinger),
         displayAccidental: displayAccidental ?? this.displayAccidental,
         annotation: annotation ?? this.annotation,
-        chordSymbol: chordSymbol ?? this.chordSymbol,
+        chordSymbol:
+            clearChordSymbol ? null : (chordSymbol ?? this.chordSymbol),
         isChord: isChord ?? this.isChord,
         lyrics: lyrics ?? this.lyrics,
         tieStart: tieStart ?? this.tieStart,

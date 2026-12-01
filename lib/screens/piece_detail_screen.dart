@@ -54,6 +54,7 @@ import '../widgets/notation_switcher.dart';
 import '../widgets/preamble_preview.dart';
 import '../widgets/piece_actions.dart';
 import '../widgets/print_sheet.dart';
+import '../widgets/chord_suggestion_sheet.dart';
 import '../widgets/chat_app_share.dart';
 import '../widgets/share_piece_sheet.dart';
 import '../widgets/section_chip_row.dart';
@@ -610,7 +611,7 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                           showPrintSheet(context, displayMode);
                         },
                       ),
-                    if (features.chords)
+                    if (features.chords) ...[
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
@@ -619,6 +620,18 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                         onChanged: (v) =>
                             ref.read(showChordsPrefProvider.notifier).state = v,
                       ),
+                      ListTile(
+                        key: const ValueKey('suggest_chords_drawer_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: const Icon(Icons.auto_awesome_outlined),
+                        title: const Text('Suggest chords…'),
+                        onTap: () {
+                          Navigator.of(context).pop(); // the drawer
+                          showChordSuggestions(context, ref);
+                        },
+                      ),
+                    ],
                     if (displayMode != DisplayMode.tab &&
                         features.stringFingering)
                       SwitchListTile(
