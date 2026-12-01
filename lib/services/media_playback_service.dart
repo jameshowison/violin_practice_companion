@@ -264,6 +264,12 @@ class MediaPlaybackService extends PlaybackServiceBase {
   /// an alignment is computed, so a change applies to the next one only.
   AlignmentProfile alignmentProfile = AlignmentProfile.bowedStrings;
 
+  /// Semitones from the notes as shown to the source's own pitch: nonzero
+  /// when the piece is shown in another key (`InstrumentView`), and then a
+  /// recording is aligned in both keys ([_runAlignment]). Set by
+  /// `mediaPlaybackServiceProvider`, like [alignmentProfile].
+  int viewToSourceSemitones = 0;
+
   PieceMedia? get media => _media;
   List<ScoreAudioAnchor> get anchors => List.unmodifiable(_anchors);
 
@@ -538,29 +544,42 @@ class MediaPlaybackService extends PlaybackServiceBase {
     // Non-null by [_alignmentFor]'s own guard, which is where the "this medium
     // can't be aligned at all" answer is produced.
     final analysis = media.analysis!;
-    final aligner = AudioScoreAutoAligner(
-        midiGenerator: generator, profile: alignmentProfile);
     try {
+      Uint8List? wavBytes;
+      PcmAudio? pcm;
       if (analysis.isWav) {
-        return await aligner.alignInBackground(
-          piece,
-          wavBytes: await readMediaBytes(analysis),
-          contentStartSeconds: media.contentStartSeconds,
-          contentEndSeconds: media.contentEndSeconds,
-        );
+        wavBytes = await readMediaBytes(analysis);
+      } else {
+        final path = await absolutePathOf(analysis);
+        pcm = path != null
+            ? await _decoder.decodeFile(path)
+            : await _decoder.decodeBytes(await readMediaBytes(analysis),
+                extension: analysis.extension);
+        if (pcm == null || pcm.samples.isEmpty) return null;
       }
-      final path = await absolutePathOf(analysis);
-      final pcm = path != null
-          ? await _decoder.decodeFile(path)
-          : await _decoder.decodeBytes(await readMediaBytes(analysis),
-              extension: analysis.extension);
-      if (pcm == null || pcm.samples.isEmpty) return null;
-      return await aligner.alignInBackground(
-        piece,
-        pcm: pcm,
-        contentStartSeconds: media.contentStartSeconds,
-        contentEndSeconds: media.contentEndSeconds,
-      );
+      Future<AutoAlignmentResult> alignWith(MidiGenerator g) =>
+          AudioScoreAutoAligner(midiGenerator: g, profile: alignmentProfile)
+              .alignInBackground(
+            piece,
+            wavBytes: wavBytes,
+            pcm: pcm,
+            contentStartSeconds: media.contentStartSeconds,
+            contentEndSeconds: media.contentEndSeconds,
+          );
+      final shown = await alignWith(generator);
+      // A piece shown in another key than its source's (a key change, a
+      // viola's fifth down): the recording may be in either, and chroma
+      // can't match the wrong one. Align with both and keep the closer.
+      // The anchors are times only, so either result fits the piece as
+      // shown, and a cached one stays right when the key changes again.
+      if (viewToSourceSemitones % 12 == 0) return shown;
+      final source = generator.transposed(viewToSourceSemitones);
+      await source.init();
+      final other = await alignWith(source);
+      debugPrint('[align] ${media.alignmentKey}: shown key cost '
+          '${shown.averageDtwCost.toStringAsFixed(3)}, source key cost '
+          '${other.averageDtwCost.toStringAsFixed(3)}');
+      return other.averageDtwCost < shown.averageDtwCost ? other : shown;
     } catch (e) {
       debugPrint('MediaPlaybackService: alignment failed for $analysis — $e');
       return null;

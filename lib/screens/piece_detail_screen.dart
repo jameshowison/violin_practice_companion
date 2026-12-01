@@ -54,6 +54,8 @@ import '../widgets/notation_switcher.dart';
 import '../widgets/preamble_preview.dart';
 import '../widgets/piece_actions.dart';
 import '../widgets/print_sheet.dart';
+import '../services/instrument_view.dart' show unison;
+import '../widgets/transpose_sheet.dart';
 import '../widgets/chord_suggestion_sheet.dart';
 import '../widgets/chat_app_share.dart';
 import '../widgets/share_piece_sheet.dart';
@@ -587,6 +589,20 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                         ((staffSpacingMax - staffSpacingMin) / 0.05).round(),
                     onChanged: (v) =>
                         ref.read(staffSpacingProvider.notifier).state = v,
+                  ),
+                  ListTile(
+                    key: const ValueKey('transpose_drawer_tile'),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    leading: const Icon(Icons.swap_vert),
+                    title: const Text('Transpose…'),
+                    subtitle: ref.watch(pieceKeyShiftProvider) == unison
+                        ? null
+                        : Text('Moved ${intervalName(ref.watch(pieceKeyShiftProvider))}'),
+                    onTap: () {
+                      Navigator.of(context).pop(); // the drawer
+                      showTranspose(context, ref);
+                    },
                   ),
                   if (displayMode == DisplayMode.staff ||
                       displayMode == DisplayMode.staffFingering ||
@@ -2071,6 +2087,10 @@ class _KeySummary extends ConsumerWidget {
             Text(PieceDetailScreen._formatKey(parsed.keySignature),
                 style:
                     const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+            // Not the key it is written in (Transpose… in the drawer).
+            if (ref.watch(pieceKeyShiftProvider) != unison)
+              const Icon(Icons.swap_vert,
+                  key: ValueKey('transposed_mark'), size: 13),
             // Says the key opens something: the vocabulary.
             Icon(expanded ? Icons.expand_less : Icons.expand_more, size: 14),
           ],

@@ -8,6 +8,21 @@ import '../models/instrument_profile.dart';
 /// is (7, 12).
 typedef Interval = ({int steps, int semitones});
 
+/// No move at all.
+const Interval unison = (steps: 0, semitones: 0);
+
+/// The move to a key [fifthsDelta] fifths round the circle from the piece's
+/// own (plan.md §8, Phase 3): up (0 to 11 semitones), or [down] (0 to -11).
+/// Spelled by letter, so A major +1 is E major, never F♭.
+Interval keyShift(int fifthsDelta, {bool down = false}) {
+  final semitones = (fifthsDelta * 7 % 12 + 12) % 12;
+  final steps = (fifthsDelta * 4 % 7 + 7) % 7;
+  if (semitones == 0) return unison;
+  return down
+      ? (steps: steps - 7, semitones: semitones - 12)
+      : (steps: steps, semitones: semitones);
+}
+
 /// How a piece's source score is shown for one instrument: the instrument
 /// layer of docs/family/layers.md.
 ///
@@ -38,14 +53,21 @@ class InstrumentView {
         reclef = false;
 
   /// The view of [sourceXml] for [profile]: identity when the source opens in
-  /// the profile's clef (or has no clef) and the profile doesn't transpose.
+  /// the profile's clef (or has no clef), the profile doesn't transpose and
+  /// there is no [shift].
+  ///
+  /// [shift] is the piece's own change of key (plan.md §8, Phase 3), on top
+  /// of everything else. In the instrument's own clef it is taken as asked,
+  /// up or down; in another clef it joins the transcription before the
+  /// octave is chosen.
   /// A transposing profile ([InstrumentProfile.transposition]) moves the
   /// source down to written pitch first. Otherwise the profile's clef, its
   /// transcription, and the octave that puts the most notes inside its range;
   /// among octaves that do equally well, the one whose median note is nearest
   /// the middle of the range (a tune that fits either way is played across
   /// the instrument, not all on its top string), then the smaller move.
-  factory InstrumentView.of(InstrumentProfile profile, String sourceXml) {
+  factory InstrumentView.of(InstrumentProfile profile, String sourceXml,
+      {Interval shift = unison}) {
     final XmlDocument doc;
     try {
       doc = XmlDocument.parse(sourceXml);
@@ -58,7 +80,9 @@ class InstrumentView {
     // into its written range by octaves.
     final transposes = profile.transposition.semitones != 0;
     if (clef == null || (clef == profile.clef && !transposes)) {
-      return InstrumentView.identity(profile);
+      return shift.semitones == 0
+          ? InstrumentView.identity(profile)
+          : InstrumentView._(profile, shift, false);
     }
     final reclef = clef != profile.clef;
     final transcribed = switch (profile.transcription) {
@@ -67,8 +91,8 @@ class InstrumentView {
     };
     final written = _intervalOf(-profile.transposition.semitones);
     final base = (
-      steps: transcribed.steps + written.steps,
-      semitones: transcribed.semitones + written.semitones,
+      steps: transcribed.steps + written.steps + shift.steps,
+      semitones: transcribed.semitones + written.semitones + shift.semitones,
     );
     final midis = [
       for (final p in doc.findAllElements('pitch'))
@@ -137,6 +161,29 @@ class InstrumentView {
   /// A key signature (in fifths) chosen on this view, as the source states
   /// it.
   int keyToSource(int fifths) => fifths + _fifthsDelta(_inverse);
+
+  /// A chord name written on this view, as the source spells it.
+  String chordToSource(String label) =>
+      transposeChord(label, _inverse);
+
+  /// [label] moved by [by]: its root and bass, by letter name, the rest as
+  /// written. A name that isn't a chord (`N.C.`) is left alone.
+  static String transposeChord(String label, Interval by) {
+    if (by.semitones == 0) return label;
+    final c = ChordSymbol.parse(label);
+    if (c == null) return label;
+    var root = _move(c.rootStep, c.rootAlter, 4, by);
+    if (root.alter.abs() > 1) root = _respell(root);
+    var bass = c.bassStep == null ? null : _move(c.bassStep!, c.bassAlter, 4, by);
+    if (bass != null && bass.alter.abs() > 1) bass = _respell(bass);
+    return ChordSymbol(root.step,
+            rootAlter: root.alter,
+            quality: c.quality,
+            suffix: c.suffix,
+            bassStep: bass?.step,
+            bassAlter: bass?.alter ?? 0)
+        .label;
+  }
 
   Interval get _inverse =>
       (steps: -interval.steps, semitones: -interval.semitones);
@@ -247,7 +294,13 @@ class InstrumentView {
   }
 
   static NoteEvent _shiftNote(NoteEvent n, Interval by) {
-    if (n.isRest) return n;
+    // A chord can stand on a rest too.
+    if (n.isRest) {
+      final chord = n.chordSymbol;
+      return chord == null
+          ? n
+          : n.copyWith(chordSymbol: transposeChord(chord, by));
+    }
     final m = RegExp(r'^([A-G])([#b]?)(-?\d+)$').firstMatch(n.pitch);
     if (m == null) return n;
     final alter = switch (m.group(2)) { '#' => 1, 'b' => -1, _ => 0 };
@@ -260,7 +313,9 @@ class InstrumentView {
     final pitch =
         '${to.step}${switch (to.alter) { 1 => '#', -1 => 'b', _ => '' }}${to.octave}';
     final shown = n.displayAccidental;
+    final chord = n.chordSymbol;
     return n.copyWith(
+      chordSymbol: chord == null ? null : transposeChord(chord, by),
       pitch: pitch,
       octave: to.octave,
       midiNumber: n.midiNumber + by.semitones,

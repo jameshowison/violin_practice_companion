@@ -762,6 +762,31 @@ strummed or block part), or stay visual only.
 
 ### Phase 3: Transpose by key
 
+**Status, 2026-12-01: done** on `dev-iphone-se` and `dev-android`.
+
+- "Transpose…" in the piece drawer offers every key from five flats to six
+  sharps, in the piece's mode. Up or down is chosen for you: the direction
+  that keeps the most notes in the instrument's first-position range, and
+  the nearer one on a tie. You can change it, and the sheet counts the
+  notes that would fall outside. A ⇅ mark after the key in the header shows
+  the piece is moved.
+- The move is a per-piece, per-player pref (`pieceKeyShiftProvider`). It is
+  composed into `InstrumentView`, so the source is never rewritten. Notes,
+  key, fingering, tab, chord symbols, print and the rendered score all
+  follow. Edits on a moved view go back to the source key, chord names
+  included. The chord names going back were missing for the viola's fifth
+  down too; that is fixed. Suggested chords also go back.
+- String choices are kept per key (layer `violin_key<steps>_<semitones>`),
+  since a choice made for one key's notes doesn't fit another's.
+- **Alignment, decided differently from the plan below:** a cached
+  alignment holds only times (score ms to audio s), so a key change
+  doesn't make it wrong. What can be wrong is a fresh alignment that
+  compares a recording in the source key against moved notes. When the view
+  is in another key than the source (a key change, or the viola's fifth
+  down), the aligner now tries both keys and keeps the lower DTW cost. The
+  §7.3 instrument-change item stays open as a quality question, not a
+  correctness one.
+
 Move a piece by key, for example A major to D major. There are two uses:
 an easier key for the learner, and the key a recording or teacher plays
 in. Fiddle is the driving case, because the Twinkle variations in D have

@@ -30,8 +30,18 @@ Future<void> showChordSuggestions(BuildContext context, WidgetRef ref) async {
   if (piece == null) return;
   try {
     final repo = ref.read(pieceRepositoryProvider);
-    final xml = ChordXmlInjector.setChords(await repo.loadMusicXml(piece),
-        ChordSuggester.edits(parsed, suggestions, accepted));
+    // Suggested on the view, so in its key: the source keeps its own.
+    final view = ref.read(instrumentViewProvider).valueOrNull;
+    final edits = {
+      for (final e
+          in ChordSuggester.edits(parsed, suggestions, accepted).entries)
+        e.key: switch (e.value) {
+          final label? => view?.chordToSource(label) ?? label,
+          null => null,
+        },
+    };
+    final xml =
+        ChordXmlInjector.setChords(await repo.loadMusicXml(piece), edits);
     final updated = await repo.writeEditedMusicXml(piece, xml);
     ref.read(selectedPieceProvider.notifier).state =
         updated.copyWith(sections: piece.sections);

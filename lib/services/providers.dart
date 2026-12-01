@@ -380,11 +380,40 @@ final instrumentProfileProvider = Provider<InstrumentProfile>((ref) =>
       InstrumentSet.irishFlute => InstrumentProfile.irishFlute,
     });
 
-/// How the selected piece's source is shown for [instrumentProfileProvider].
+/// The selected piece's change of key (plan.md §8, Phase 3), per piece and
+/// per player: what this player reads, like the instrument. [unison] until
+/// one is picked. The source is never rewritten; the view carries the move
+/// ([instrumentViewProvider]), so going back is picking the original key.
+final pieceKeyShiftProvider = pieceDisplayPref<Interval>(
+  'keyShift',
+  unison,
+  encode: (i) => '${i.steps},${i.semitones}',
+  decode: (s) {
+    final [steps, semitones] = s.split(',').map(int.parse).toList();
+    return (steps: steps, semitones: semitones);
+  },
+);
+
+/// How the selected piece's source is shown for [instrumentProfileProvider],
+/// in the key [pieceKeyShiftProvider] asks for.
 final instrumentViewProvider = FutureProvider<InstrumentView?>((ref) async {
   final profile = ref.watch(instrumentProfileProvider);
+  final shift = ref.watch(pieceKeyShiftProvider);
   final xml = await ref.watch(pieceMusicXmlProvider.future);
-  return xml == null ? null : InstrumentView.of(profile, xml);
+  return xml == null ? null : InstrumentView.of(profile, xml, shift: shift);
+});
+
+/// Where the selected piece's string choices are kept: the instrument's
+/// layer, and in a changed key a layer of that key's own, since a choice
+/// made for one key's notes means nothing for another's.
+final instrumentLayerIdProvider = Provider<String>((ref) {
+  final layer = ref.watch(instrumentProfileProvider.select((p) => p.layerId));
+  final shift = ref.watch(pieceKeyShiftProvider);
+  // Letters, digits, `_` and `-` only: the id names a file, and travels in
+  // a share (`isSafeId`).
+  return shift == unison
+      ? layer
+      : '${layer}_key${shift.steps}_${shift.semitones}';
 });
 
 /// The selected piece's MusicXML as the instrument reads it: the source
@@ -408,7 +437,7 @@ final instrumentLayerStoreProvider =
 final stringChoicesProvider = FutureProvider<Map<String, int>>((ref) async {
   final piece = ref.watch(selectedPieceProvider);
   if (piece == null) return const {};
-  final layer = ref.watch(instrumentProfileProvider).layerId;
+  final layer = ref.watch(instrumentLayerIdProvider);
   return ref.watch(instrumentLayerStoreProvider).stringChoices(piece.id, layer);
 });
 
@@ -759,6 +788,11 @@ final mediaPlaybackServiceProvider =
       ref,
       instrumentProfileProvider.select((p) => p.alignment),
       (profile) => service.alignmentProfile = profile);
+  _follow<int>(
+      ref,
+      instrumentViewProvider
+          .select((v) => -(v.valueOrNull?.interval.semitones ?? 0)),
+      (semitones) => service.viewToSourceSemitones = semitones);
   ref.onDispose(service.dispose);
   return service;
 });

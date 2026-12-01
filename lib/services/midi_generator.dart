@@ -112,6 +112,13 @@ class MidiGenerator {
       : _tpb = ticksPerBeat,
         _initialized = true;
 
+  MidiGenerator._copy(this._tpb, this._initialized, this.soundingSemitones);
+
+  /// The same schedule [semitones] higher: the aligner's reference in a key
+  /// other than the one shown.
+  MidiGenerator transposed(int semitones) =>
+      MidiGenerator._copy(_tpb, _initialized, soundingSemitones + semitones);
+
   Future<void> init() async {
     if (_initialized) return;
     final j = jsonDecode(
