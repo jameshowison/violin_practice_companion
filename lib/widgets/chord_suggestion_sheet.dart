@@ -7,8 +7,9 @@ import '../services/chord_analysis.dart';
 import '../services/providers.dart';
 
 /// Suggested chords for the whole piece (plan.md §8, 2.2), to accept bar by
-/// bar: one row per bar with the suggestion and what is written there now.
-/// Bars with no chord of their own start ticked. Accepting writes
+/// bar: one row per bar with the suggestion and what is heard there now.
+/// Bars with no chord of their own start ticked, unless the chord held into
+/// them already is the suggestion. Accepting writes
 /// `<harmony>`s only ([ChordXmlInjector.setChords]); the chord editor in
 /// the measure panel corrects the rest.
 Future<void> showChordSuggestions(BuildContext context, WidgetRef ref) async {
@@ -58,6 +59,9 @@ class _ChordSuggestionSheet extends StatefulWidget {
 class _ChordSuggestionSheetState extends State<_ChordSuggestionSheet> {
   late final Map<int, List<ChordSuggestion>> _byBar;
   late final Map<int, List<String>> _written;
+
+  /// The chord heard at each bar's start: the last one written before it.
+  late final Map<int, String?> _heldInto;
   late final Set<int> _ticked;
 
   @override
@@ -71,10 +75,39 @@ class _ChordSuggestionSheetState extends State<_ChordSuggestionSheet> {
       for (final m in widget.parsed.measures)
         m.number: [for (final n in m.notes) ?n.chordSymbol],
     };
+    _heldInto = {};
+    String? sounding;
+    for (final m in widget.parsed.measures) {
+      _heldInto[m.number] = sounding;
+      for (final c in _written[m.number]!) {
+        sounding = c;
+      }
+    }
+    // Ticked: bars that state no chord of their own and would sound
+    // different with the suggestion. A bar whose held chord already is
+    // the suggestion has nothing to add.
     _ticked = {
       for (final bar in _byBar.keys)
-        if (_written[bar]?.isEmpty ?? true) bar,
+        if ((_written[bar]?.isEmpty ?? true) && !_sameAsNow(bar)) bar,
     };
+  }
+
+  /// Whether [bar] already sounds the suggested chords, written or held.
+  bool _sameAsNow(int bar) {
+    final suggested = [for (final s in _byBar[bar]!) s.chord.label];
+    final written = _written[bar] ?? const [];
+    final now = written.isEmpty ? [?_heldInto[bar]] : written;
+    return now.length == suggested.length &&
+        [for (var i = 0; i < now.length; i++) now[i] == suggested[i]]
+            .every((b) => b);
+  }
+
+  String? _now(int bar) {
+    final written = _written[bar] ?? const [];
+    if (_sameAsNow(bar)) return 'Already so';
+    if (written.isNotEmpty) return 'Written now: ${written.join(', ')}';
+    if (_heldInto[bar] case final held?) return 'Now: $held, held';
+    return null;
   }
 
   @override
@@ -136,9 +169,10 @@ class _ChordSuggestionSheetState extends State<_ChordSuggestionSheet> {
                           ],
                         ],
                       ),
-                      subtitle: (_written[bar]?.isEmpty ?? true)
-                          ? null
-                          : Text('Written now: ${_written[bar]!.join(', ')}'),
+                      subtitle: switch (_now(bar)) {
+                        final t? => Text(t),
+                        null => null,
+                      },
                     ),
                 ],
               ),

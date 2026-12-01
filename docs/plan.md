@@ -693,6 +693,37 @@ gets no network code. Add a line to `docs/privacy.md`.
 
 ### Phase 2: Chords
 
+**Status (2026-12-01):** 2.1–2.4 built, tested, and checked on
+`dev-iphone-se` and `dev-android` (3c79783, c84d9d1). What was decided on
+the way:
+- **2.1:** a chord starts at a note, not a free beat: MusicXML's
+  `<harmony>` stands before the note it applies to. A beat with no note
+  starting on it can't take one (that would need `<offset>`). The editor's
+  CHORD NAME group picks, moves (◀ ▶, a note at a time) and removes it.
+  Save now writes each bar's `<harmony>`s from its notes. That fixed a bug
+  in the old Save, which pushed mid-bar chords behind the last note,
+  where nothing read them.
+- **2.2:** the suggestion is per bar, or per half bar when the halves want
+  different chords. It prefers I, IV, V (always major, so E in A
+  mixolydian), V7 where the melody has V's seventh, and a major ♭VII; vi,
+  ii and a minor v win only by a clear margin. On the bundled tunes it
+  agrees with the written chords in 16 of 16 bars (Lightly Row) and 14 of
+  18 (Old Joe Clark). "Suggest chords…" in the piece drawer lists every
+  bar; ticked to start are those with no chord of their own where the
+  suggestion would change what is heard. Accepting writes `<harmony>` only.
+- **2.3:** the fiddle is an option on the violin (Settings ▸ Fiddle
+  chords, per player), not a new `InstrumentSet`. Shapes are worked out
+  from the chord's pitches (`ChordVoicer`), which also gives the mandolin
+  every chord, sevenths included. Fiddle shapes use two to four
+  neighbouring strings in first position, and only stops one hand can
+  make: each finger has its own two places, and one finger stops two
+  strings only as a fifth. Labels come from the first-position table, so
+  they match the fingering view.
+- **2.4:** tap a diagram in the New chords block for its palette; the
+  choice is kept per piece, per chord and per instrument.
+- **Still open:** whether chords also sound in the rendered score. They
+  stay visual only for now.
+
 Priority is the owner's, in order. Reconcile with
 `docs/chord-fingering-exploration-plan.md`: diagrams are app-drawn now
 (`chord_diagram.dart`, `new_chords_block.dart`), and its Verovio gates no
