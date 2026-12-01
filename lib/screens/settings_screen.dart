@@ -148,6 +148,21 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ],
+          if (set == InstrumentSet.violin)
+            Padding(
+              padding: const EdgeInsets.only(left: 16),
+              child: SwitchListTile.adaptive(
+                key: const ValueKey('fiddle_chords_switch'),
+                dense: true,
+                title: const Text('Fiddle chords'),
+                subtitle: const Text(
+                    'Chord symbols over the music, and chord shapes in your '
+                    'finger positions (2L, 1, 3H)'),
+                value: ref.watch(fiddleChordsProvider),
+                onChanged: (v) =>
+                    ref.read(fiddleChordsProvider.notifier).state = v,
+              ),
+            ),
           if (transcriptionProviderOf(set) case final transcription?) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 4, 16, 0),

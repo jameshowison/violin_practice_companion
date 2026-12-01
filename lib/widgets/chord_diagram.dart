@@ -6,6 +6,10 @@ import 'chord_swatch.dart';
 /// matches the tab stave: strings run left→right (nut→frets), stacked high→low
 /// top→bottom (E, A, D, G). This is the deliberate "tab stave frozen" look —
 /// axis agreement with the tab, not a conventional vertical grid.
+///
+/// A fiddle's shape ([ChordShape.labels]) is drawn the same way, with the
+/// violin's finger labels on the strings instead of dots, and never a fret
+/// number.
 class ChordDiagram extends StatelessWidget {
   final ChordShape shape;
 
@@ -80,14 +84,21 @@ class _ChordDiagramPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    const gutter = 16.0; // left space for open/muted markers + base-fret label
+    // Left space for open/muted markers + base-fret label; a fiddle's also
+    // holds the string names.
+    final gutter = shape.labels != null ? 30.0 : 16.0;
     const pad = 5.0;
     final left = gutter;
     final right = size.width - pad;
     final top = pad;
     final bottom = size.height - pad;
     final rowGap = (bottom - top) / 3; // 4 strings → 3 gaps
-    final cols = shape.maxFret <= 4 ? 4 : shape.maxFret - (shape.baseFret - 1);
+    final labels = shape.labels;
+    // A fiddle's grid is first position, the same seven places every time
+    // (1L 1 2L 2 3 3H 4), so a shape sits where the hand does.
+    final cols = labels != null
+        ? 7
+        : (shape.maxFret <= 4 ? 4 : shape.maxFret - (shape.baseFret - 1));
     final cellW = (right - left) / cols;
 
     final line = Paint()
@@ -123,6 +134,11 @@ class _ChordDiagramPainter extends CustomPainter {
           color.withValues(alpha: 0.7), Offset(2, top - 1), center: false);
     }
 
+    if (labels != null) {
+      _paintLabels(canvas, labels, left, top, rowGap, cellW);
+      return;
+    }
+
     // Per-string markers.
     for (int r = 0; r < 4; r++) {
       final y = top + r * rowGap;
@@ -145,6 +161,50 @@ class _ChordDiagramPainter extends CustomPainter {
         _paintText(canvas, '$finger', radius * 1.25,
             const Color(0xFFFFFFFF), Offset(cx, y));
       }
+    }
+  }
+
+  /// The fiddle's markers: each string's name in the gutter, and on each
+  /// played string its finger label, verbatim (`2L`, `3H`), in a pill at
+  /// its place; `0` on the nut for an open string. A string not played has
+  /// no marker and a fainter name.
+  void _paintLabels(Canvas canvas, List<String?> labels, double left,
+      double top, double rowGap, double cellW) {
+    const strings = ['G', 'D', 'A', 'E'];
+    final pillH = rowGap * 0.82;
+    final fontSize = pillH * 0.66;
+    for (int r = 0; r < 4; r++) {
+      final y = top + r * rowGap;
+      final label = labels[3 - r];
+      final fret = _fretForRow(r);
+      _paintText(canvas, strings[3 - r], 9,
+          color.withValues(alpha: label == null ? 0.3 : 0.7), Offset(left - 25, y));
+      if (label == null || fret == null) continue;
+      final cx = fret == 0 ? left - 11 : left + (fret - 0.5) * cellW;
+      final tp = TextPainter(
+        text: TextSpan(
+            text: label,
+            style: TextStyle(
+                fontSize: fontSize,
+                fontWeight: FontWeight.w700,
+                color: fret == 0 ? color : const Color(0xFFFFFFFF))),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final w = (tp.width + pillH * 0.5).clamp(pillH, double.infinity);
+      final rect = RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(cx, y), width: w, height: pillH),
+          Radius.circular(pillH / 2));
+      if (fret == 0) {
+        canvas.drawRRect(
+            rect,
+            Paint()
+              ..color = color.withValues(alpha: 0.8)
+              ..strokeWidth = 1.2
+              ..style = PaintingStyle.stroke);
+      } else {
+        canvas.drawRRect(rect, Paint()..color = color);
+      }
+      tp.paint(canvas, Offset(cx - tp.width / 2, y - tp.height / 2));
     }
   }
 

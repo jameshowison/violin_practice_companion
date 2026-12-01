@@ -88,12 +88,23 @@ class InstrumentFeatures {
   /// drone); otherwise it is chromatic and names the written note.
   final bool stringTuner;
 
+  /// Chord diagrams labelled with the violin's finger positions (`2L`, `1`,
+  /// `3H`, `0`) instead of frets: the violin with its fiddle option on
+  /// ([fiddleChordsProvider]; plan.md §8, 2.3).
+  final bool fiddleDiagrams;
+
   const InstrumentFeatures({
     required this.tabView,
     required this.chords,
     this.stringFingering = true,
     this.stringTuner = true,
+    this.fiddleDiagrams = false,
   });
+
+  /// The violin played as a fiddle: chord symbols and finger-position
+  /// diagrams, no frets or tab.
+  static const fiddle =
+      InstrumentFeatures(tabView: false, chords: true, fiddleDiagrams: true);
 
   factory InstrumentFeatures.of(InstrumentSet set) => switch (set) {
     InstrumentSet.violin || InstrumentSet.viola || InstrumentSet.cello =>
@@ -246,7 +257,29 @@ StateProvider<Transcription>? transcriptionProviderOf(InstrumentSet set) =>
       _ => null,
     };
 
-/// The capabilities of the current [instrumentSetProvider].
-final instrumentFeaturesProvider = Provider<InstrumentFeatures>(
-  (ref) => InstrumentFeatures.of(ref.watch(instrumentSetProvider)),
-);
+/// The preference key for the violin's fiddle option, per player.
+const fiddleChordsKeyBase = 'app.fiddleChords';
+
+/// The violin's fiddle option (plan.md §8, 2.3): chord symbols over the
+/// staff and chord diagrams in the violin's finger positions, for fiddle
+/// tunes and backup. Off by default, like the chords themselves on the
+/// violin: a family following a method book meets none of it. Per player.
+final fiddleChordsProvider = StateProvider<bool>((ref) {
+  final prefs = ref.watch(sharedPreferencesProvider);
+  if (prefs == null) return false;
+  final key = ref.watch(playerKeyProvider)(fiddleChordsKeyBase);
+  ref.listenSelf((_, next) {
+    if (prefs.getBool(key) != next) prefs.setBool(key, next);
+  });
+  return prefs.getBool(key) ?? false;
+});
+
+/// The capabilities of the current [instrumentSetProvider]: the violin's
+/// are the fiddle's when [fiddleChordsProvider] is on.
+final instrumentFeaturesProvider = Provider<InstrumentFeatures>((ref) {
+  final set = ref.watch(instrumentSetProvider);
+  if (set == InstrumentSet.violin && ref.watch(fiddleChordsProvider)) {
+    return InstrumentFeatures.fiddle;
+  }
+  return InstrumentFeatures.of(set);
+});

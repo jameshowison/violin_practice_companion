@@ -1,4 +1,5 @@
 import 'dart:async' show scheduleMicrotask, unawaited;
+import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/chord_shape.dart';
@@ -30,6 +31,7 @@ import 'tab_score_generator.dart';
 import 'jianpu_converter.dart';
 import 'midi_generator.dart';
 import 'chord_shape_library.dart';
+import 'chord_voicer.dart';
 import 'count_in_store.dart';
 import 'tempo_store.dart';
 import 'piece_display_prefs.dart';
@@ -968,8 +970,9 @@ final pieceVerseCountProvider = Provider<int>(
   (ref) => ref.watch(parsedPieceProvider).valueOrNull?.verseCount ?? 0,
 );
 
-/// The chords this piece introduces, in order of first appearance, limited to
-/// the ones [ChordShapeLibrary] can draw.
+/// The chords this piece introduces, in order of first appearance, each as
+/// the shape the piece shows: the one picked from its palette
+/// ([chordVoicingPrefProvider]), else the first of [chordVoicingsProvider].
 ///
 /// Note what is NOT here: the [showChordsProvider] toggle and the display mode.
 /// This answers "what could be drawn", not "should it be" — the callers layer
@@ -982,22 +985,85 @@ final pieceVerseCountProvider = Provider<int>(
 /// can leave off the drag handle and the one-time peek rather than opening onto
 /// an empty panel.
 ///
-/// Silently drops chords with no known shape — the library is ten triads and no
-/// sevenths, so a tune in D7/A7 legitimately yields an empty list.
+/// Silently drops chords with no shape: one whose suffix the app doesn't know
+/// (`G-7`), or none that fits under the fingers.
 final pieceChordShapesProvider = Provider<List<ChordShape>>((ref) {
   // No chords in this instrument setting: no diagrams, and so no tray either.
   if (!ref.watch(instrumentFeaturesProvider).chords) return const [];
   final parsed = ref.watch(parsedPieceProvider).valueOrNull;
   if (parsed == null) return const [];
+  final chosen = ref.watch(chordVoicingPrefProvider);
+  final fiddle = ref.watch(instrumentFeaturesProvider).fiddleDiagrams;
 
   final seen = <String>{};
   return [
     for (final m in parsed.measures)
       for (final n in m.notes)
         if (n.chordSymbol case final c?)
-          if (seen.add(c)) ?ChordShapeLibrary.lookup(c),
+          if (seen.add(c))
+            if (ref.watch(chordVoicingsProvider(c)) case final shapes
+                when shapes.isNotEmpty)
+              shapes.firstWhere(
+                  (s) => voicingKey(s) == chosen[voicingPrefKey(c, fiddle: fiddle)],
+                  orElse: () => shapes.first),
   ];
 });
+
+/// The shapes [chord] can be played with on this instrument, best first:
+/// the voicing palette (plan.md §8, 2.4). The mandolin's start with the
+/// shape library's, then the ones [ChordVoicer] works out; the fiddle's are
+/// worked out on two to four neighbouring strings and labelled with the
+/// violin's finger positions ([FingeringMapper.violinLabelOn]), so a chord
+/// reads as its notes do. Empty when there's no instrument with chords, or
+/// no shape.
+final chordVoicingsProvider =
+    Provider.family<List<ChordShape>, String>((ref, chord) {
+  final features = ref.watch(instrumentFeaturesProvider);
+  if (!features.chords) return const [];
+  final symbol = ChordSymbol.parse(chord);
+  if (features.fiddleDiagrams) {
+    final mapper = ref.watch(fingeringMapperProvider);
+    if (symbol == null) return const [];
+    const strings = ['G', 'D', 'A', 'E'];
+    return [
+      for (final s in ChordVoicer.voicings(symbol,
+          allStrings: false, violinHand: true, limit: 8))
+        if ([
+          for (var i = 0; i < 4; i++)
+            s.frets[i] == null
+                ? null
+                : mapper.violinLabelOn(strings[i], ChordVoicer.gdae[i] + s.frets[i]!),
+        ] case final labels
+            when [for (var i = 0; i < 4; i++) s.frets[i] == null || labels[i] != null]
+                .every((ok) => ok))
+          s.withLabels(labels),
+    ];
+  }
+  final library = ChordShapeLibrary.lookup(chord);
+  final worked = symbol == null ? const <ChordShape>[] : ChordVoicer.voicings(symbol);
+  return [
+    ?library,
+    for (final s in worked)
+      if (library == null || !s.sameVoicing(library)) s,
+  ];
+});
+
+/// The voicing picked from the palette for each chord of the selected
+/// piece, by [voicingPrefKey], as [voicingKey]s. Per piece and per player.
+final chordVoicingPrefProvider = pieceDisplayPref<Map<String, String>>(
+  'chordVoicings',
+  const {},
+  encode: jsonEncode,
+  decode: (s) => (jsonDecode(s) as Map<String, dynamic>).cast<String, String>(),
+);
+
+/// The key a chord's chosen voicing is kept under: the fiddle's and the
+/// mandolin's are different shapes of the same chord.
+String voicingPrefKey(String chord, {required bool fiddle}) =>
+    '${fiddle ? 'fiddle' : 'mandolin'}:$chord';
+
+/// A voicing as stored: its frets, `x` for a string not played.
+String voicingKey(ChordShape s) => [for (final f in s.frets) f ?? 'x'].join(',');
 
 /// Whether `<harmony>` should be stripped before the score is engraved.
 ///

@@ -61,19 +61,19 @@ void main() {
     );
   });
 
-  test('a chord with no shape in the library is dropped, not faked', () async {
-    // The library is ten triads and no sevenths. D7 has no entry, so it is
-    // silently omitted rather than degraded to a D.
+  test('a chord the library lacks is worked out, as itself', () async {
+    // The library is ten triads and no sevenths; D7 is worked out from its
+    // pitches (ChordVoicer), and it is a D7, with its C, not a D.
     expect(await shapesFor(pieceWith([
       ['G', 'D7', 'C'],
-    ])), ['G', 'C']);
+    ])), ['G', 'D7', 'C']);
   });
 
-  test('a tune of nothing but sevenths yields nothing at all', () async {
+  test('a chord the app cannot read is dropped, not faked', () async {
     // The case that makes the tray hide its handle — and the case that looks
     // identical to the feature being broken, which is why it is pinned here.
     expect(await shapesFor(pieceWith([
-      ['A7', 'D7', 'E7'],
+      ['G-7', 'N.C.'],
     ])), isEmpty);
   });
 

@@ -3,9 +3,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/chord_analysis.dart';
 import '../services/providers.dart';
 import 'chord_diagram.dart';
+import 'chord_voicing_sheet.dart';
 
 /// The "New chords" footer: a diagram per distinct chord in the piece, in order
 /// of first appearance — echoing the beginner-mandolin ebook's footer block.
+///
+/// Each diagram opens its chord's voicing palette ([showChordVoicings]).
 ///
 /// Renders nothing when chord display is off, or when none of the piece's
 /// chords have a known shape (see [pieceChordShapesProvider], which is also
@@ -53,21 +56,28 @@ class NewChordsBlock extends ConsumerWidget {
             runSpacing: 12,
             children: [
               for (final s in shapes)
-                // The analysis feeds both the label and the swatch, so a
-                // diagram's accent is guaranteed to match its bar on the staff.
-                switch (ChordAnalysis.analyze(
-                  keyFifths: parsed.keyFifths,
-                  keyMode: parsed.keyMode,
-                  chordName: s.name,
-                )) {
-                  final a? => ChordDiagram(
-                      s,
-                      degree: a.roman,
-                      degreeIndex: a.degreeIndex,
-                      minorQuality: a.minorQuality,
-                    ),
-                  _ => ChordDiagram(s),
-                },
+                // A tap opens the chord's other shapes (the voicing palette).
+                InkWell(
+                  key: ValueKey('chord_diagram_${s.name}'),
+                  borderRadius: BorderRadius.circular(8),
+                  onTap: () => showChordVoicings(context, s.name),
+                  // The analysis feeds both the label and the swatch, so a
+                  // diagram's accent is guaranteed to match its bar on the
+                  // staff.
+                  child: switch (ChordAnalysis.analyze(
+                    keyFifths: parsed.keyFifths,
+                    keyMode: parsed.keyMode,
+                    chordName: s.name,
+                  )) {
+                    final a? => ChordDiagram(
+                        s,
+                        degree: a.roman,
+                        degreeIndex: a.degreeIndex,
+                        minorQuality: a.minorQuality,
+                      ),
+                    _ => ChordDiagram(s),
+                  },
+                ),
             ],
           ),
         ],

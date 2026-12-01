@@ -18,6 +18,22 @@ class FingeringMapper {
     _celloTable = await load('fingering_first_position_cello');
   }
 
+  /// The violin's first-position label for [midi] played on string
+  /// [string] (`G`, `D`, `A`, `E`): `0`, `1L`, `2`, `3H`, `4`… as the
+  /// fingering view writes it, from the same table. Null when that string
+  /// doesn't reach the note in first position. For the fiddle's chord
+  /// diagrams, so a chord's labels are its notes' labels.
+  String? violinLabelOn(String string, int midi) {
+    assert(_fingeringTable != null, 'Call init() before violinLabelOn()');
+    final entry = (_fingeringTable!['notes'] as Map<String, dynamic>)['$midi']
+        as Map<String, dynamic>?;
+    if (entry == null) return null;
+    if (entry['string'] == string) return entry['finger'] as String;
+    final alt = entry['alt'] as Map<String, dynamic>?;
+    if (alt != null && alt['string'] == string) return alt['finger'] as String;
+    return null;
+  }
+
   /// Whether [midi] is both an open string and a 4th finger on the string
   /// below, on [profile] (violin: D4, A4, E5 in first position). These are
   /// the only notes where the fingering is a choice, and so the only ones
