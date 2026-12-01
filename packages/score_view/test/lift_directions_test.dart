@@ -139,4 +139,18 @@ void main() {
     expect(turned, isFalse);
     expect(y, closeTo(lines[0].bottom + 0.3 * 9 + 1.4 * 9, 0.1));
   });
+
+  test("a bar's fermatas share the highest one's height", () {
+    // A held note's fermata and the rest's, lower, both clear of the stack.
+    final svg = '''
+<svg viewBox="0 0 800 400"><g transform="scale(0.050000, 0.050000)">
+<g class="page-margin" transform="translate(500, 500)">
+<g class="measure"><g class="fermata"><use xlink:href="#E4C0-abc" transform="translate(3000, 3300) scale(0.72, 0.72)" /></g>
+<g class="fermata"><use xlink:href="#E4C0-abc" transform="translate(3000, 3500) scale(0.72, 0.72)" /></g></g>
+<g class="measure"><g class="fermata"><use xlink:href="#E4C0-abc" transform="translate(3000, 3400) scale(0.72, 0.72)" /></g></g>
+</g></g></svg>''';
+    final ys = [for (final (y, _) in _fermatas(
+        VerovioEngraver.liftDirections(svg, const [null, null], lines))) y];
+    expect(ys, [closeTo(190, 0.1), closeTo(190, 0.1), closeTo(195, 0.1)]);
+  });
 }

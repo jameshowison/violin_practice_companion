@@ -1272,6 +1272,10 @@ class VerovioEngraver {
       ));
     }
     if (marks.isEmpty) return svg;
+    // Each sign's measure, so the fermatas of one bar can share a height.
+    final measures = _allGroupRanges(svg, 'measure');
+    int measureOf(int at) =>
+        measures.indexWhere((r) => r.$1 <= at && at < r.$2);
 
     // How far down the system's room goes: to the next system's ink, or its
     // stack where that reaches higher, or the page's foot.
@@ -1291,7 +1295,6 @@ class VerovioEngraver {
         for (final m in marks)
           if (m.line == l && m.top < above) m,
       ];
-      if (onLine.isEmpty) continue;
 
       // 1. Out of the stack. One move for the whole system, so marks Verovio
       // stacked to keep apart stay apart.
@@ -1330,7 +1333,23 @@ class VerovioEngraver {
         }
       }
 
-      // 2. Clear of each other: where two texts overlap, the one that can go
+      // 2. One height for a bar's fermatas (over a held note and the rest
+      // after it), the highest: Verovio sets each just clear of its own note.
+      final byMeasure = <int, List<_LiftMark>>{};
+      for (final m in marks) {
+        if (m.line == l && m.turns && !m.isUnder) {
+          byMeasure.putIfAbsent(measureOf(m.start), () => []).add(m);
+        }
+      }
+      for (final e in byMeasure.entries) {
+        if (e.key < 0 || e.value.length < 2) continue;
+        final y = e.value.map((m) => m.y).reduce(math.min);
+        for (final m in e.value) {
+          m.y = y;
+        }
+      }
+
+      // 3. Clear of each other: where two texts overlap, the one that can go
       // under the notes does (`pizz.` beside `D.C. al Fine` at phone width).
       final texts = [
         for (final m in onLine)
