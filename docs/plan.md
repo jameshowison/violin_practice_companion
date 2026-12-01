@@ -477,3 +477,313 @@ cello recording has checked any of it.
 - **Sound:** the soundfont's cello (GM 43).
 - **The picker:** it joins the Strings row (`familyOf`).
 
+
+---
+
+## 8. Tester notes, 2026-11-30 (phased)
+
+From the owner's detailed testing (21 notes), checked against the code and
+the plans above, with the owner's answers folded in. **Standing rule: iOS
+and Android ship at parity.** A phase is done only when it works on both:
+native work gets a case in `integration_test/platform_parity_test.dart`, and
+every UI change is checked on `dev-iphone-se` and then on `dev-android`.
+
+### Phase 0: Bugs and quick fixes (one session)
+
+0.1 **A selection starting at bar 1 plays the recording's intro.**
+`_seekTargetAudioSec` (`lib/services/media_playback_service.dart:898-901`)
+returns 0.0 when `startOffsetSeconds <= 0`. The count-in path has the same
+check at `:849` (`fromBeginning:` → `recordingLeadIn` `:678`). So a bar-1
+selection, and every pass of its loop, seeks to the start of the file. Fix:
+play from the top only when there is no selection. Otherwise seek to
+`_audioSecForScoreSec(0)` (the first anchor), as every other bar does. Add
+a unit test that loops bar 1 against anchors that start at 6.9 s.
+
+0.2 **The original page for a piece that came in from a file.** The piece
+screen has an "Original photo" entry (`piece_detail_screen.dart:443`),
+which opens `scan_photo_screen.dart`. It is gated on
+`ScanSourceStore.originalCount` (`providers.dart:495`). A PDF's pages are
+rendered and saved as `page_<n>_original` too
+(`scan_source_store_io.dart:14`), so the page images should exist. But the
+entry and the screen title both say "photo", which reads as missing for a
+PDF. Steps:
+1. On a simulator, import a PDF from Files and confirm the entry appears
+   and shows every page. If it doesn't, find out why (a piece scanned
+   before scan sources existed has none).
+2. Record the source kind (camera, photo or file) with the scan sources,
+   and use it for the label: "Original photo", or "Original page" or
+   "Original PDF".
+3. Keep the PDF file itself next to the rendered pages, so it can be
+   opened at full quality or shared. This is cheap, since the bytes are
+   already in hand in `_acquireFromFile`.
+
+0.3 **Tempo and direction words overlap the fingering labels.** Verovio
+reserves only a one-digit `<fing>` placeholder
+(`fingering_xml_injector.dart:24-39`). The app then paints a taller lane on
+top (`staff_view_verovio.dart:2175`, `channelHeight` in
+`staff_zoom.dart:689`), so the lane runs into the `<tempo>`/`<dir>` row
+Verovio stacks just above. Fix options, tried in this order:
+1. Make Verovio reserve the lane's real height: a taller placeholder, or
+   Verovio's `fingeringScale`. Measure it headlessly first with
+   `tool/verovio`.
+2. Otherwise lift tempo and direction words above the lane.
+
+Check Gossec (it has D.C. al Fine) and a piece with Allegretto.
+
+0.4 **On iPad, dock the video just left of the title.** The dock position
+is fixed at the top-left (`floating_video_overlay_io.dart:340-353`), over
+the back button. When the screen isn't thin (`!thin`,
+`piece_detail_screen.dart:283`), render the docked surface inside the title
+`Row` just before `_FoldingTitle` (`:318-348`). Phones keep the current
+corner.
+
+0.5 **Rename players.** `PlayersNotifier.rename` already exists
+(`lib/services/players.dart:100`), but no UI calls it. Add Rename to the
+player badge or menu, with the same dialog as renaming a piece
+(`piece_actions.dart:410`). Also fix the two player items already in
+`plan.md` §7.3 while there.
+
+0.6 **False "alignment may be off" warning on a recording with a real
+pause.** The case is Sounds of Hanukkah on Hazel iPad, medium
+`media:sounds_of_hanukkah_1794317830110:import_1794920175383`. The amber
+triangle (`media_controls.dart:1136-1142`) comes from
+`MediaPlaybackService.alignmentLooksUncertain`, which reads the stored
+`hasCompressedAnchors`. The user played the recording and confirmed the
+alignment is correct.
+
+The video pauses for a long time at about 76–88 s (around bar 43; bars are
+1481 ms at 81 bpm). `ScoreAligner.restsAbsorbPauses` (b87be4a) moves that
+pause into the rests, as it should. But
+`audio_score_auto_aligner.dart:242` runs `hasCompressedRun` (~:672) on the
+barline anchors from before that pass (`placed`). There, the pause falls
+across a barline, so two consecutive segments come out about 8× slower
+than their neighbours. That is outside 0.6–1.67, so the run is flagged.
+
+The check was built for runs that are too fast, as in Salt Creek's wrong
+score with duplicated bars.
+
+- **Change:** `restsAbsorbPauses` reports which segments it absorbed a
+  pause into a rest for. `hasCompressedRun` leaves those segments out.
+  Squeezed (fast) runs are still flagged anywhere. A slow run that no rest
+  absorbed (a pause DTW couldn't place) is still flagged too. No
+  anchor-count threshold.
+- **Stored alignments (a deliberate choice):** first check what the stored
+  entry holds. If it keeps enough (the anchors and the score's rests) to
+  re-run the check, **recompute only the flag on load**, so no device
+  realigns anything. Otherwise bump `MediaAlignmentStore.alignerVersion`
+  and accept that every medium on every device realigns once. Say which
+  one was chosen, and why, in the commit.
+- **Tests (score_sync):**
+  - this recording's anchors, copied out of the dev library's `state.json`
+    (`alignments`), must not be flagged
+  - a squeezed run must still be flagged
+  - a slow run with no rest must still be flagged
+  - Merry Christmas (talking intro, pizzicato) must align no worse than now
+    (compare its anchors before and after)
+- **Don't** install on Hazel iPad or sync it as part of this.
+
+### Phase 1: Getting music in and out
+
+1.1 **Open a PDF or photo in Stringlings to scan it.** It should work from
+Files, Mail and Drive, and from the Photos share sheet.
+
+On iOS:
+- `CFBundleDocumentTypes` for `com.adobe.pdf` and `public.image` (Open in).
+- A **Share Extension** target for the Photos share sheet. It hands the file
+  to the app through an App Group container and a URL scheme. Each flavor
+  needs its own extension bundle id and provisioning
+  (`-allowProvisioningUpdates` on its first build).
+
+On Android:
+- `VIEW`, `SEND` and `SEND_MULTIPLE` intent filters for `application/pdf`
+  and `image/*`, handled by extending `IncomingSharePlugin`.
+
+The incoming pages enter the scan flow after acquisition, at the crop step:
+add a fourth source next to camera, photos and file in
+`omr_service_io.dart` `_acquire`. PDFs reuse `_rasterizeAllPdfPages`.
+Parity test: `simctl openurl` and `adb am start -a VIEW` with a PDF should
+both land on the crop screen.
+
+1.2 **Import MusicXML** (`.musicxml`, `.xml`, `.mxl`) from the file picker
+and through Open in (the same plumbing as 1.1). Imports go through
+`PieceRepository.savePiece`, so they get repair, rebeaming and section
+detection the way ABC imports do (`abc_import_screen.dart` is the model).
+
+1.3 **Send a piece to a chat app.** A share action sends:
+- the MusicXML, and the ABC if there is any
+- the scan pages if the piece has them
+- a context prompt
+
+The prompt is not a cleanup recipe. The user will ask an agent many
+different things ("fix bar 9", "add the chords", "make the B section
+easier", "why does the fingering say E2H here") and will say them in the
+app's terms. So the prompt is a **briefing on how the app uses MusicXML**,
+which lets an agent map the app's words onto the data:
+- **App terms to MusicXML:** bars and measure numbers (pickups included);
+  sections and lead-ins (part labels, and the positional section and
+  line-start `<direction>`s the parser reads); repeats, endings and
+  D.C./Fine; chords (`<harmony>`); lyrics (`<lyric>`, verses); fingering
+  labels (`NoteEvent.fingerNumber`, A1/E2H with L/H suffixes kept
+  verbatim); the instrument and its transcription; printed line breaks
+  (`<print new-system>`, behind "Like original scan").
+- **What the app reads and what it ignores or rewrites:** single part,
+  single voice, rebeaming on save, and what repair does.
+- **The rules of a valid reply:** return complete MusicXML; keep measure
+  numbering and section markers unless asked; never strip fingering
+  suffixes.
+- **How the result comes back:** Open in or import (1.2), and what the
+  import will repair.
+
+The briefing lives as one maintained asset (`assets/engine/`). It is
+generated from, or tested against, the parser so that it can't drift: a
+test checks that every element it names is one `musicxml_parser.dart`
+handles. The piece's title, instrument, key and section list are filled
+in at share time. The user's question goes after it, in the chat. The app
+gets no network code. Add a line to `docs/privacy.md`.
+
+### Phase 2: Chords
+
+Priority is the owner's, in order. Reconcile with
+`docs/chord-fingering-exploration-plan.md`: diagrams are app-drawn now
+(`chord_diagram.dart`, `new_chords_block.dart`), and its Verovio gates no
+longer apply.
+
+2.1 **Add and edit chords on a song.** Tap a beat and pick a chord (root,
+quality). It is written as `<harmony>` through
+`packages/musicxml_tools/.../chord_xml_injector.dart` and shows wherever
+chords show today. Removing and moving a chord are included.
+
+2.2 **Suggested chords.** Use the key and the melody notes per bar or half
+bar to rank I, IV, V (then vi, ii) by chord-tone coverage. Offer one
+suggestion for the whole piece, which the player can accept bar by bar and
+edit with 2.1. Write it as pure Dart in `musicxml_tools` with unit tests on
+the bundled tunes.
+
+2.3 **Fiddle chord diagrams.** The violin's GDAE tuning matches the
+mandolin's, so the shapes come from the same chord pitches. But each
+string is labelled with the app's **finger-position labels** (`2L`, `1`,
+`3H`, `0` for open), never with fret numbers. The diagram still draws the
+strings as labelled horizontal lines in tab order, like the mandolin's,
+with each label on its string. Labels are rendered verbatim, L/H suffixes
+included, and are worked out by the same finger mapper as the fingering
+view, so a chord reads exactly as its notes would. The labels go in a
+`ChordShape` variant or sibling, beside the frets. A fiddle option on the
+violin shows them (the `InstrumentSet` comment already expects a
+`fiddle`).
+
+2.4 **Voicing palette.** For each chord, pick one of its shapes from a
+palette of diagrams, and remember the choice per piece and per chord.
+
+**Open decision:** whether chords also sound in the rendered score (a
+strummed or block part), or stay visual only.
+
+### Phase 3: Transpose by key
+
+Move a piece by key, for example A major to D major. There are two uses:
+an easier key for the learner, and the key a recording or teacher plays
+in. Fiddle is the driving case, because the Twinkle variations in D have
+better double stops.
+
+- It is a per-piece setting, reversible, and the original is kept.
+- Notes, key signature, fingerings, tab and chords (Phase 2) are all
+  recomputed.
+- It builds on `musicxml_tools` `Transpose` (read-only today) and the
+  viola/cello transcription path (`instrument_setting.dart`
+  transcription prefs).
+- A cached alignment must be invalidated when the key changes. That is the
+  same gap as `plan.md` §7.3's instrument-change item, so fix both
+  together.
+
+Phase 3 comes after Phase 2 so that chords transpose with the notes.
+
+### Phase 4: Lyrics, editing and scanning together
+
+- **Model:** MusicXML `<lyric>` per note, with verses. The measure editor
+  already warns when lyrics move (`measure_edit_panel.dart:115`).
+- **Editor:** paste or type the words. The app splits them into syllables
+  (a hyphenation helper the player can override) and suggests an alignment:
+  one syllable per note, held across ties, and across slurs as melisma.
+  The player fixes it by dragging a syllable to another note or nudging
+  it. The editor is for both adding and correcting lyrics.
+- **Scan:** read the lyric lines under each system with homr_flutter's
+  `TextReader` (PaddleOCR, already on both platforms), using the spike's
+  method (`docs/lyrics_from_scans.md`: 96% syllable-exact on clean pages).
+  The result goes into the same alignment as a suggestion. Phone photos are
+  the untested input; measure them first.
+- **Copyright:** lyrics stay on the device. Tests use public-domain or
+  synthetic words, and the evaluation prints metrics only.
+- This also opens `plan.md` §1.1's "Lyrics" lead-in signal.
+
+### Phase 5: Exercises, generated per instrument
+
+These are ordinary pieces built from a recipe (key, range, pattern), so
+fingerings, tab, playback, loops and the tuner come free on every
+instrument.
+
+- **Scales and arpeggios:** major and minor, one or two octaves, inside the
+  instrument's range from `InstrumentProfile`.
+- **Rhythms:** a rhythm pattern applied to an open string, a note or a
+  scale:
+  - the Twinkle variation rhythms ("run pony run pony", …)
+  - fiddle rhythms (train, hoedown/shuffle)
+  - mandolin picking and strum patterns, with down/up marks
+- They appear in an "Exercises" area of the library, separate from the
+  tunes. They are generated, so there is no copyright or catalog entry
+  beyond a source of "generated".
+
+### Phase 6: New views, an instrument and a look
+
+6.1 **Fingering-over-rhythm view.** The annotation line (A1, E2H …,
+verbatim) above a staff with no pitches, using slash or rhythm noteheads.
+It is added as another view now and is meant to replace the lane view
+eventually; decide that once it has been used.
+
+6.2 **Piano as an instrument.** Right-hand melody only, with note names
+under the notes. The keyboard follows the recorder's pattern: a panel
+showing the current note, which lights the key to play, the way the hole
+diagram shows the current fingering. Unlike the recorder's landscape side
+panel, it probably belongs along the **bottom in portrait**, since a
+keyboard is wide and short. Mock both placements in an artifact and choose
+before building. It joins the picker with an `InstrumentProfile`, its own
+sound (GM 0) and an alignment profile.
+
+6.3 **Look: a third option, "Playful with handwritten".** It sits beside
+the existing look choices and switches the score to Verovio's bundled
+Petaluma font (SIL OFL), plus a friendly text font. Anything more
+cartoonish comes later and gets mocked in an artifact first.
+
+### Phase 7: Scanning engine
+
+7.1 **Quantize the ONNX models.** Evaluate fp16 and int8 dynamic
+quantization of the SegNet encoder and decoder against homr_flutter's OMR
+corpus: note accuracy, speed on `dev-android-low` and PaperT, and size.
+Watch for the FP16 non-determinism already noted in
+`homr_flutter/docs/pipeline_investigation.md`. Pair this with
+`docs/omr-model-download-plan.md`, since smaller models change its
+numbers. The work is in homr_flutter: tag it and bump the app.
+
+### Later (parked)
+
+- **Read printed fingerings from scans.** Today homr mistakes them, for
+  example a "2" read as a half-note head (CLAUDE.md, the Android scan
+  notes).
+- **Flash cards, fingering to notes:** effectively a bundled reference
+  sheet with our own content. Not scheduled.
+- **Replace the lane view** with 6.1.
+
+---
+
+### Verification (each phase)
+
+- `bash scripts/test_all.sh`, plus `VPC_RESTRICTED_DIR=/nonexistent flutter
+  test`. `release_content_test` and `repo_content_policy_test` must pass.
+- On the live app: `dev_run.sh dev-iphone-se`, check the stamp, drive it
+  with Marionette. Then the same on `dev-android`.
+- Native phases (1, and the share extension): `bash scripts/parity_test.sh`
+  on both.
+- Phase 0.1: loop bar 1 on a piece with a talking intro (Merry Christmas)
+  and check that the cursor and the sound start on bar 1.
+- Phase 0.3: a headless Verovio measurement first, then an on-device
+  engrave.
+- After each commit, the CLAUDE.md smell check, including its method-name grep, whose list must
+  show only the known exceptions.
