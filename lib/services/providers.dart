@@ -368,7 +368,9 @@ final pieceMusicXmlProvider = FutureProvider<String?>((ref) async {
 /// The instrument the piece is shown for: the instrument setting's.
 final instrumentProfileProvider = Provider<InstrumentProfile>((ref) =>
     switch (ref.watch(instrumentSetProvider)) {
-      InstrumentSet.violin => InstrumentProfile.violin,
+      InstrumentSet.violin ||
+      InstrumentSet.fiddle =>
+        InstrumentProfile.violin,
       InstrumentSet.mandolin => InstrumentProfile.mandolin,
       InstrumentSet.viola => InstrumentProfile.viola
           .withTranscription(ref.watch(violaTranscriptionProvider)),

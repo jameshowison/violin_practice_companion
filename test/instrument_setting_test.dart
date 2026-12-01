@@ -111,6 +111,20 @@ void main() {
       expect((p.id, p.layerId), ('mandolin', 'mandolin'));
     });
 
+    test('the fiddle is the violin with chords in finger positions', () async {
+      final c = await containerWith({'app.instruments': 'fiddle'});
+      c.read(selectedPieceProvider.notifier).state = _piece('a');
+      expect(c.read(noteNumberModeProvider), NoteNumberMode.violinFingering);
+      final f = c.read(instrumentFeaturesProvider);
+      expect((f.tabView, f.chords, f.fiddleDiagrams), (false, true, true));
+      final p = c.read(instrumentProfileProvider);
+      expect((p.id, p.layerId), ('violin', InstrumentProfile.violin.layerId));
+      // The violin itself stays plain.
+      c.read(instrumentSetProvider.notifier).state = InstrumentSet.violin;
+      final v = c.read(instrumentFeaturesProvider);
+      expect((v.chords, v.fiddleDiagrams), (false, false));
+    });
+
     test('the viola fingers on its own strings, in the viola layer', () async {
       final c = await containerWith({'app.instruments': 'viola'});
       c.read(selectedPieceProvider.notifier).state = _piece('a');

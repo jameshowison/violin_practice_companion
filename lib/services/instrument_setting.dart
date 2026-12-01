@@ -9,12 +9,16 @@ import 'players.dart' show playerKeyProvider;
 /// on the home screen's Settings page. Not per piece: it is a fact about who is
 /// using the app.
 ///
-/// An enum rather than a bool because a third answer is expected: a `fiddle`
-/// set would be the violin plus chords (symbols and diagrams), without frets.
 enum InstrumentSet {
   /// The violin alone: no mandolin frets, no tab view, no chords. Default — a
   /// family following a method should not meet any of them.
   violin,
+
+  /// The violin played as a fiddle (plan.md §8, 2.3): the violin's sound,
+  /// tuning and fingering, plus chord symbols and chord diagrams in its
+  /// finger positions (`2L`, `1`, `3H`). Its own instrument so the violin
+  /// stays plain.
+  fiddle,
 
   /// The viola: alto clef, its own fingering a string lower, the viola's
   /// sound and tuning (docs/family/layers.md).
@@ -52,6 +56,7 @@ enum InstrumentFamily {
 /// The row [set] is picked from.
 InstrumentFamily familyOf(InstrumentSet set) => switch (set) {
       InstrumentSet.violin ||
+      InstrumentSet.fiddle ||
       InstrumentSet.viola ||
       InstrumentSet.cello =>
         InstrumentFamily.strings,
@@ -89,8 +94,7 @@ class InstrumentFeatures {
   final bool stringTuner;
 
   /// Chord diagrams labelled with the violin's finger positions (`2L`, `1`,
-  /// `3H`, `0`) instead of frets: the violin with its fiddle option on
-  /// ([fiddleChordsProvider]; plan.md §8, 2.3).
+  /// `3H`, `0`) instead of frets: the fiddle (plan.md §8, 2.3).
   final bool fiddleDiagrams;
 
   const InstrumentFeatures({
@@ -101,12 +105,9 @@ class InstrumentFeatures {
     this.fiddleDiagrams = false,
   });
 
-  /// The violin played as a fiddle: chord symbols and finger-position
-  /// diagrams, no frets or tab.
-  static const fiddle =
-      InstrumentFeatures(tabView: false, chords: true, fiddleDiagrams: true);
-
   factory InstrumentFeatures.of(InstrumentSet set) => switch (set) {
+    InstrumentSet.fiddle => const InstrumentFeatures(
+        tabView: false, chords: true, fiddleDiagrams: true),
     InstrumentSet.violin || InstrumentSet.viola || InstrumentSet.cello =>
       const InstrumentFeatures(tabView: false, chords: false),
     InstrumentSet.mandolin => const InstrumentFeatures(tabView: true, chords: true),
@@ -128,6 +129,7 @@ class InstrumentFeatures {
 List<InstrumentSet> instrumentsOffered(AppEdition edition) => switch (edition) {
       AppEdition.stringlings => const [
           InstrumentSet.violin,
+          InstrumentSet.fiddle,
           InstrumentSet.viola,
           InstrumentSet.cello,
           InstrumentSet.mandolin,
@@ -257,29 +259,6 @@ StateProvider<Transcription>? transcriptionProviderOf(InstrumentSet set) =>
       _ => null,
     };
 
-/// The preference key for the violin's fiddle option, per player.
-const fiddleChordsKeyBase = 'app.fiddleChords';
-
-/// The violin's fiddle option (plan.md §8, 2.3): chord symbols over the
-/// staff and chord diagrams in the violin's finger positions, for fiddle
-/// tunes and backup. Off by default, like the chords themselves on the
-/// violin: a family following a method book meets none of it. Per player.
-final fiddleChordsProvider = StateProvider<bool>((ref) {
-  final prefs = ref.watch(sharedPreferencesProvider);
-  if (prefs == null) return false;
-  final key = ref.watch(playerKeyProvider)(fiddleChordsKeyBase);
-  ref.listenSelf((_, next) {
-    if (prefs.getBool(key) != next) prefs.setBool(key, next);
-  });
-  return prefs.getBool(key) ?? false;
-});
-
-/// The capabilities of the current [instrumentSetProvider]: the violin's
-/// are the fiddle's when [fiddleChordsProvider] is on.
-final instrumentFeaturesProvider = Provider<InstrumentFeatures>((ref) {
-  final set = ref.watch(instrumentSetProvider);
-  if (set == InstrumentSet.violin && ref.watch(fiddleChordsProvider)) {
-    return InstrumentFeatures.fiddle;
-  }
-  return InstrumentFeatures.of(set);
-});
+/// The capabilities of the current [instrumentSetProvider].
+final instrumentFeaturesProvider = Provider<InstrumentFeatures>(
+    (ref) => InstrumentFeatures.of(ref.watch(instrumentSetProvider)));

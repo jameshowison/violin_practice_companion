@@ -711,8 +711,10 @@ the way:
   18 (Old Joe Clark). "Suggest chords…" in the piece drawer lists every
   bar; ticked to start are those with no chord of their own where the
   suggestion would change what is heard. Accepting writes `<harmony>` only.
-- **2.3:** the fiddle is an option on the violin (Settings ▸ Fiddle
-  chords, per player), not a new `InstrumentSet`. Shapes are worked out
+- **2.3:** the fiddle is its own instrument (`InstrumentSet.fiddle`,
+  in the Strings row), so the violin stays plain (decided 2026-12-01; an
+  option on the violin came first). It is the violin's profile, sound,
+  tuning and fingering, plus chords. Shapes are worked out
   from the chord's pitches (`ChordVoicer`), which also gives the mandolin
   every chord, sevenths included. Fiddle shapes use two to four
   neighbouring strings in first position, and only stops one hand can

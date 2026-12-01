@@ -122,6 +122,7 @@ String _instrumentName(WidgetRef ref, Player player, List<Player> players) {
       prefs?.getString(playerKey(instrumentSetKeyBase, player, players));
   return switch (instrumentFromStored(stored, ref.read(instrumentsOfferedProvider))) {
     InstrumentSet.violin => 'Violin',
+    InstrumentSet.fiddle => 'Fiddle',
     InstrumentSet.viola => 'Viola',
     InstrumentSet.cello => 'Cello',
     InstrumentSet.mandolin => 'Mandolin',
@@ -133,6 +134,7 @@ String _instrumentName(WidgetRef ref, Player player, List<Player> players) {
 /// The short name on an instrument's chip.
 String instrumentLabel(InstrumentSet set) => switch (set) {
       InstrumentSet.violin => 'Violin',
+      InstrumentSet.fiddle => 'Fiddle',
       InstrumentSet.viola => 'Viola',
       InstrumentSet.cello => 'Cello',
       InstrumentSet.mandolin => 'Mandolin',
@@ -143,6 +145,7 @@ String instrumentLabel(InstrumentSet set) => switch (set) {
 /// What the chosen instrument turns on, under the rows; null says nothing.
 String? instrumentDetail(InstrumentSet set) => switch (set) {
       InstrumentSet.violin => null,
+      InstrumentSet.fiddle => 'Chords in your finger positions',
       InstrumentSet.viola => 'Alto clef, C G D A',
       InstrumentSet.cello => 'Bass clef, C G D A',
       InstrumentSet.mandolin => 'Frets, tab and chords',

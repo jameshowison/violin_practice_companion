@@ -43,6 +43,7 @@ void main() {
       final c = await containerWith(AppEdition.stringlings, {});
       expect(c.read(instrumentsOfferedProvider), [
         InstrumentSet.violin,
+        InstrumentSet.fiddle,
         InstrumentSet.viola,
         InstrumentSet.cello,
         InstrumentSet.mandolin,
