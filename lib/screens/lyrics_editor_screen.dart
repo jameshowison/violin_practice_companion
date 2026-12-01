@@ -1,0 +1,515 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:musicxml_tools/musicxml_tools.dart';
+
+import '../services/providers.dart';
+
+/// Opens the lyrics editor on the selected piece (plan.md §8, Phase 4).
+Future<void> showLyricsEditor(BuildContext context, WidgetRef ref) async {
+  final piece = ref.read(selectedPieceProvider);
+  if (piece == null) return;
+  final xml = await ref.read(pieceRepositoryProvider).loadMusicXml(piece);
+  if (!context.mounted) return;
+  await Navigator.of(context).push(MaterialPageRoute<void>(
+    builder: (_) => LyricsEditorScreen(sourceXml: xml),
+  ));
+}
+
+/// Add or correct a verse of lyrics: type or paste the words, and see them
+/// laid on the notes, one syllable to a note, held over ties and slurs.
+/// A syllable in the wrong place is moved by tapping it and then a note,
+/// by dragging it there, or by nudging it a note at a time; the words
+/// after it follow. Saving writes that verse's `<lyric>`s and nothing else
+/// ([LyricXmlInjector.setVerse]).
+///
+/// Works on the source score, so the note indices are the source's; the
+/// note names shown are the view's (another key, another clef) where it
+/// has the same notes.
+class LyricsEditorScreen extends ConsumerStatefulWidget {
+  final String sourceXml;
+
+  const LyricsEditorScreen({super.key, required this.sourceXml});
+
+  @override
+  ConsumerState<LyricsEditorScreen> createState() => _LyricsEditorScreenState();
+}
+
+class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
+  late final ParsedPiece _source;
+  late final List<LyricSlot> _slots;
+  late final int _verseCount;
+  final _text = TextEditingController();
+
+  /// Note names as the player sees them, by slot key.
+  late final Map<(int, int), String> _shownPitch;
+
+  int _verse = 1;
+  List<LyricToken> _tokens = const [];
+  Map<int, int> _pins = {};
+  List<int>? _at;
+
+  /// The token picked to move, if any.
+  int? _selected;
+  bool _dirty = false;
+  bool _saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _source = MusicXmlParser().parse(widget.sourceXml);
+    _slots = LyricAligner.slots(_source);
+    _verseCount = _source.verseCount;
+    final view = ref.read(parsedPieceProvider).valueOrNull;
+    final viewSlots = view == null ? null : LyricAligner.slots(view);
+    final same = viewSlots != null && viewSlots.length == _slots.length;
+    _shownPitch = {
+      for (var j = 0; j < _slots.length; j++)
+        _slots[j].key: _pitchName((same ? viewSlots[j] : _slots[j]).note.pitch),
+    };
+    final shown = ref.read(lyricVerseProvider);
+    _load(shown != null && shown <= _verseCount ? shown : 1);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  static String _pitchName(String pitch) =>
+      pitch.replaceAll(RegExp(r'-?\d+$'), '');
+
+  /// Verse [verse] as it is written: every syllable pinned where it stands.
+  void _load(int verse) {
+    final e = LyricAligner.existing(_slots, verse);
+    _verse = verse;
+    _tokens = e.tokens;
+    _pins = e.pins;
+    _text.text = LyricText.format([
+      for (final t in e.tokens) Lyric(t.text, syllabic: t.syllabic),
+    ]);
+    _selected = null;
+    _dirty = false;
+    _relay();
+  }
+
+  void _relay() {
+    _at = LyricAligner.alignRelaxed(_tokens, _slots, _pins);
+  }
+
+  void _onText(String text) {
+    // A paste into an empty box is split into syllables at once; typing
+    // arrives a letter at a time and is left alone.
+    final pasted = _tokens.isEmpty &&
+        !text.contains('-') &&
+        text.trim().split(RegExp(r'\s+')).length >= 3;
+    if (pasted) {
+      final split = LyricText.hyphenate(text);
+      _text.value = TextEditingValue(
+          text: split,
+          selection: TextSelection.collapsed(offset: split.length));
+      text = split;
+    }
+    final next = LyricText.parse(text);
+    setState(() {
+      _pins = LyricAligner.carryPins(_pins, _tokens, next);
+      _tokens = next;
+      _selected = null;
+      _dirty = true;
+      _relay();
+    });
+  }
+
+  void _hyphenate() {
+    final split = LyricText.hyphenate(_text.text);
+    if (split == _text.text) return;
+    _text.text = split;
+    _onText(split);
+  }
+
+  /// Puts token [k] on slot [slot] and lets the others fit round it: pins
+  /// that would cross it are dropped. Moved later, the token before it is
+  /// held where it is, so the gap opens just there: left free, the aligner
+  /// would leave the cheapest note unsung instead, which may be bars back.
+  void _move(int k, int slot) {
+    if (slot < 0 || slot >= _slots.length) return;
+    final at = _at;
+    final before = k > 0 && at != null && at[k - 1] < slot ? at[k - 1] : null;
+    setState(() {
+      _pins = {
+        for (final e in _pins.entries)
+          if (e.key != k &&
+              !(e.key < k && e.value >= slot) &&
+              !(e.key > k && e.value <= slot))
+            e.key: e.value,
+        if (before != null && at![k] < slot) k - 1: before,
+        k: slot,
+      };
+      _dirty = true;
+      _relay();
+    });
+  }
+
+  void _refit() => setState(() {
+        _pins = {};
+        _selected = null;
+        _dirty = true;
+        _relay();
+      });
+
+  Future<void> _save() async {
+    final at = _at;
+    if (at == null || _saving) return;
+    final piece = ref.read(selectedPieceProvider);
+    if (piece == null) return;
+    setState(() => _saving = true);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    final navigator = Navigator.of(context);
+    try {
+      final lyrics = LyricAligner.lyricsAt(_tokens, at, _slots);
+      final repo = ref.read(pieceRepositoryProvider);
+      final xml = LyricXmlInjector.setVerse(
+          await repo.loadMusicXml(piece), _verse, lyrics);
+      final updated = await repo.writeEditedMusicXml(piece, xml);
+      ref.read(selectedPieceProvider.notifier).state =
+          updated.copyWith(sections: piece.sections);
+      ref.invalidate(piecesProvider);
+      ref.invalidate(pieceMusicXmlProvider);
+      ref.read(lyricVerseProvider.notifier).state =
+          lyrics.isEmpty ? null : _verse;
+      _popClean(navigator);
+      messenger?.showSnackBar(SnackBar(
+          content: Text(lyrics.isEmpty
+              ? 'Verse $_verse removed.'
+              : 'Verse $_verse saved.')));
+    } catch (e) {
+      setState(() => _saving = false);
+      messenger?.showSnackBar(
+          SnackBar(content: Text('Could not save the lyrics: $e')));
+    }
+  }
+
+  /// Leaves the screen with nothing left to save. [PopScope] reads
+  /// `canPop` from the last build, so it must rebuild clean first.
+  void _popClean(NavigatorState navigator) {
+    if (mounted) setState(() => _dirty = false);
+    WidgetsBinding.instance.addPostFrameCallback((_) => navigator.pop());
+  }
+
+  Future<bool> _confirmDiscard() async {
+    if (!_dirty) return true;
+    return await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('Discard changes?'),
+            content: Text('Verse $_verse has changes that are not saved.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: const Text('Keep editing')),
+              TextButton(
+                  key: const ValueKey('lyrics_discard'),
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('Discard')),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  Future<void> _pickVerse(int verse) async {
+    if (verse == _verse || !await _confirmDiscard()) return;
+    setState(() => _load(verse));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final syllables = _tokens.where((t) => t.isSyllable).length;
+    final status = _at == null
+        ? 'More words than notes: ${_tokens.length} for ${_slots.length}.'
+        : '$syllables syllables on ${_slots.length} notes';
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (await _confirmDiscard()) _popClean(navigator);
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('Lyrics'),
+          actions: [
+            TextButton(
+              key: const ValueKey('lyrics_save'),
+              onPressed: _at == null || _saving || !_dirty ? null : _save,
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+        body: SafeArea(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Row(
+                  children: [
+                    DropdownButton<int>(
+                      key: const ValueKey('lyrics_verse'),
+                      value: _verse,
+                      isDense: true,
+                      items: [
+                        for (var v = 1; v <= _verseCount; v++)
+                          DropdownMenuItem(value: v, child: Text('Verse $v')),
+                        DropdownMenuItem(
+                          value: _verseCount + 1,
+                          child: Text(_verseCount == 0
+                              ? 'Verse 1'
+                              : 'New verse (${_verseCount + 1})'),
+                        ),
+                      ],
+                      onChanged: (v) => v == null ? null : _pickVerse(v),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      key: const ValueKey('lyrics_hyphenate'),
+                      onPressed: _hyphenate,
+                      child: const Text('Split syllables'),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: TextField(
+                  key: const ValueKey('lyrics_text'),
+                  controller: _text,
+                  onChanged: _onText,
+                  minLines: 2,
+                  maxLines: 5,
+                  textCapitalization: TextCapitalization.sentences,
+                  decoration: const InputDecoration(
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                    hintText: 'Type or paste the words',
+                    helperText: 'Syllables are split by -. _ holds a note, '
+                        '* leaves one unsung.',
+                    helperMaxLines: 2,
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(status,
+                          key: const ValueKey('lyrics_status'),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                              color: _at == null
+                                  ? theme.colorScheme.error
+                                  : theme.colorScheme.onSurfaceVariant)),
+                    ),
+                    if (_pins.isNotEmpty)
+                      TextButton(
+                        key: const ValueKey('lyrics_refit'),
+                        onPressed: _refit,
+                        child: const Text('Fit again'),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 8),
+              Expanded(child: _notes(theme)),
+              if (_selected != null && _at != null) _nudgeBar(theme),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The piece's notes, bar by bar, each with the syllable it gets.
+  Widget _notes(ThemeData theme) {
+    final at = _at;
+    final tokenAt = <int, int>{
+      if (at != null)
+        for (var k = 0; k < at.length; k++) at[k]: k,
+    };
+    final bars = <int, List<int>>{};
+    for (var j = 0; j < _slots.length; j++) {
+      (bars[_slots[j].measureNumber] ??= []).add(j);
+    }
+    // Unsung notes after a syllable, up to the next: drawn held.
+    final held = <int>{};
+    int? lastSung;
+    for (var j = 0; j < _slots.length; j++) {
+      if (tokenAt.containsKey(j)) {
+        lastSung = j;
+      } else if (lastSung != null && at != null) {
+        final k = tokenAt[lastSung]!;
+        if (k + 1 < at.length) held.add(j);
+      }
+    }
+    return SingleChildScrollView(
+      key: const ValueKey('lyrics_notes'),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 8,
+        children: [
+          for (final MapEntry(key: bar, value: js) in bars.entries)
+            Container(
+              padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colorScheme.outlineVariant),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text('$bar',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant)),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      for (final j in js)
+                        _noteCell(theme, j, tokenAt[j], held.contains(j)),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _noteCell(ThemeData theme, int slot, int? k, bool held) {
+    final scheme = theme.colorScheme;
+    final token = k == null ? null : _tokens[k];
+    final selected = k != null && k == _selected;
+    final label = switch (token?.kind) {
+      LyricTokenKind.syllable =>
+        '${token!.continuesWordLabel}${token.text}${token.goesOnLabel}',
+      LyricTokenKind.hold => '_',
+      LyricTokenKind.skip => '*',
+      null => held ? '–' : '·',
+    };
+    final chip = Container(
+      constraints: const BoxConstraints(minWidth: 34),
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      decoration: BoxDecoration(
+        color: selected
+            ? scheme.primary
+            : token != null
+                ? scheme.secondaryContainer
+                : null,
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(label,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+              fontWeight: token != null ? FontWeight.w600 : null,
+              color: selected
+                  ? scheme.onPrimary
+                  : token != null
+                      ? scheme.onSecondaryContainer
+                      : scheme.onSurfaceVariant)),
+    );
+    final cell = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 1),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(_shownPitch[_slots[slot].key] ?? '',
+              style: theme.textTheme.labelMedium),
+          const SizedBox(height: 2),
+          k == null
+              ? chip
+              : LongPressDraggable<int>(
+                  data: k,
+                  feedback: Material(color: Colors.transparent, child: chip),
+                  childWhenDragging: Opacity(opacity: 0.3, child: chip),
+                  onDragStarted: () => setState(() => _selected = k),
+                  child: chip,
+                ),
+        ],
+      ),
+    );
+    return DragTarget<int>(
+      onWillAcceptWithDetails: (_) => true,
+      onAcceptWithDetails: (d) => _move(d.data, slot),
+      builder: (context, candidates, _) => InkWell(
+        key: ValueKey('lyrics_note_$slot'),
+        borderRadius: BorderRadius.circular(6),
+        onTap: () {
+          if (k != null) {
+            setState(() => _selected = selected ? null : k);
+          } else if (_selected != null) {
+            _move(_selected!, slot);
+          }
+        },
+        child: Container(
+          decoration: candidates.isEmpty
+              ? null
+              : BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(6)),
+          child: cell,
+        ),
+      ),
+    );
+  }
+
+  Widget _nudgeBar(ThemeData theme) {
+    final k = _selected!;
+    final slot = _at![k];
+    final token = _tokens[k];
+    return Material(
+      color: theme.colorScheme.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Row(
+          children: [
+            IconButton(
+              key: const ValueKey('lyrics_nudge_earlier'),
+              tooltip: 'A note earlier',
+              onPressed: slot > 0 ? () => _move(k, slot - 1) : null,
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: Text(
+                '"${token.text}" · bar ${_slots[slot].measureNumber}. '
+                'Tap a note to move it there.',
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('lyrics_nudge_later'),
+              tooltip: 'A note later',
+              onPressed: slot + 1 < _slots.length
+                  ? () => _move(k, slot + 1)
+                  : null,
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+extension on LyricToken {
+  /// The hyphen drawn before a syllable that carries on a word.
+  String get continuesWordLabel =>
+      syllabic == 'middle' || syllabic == 'end' ? '-' : '';
+
+  /// The hyphen drawn after a syllable whose word goes on.
+  String get goesOnLabel =>
+      syllabic == 'begin' || syllabic == 'middle' ? '-' : '';
+}

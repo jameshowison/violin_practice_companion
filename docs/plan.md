@@ -817,6 +817,31 @@ Phase 3 comes after Phase 2 so that chords transpose with the notes.
 
 ### Phase 4: Lyrics, editing and scanning together
 
+**Status (2026-12-01):** the editor is built, tested, and checked on
+`dev-iphone-se` and `dev-android`; scanning is next.
+- **Editor:** "Add lyrics…" / "Edit lyrics…" in the piece drawer opens a
+  screen per verse (`lib/screens/lyrics_editor_screen.dart`). The words are
+  typed or pasted in ABC's `w:` convention: `-` between syllables, `_`
+  holds a note, `*` leaves one unsung. A paste is split into syllables at
+  once ("Split syllables" does it on demand) by `Syllabifier`, a heuristic
+  with no bundled patterns, so the player sees and corrects every hyphen.
+  Below, each bar's notes with the syllable each gets: tap a syllable and
+  then a note, drag it, or nudge it ◀ ▶; the words after it follow, and
+  moved later the gap opens just before it. Save writes that verse's
+  `<lyric>`s only (`LyricXmlInjector.setVerse`); an empty box removes it.
+- **Alignment** (`LyricAligner`, `musicxml_tools`): a monotone DP, one
+  token to a note. Tied-into notes, rests and stacked notes are never
+  slots. Starting a syllable on a note a slur carries on to costs; leaving
+  a note unsung costs, less off the beat and for short notes. Notes after
+  the text are free, so a verse typed in part lands at the start and plain
+  words go one to a note. That is deliberate: taking a long text for the
+  whole verse and spreading it misplaced a verse that ends before the tune.
+  With the transcribers' `_` holds, the public-domain fixtures (Amazing
+  Grace, Will the Circle) land exactly; without them, a melisma no slur
+  marks has to be nudged (`test/lyrics_editor_align_test.dart`).
+- Works on the source score, so a transposed view's edits need no mapping.
+
+
 - **Model:** MusicXML `<lyric>` per note, with verses. The measure editor
   already warns when lyrics move (`measure_edit_panel.dart:115`).
 - **Editor:** paste or type the words. The app splits them into syllables

@@ -9,6 +9,7 @@ import 'package:flutter/services.dart'
     show SystemChrome, SystemUiMode, SystemUiOverlay;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../build_info.dart';
+import 'lyrics_editor_screen.dart';
 import '../models/section_run_groups.dart';
 import 'package:score_sync/score_sync.dart';
 import 'package:score_view/score_view.dart';
@@ -663,6 +664,20 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                     if (displayMode != DisplayMode.tab &&
                         ref.watch(pieceVerseCountProvider) > 0)
                       const _LyricVersePicker(),
+                    if (displayMode != DisplayMode.tab)
+                      ListTile(
+                        key: const ValueKey('lyrics_drawer_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: const Icon(Icons.lyrics_outlined),
+                        title: Text(ref.watch(pieceVerseCountProvider) > 0
+                            ? 'Edit lyrics…'
+                            : 'Add lyrics…'),
+                        onTap: () {
+                          Navigator.of(context).pop(); // the drawer
+                          showLyricsEditor(context, ref);
+                        },
+                      ),
                   ],
                   if (displayMode == DisplayMode.staffFingering) ...[
                     const Divider(),
