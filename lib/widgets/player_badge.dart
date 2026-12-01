@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../models/instrument_profile.dart' show Transcription;
+import '../models/key_shift.dart' show encodeShift;
 import '../services/instrument_setting.dart';
 import '../services/piece_display_prefs.dart' show sharedPreferencesProvider;
 import '../screens/settings_screen.dart';
@@ -287,10 +287,9 @@ class _AddPlayerSheetState extends ConsumerState<_AddPlayerSheet> {
     final prefs = ref.read(sharedPreferencesProvider);
     prefs?.setString(
         playerKey(instrumentSetKeyBase, added, players), _instrument.name);
-    if (transcriptionKeyBaseOf(_instrument) case final keyBase?) {
-      prefs?.setString(
-          playerKey(keyBase, added, players),
-          defaultTranscriptionOf(_instrument).name);
+    if (otherClefShiftKeyBaseOf(_instrument) case final keyBase?) {
+      prefs?.setString(playerKey(keyBase, added, players),
+          encodeShift(defaultOtherClefShiftOf(_instrument)));
     }
     ref.read(currentPlayerIdProvider.notifier).state = added.id;
     Navigator.of(context).pop();

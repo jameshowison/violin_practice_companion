@@ -1,31 +1,41 @@
 import 'package:flutter/material.dart' hide Interval;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:musicxml_tools/musicxml_tools.dart';
+import 'package:musicxml_tools/musicxml_tools.dart' hide Clef;
 
 import '../models/instrument_profile.dart';
+import '../services/instrument_setting.dart' show otherClefShiftProvider;
 import '../services/instrument_view.dart';
 import '../services/providers.dart';
 
-/// Transpose the piece to another key (plan.md §8, Phase 3): an easier key to learn in,
-/// or the key a recording or teacher plays in. Kept per piece and per player
-/// ([pieceKeyShiftProvider]); the score itself is never rewritten, so the
-/// original key is always one tap away.
+/// Transpose the piece to another key (plan.md §8, Phase 3): an easier key
+/// to learn in, or the key a recording or teacher plays in. Kept per piece
+/// and per player ([pieceKeyShiftProvider]); the score itself is never
+/// rewritten, so the written key is always one tap away.
+///
+/// Everything here starts from the score's own key. On a viola or cello
+/// reading violin music, the player's default for such music is one of the
+/// keys, marked, and a piece's own key replaces it.
 Future<void> showTranspose(BuildContext context, WidgetRef ref) async {
-  final parsed = ref.read(parsedPieceProvider).valueOrNull;
-  if (parsed == null) return;
-  final shift = ref.read(pieceKeyShiftProvider);
-  final picked = await showModalBottomSheet<Interval>(
+  final xml = ref.read(pieceMusicXmlProvider).valueOrNull;
+  if (xml == null) return;
+  final source = InstrumentView.read(xml);
+  if (source == null) return;
+  final written = MusicXmlParser().parse(xml);
+  final picked = await showModalBottomSheet<({Interval? shift})>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
     builder: (_) => _TransposeSheet(
-      parsed: parsed,
-      shift: shift,
+      source: source,
+      writtenFifths: written.keyFifths,
+      mode: written.keyMode,
+      shift: ref.read(pieceKeyShiftProvider),
+      otherClefShift: ref.read(otherClefShiftProvider),
       profile: ref.read(instrumentProfileProvider),
     ),
   );
   if (picked == null || !context.mounted) return;
-  ref.read(pieceKeyShiftProvider.notifier).state = picked;
+  ref.read(pieceKeyShiftProvider.notifier).state = picked.shift;
 }
 
 /// [fifths] in [mode], by name: `D major`, `A mixolydian`, `B♭ minor`.
@@ -45,6 +55,14 @@ String intervalName(Interval i) {
   return '${i.semitones > 0 ? 'up' : 'down'} $name';
 }
 
+/// What the drawer says under "Transpose…" for [view]: null when the piece
+/// is read in its written key.
+String? transposeSummary(InstrumentView? view) {
+  if (view == null || view.keyMove == unison) return null;
+  return 'Moved ${intervalName(view.keyMove)}'
+      '${view.fromDefault ? ', as set for violin music' : ''}';
+}
+
 /// How many of [midis], moved by [semitones], fall outside [profile]'s
 /// first-position range: (below, above).
 (int, int) outOfRange(
@@ -57,86 +75,109 @@ String intervalName(Interval i) {
   return (below, above);
 }
 
-/// The way to [fifthsDelta] that keeps the most notes in [profile]'s range,
-/// the nearer of up and down when they keep as many.
-Interval bestKeyShift(
-    int fifthsDelta, Iterable<int> midis, InstrumentProfile profile) {
+/// The way to [fifthsDelta] that leaves the fewest notes [outside] the
+/// range, the nearer of up and down when they leave as many.
+Interval bestKeyShift(int fifthsDelta, int Function(Interval) outside) {
   final up = keyShift(fifthsDelta), down = keyShift(fifthsDelta, down: true);
-  int out(Interval i) {
-    final (b, a) = outOfRange(midis, i.semitones, profile);
-    return b + a;
-  }
-
-  final (u, d) = (out(up), out(down));
+  final (u, d) = (outside(up), outside(down));
   if (u != d) return u < d ? up : down;
   return up.semitones.abs() <= down.semitones.abs() ? up : down;
 }
 
 class _TransposeSheet extends StatefulWidget {
-  final ParsedPiece parsed;
-  final Interval shift;
+  final SourceNotes source;
+  final int writtenFifths;
+  final KeyMode mode;
+  final Interval? shift;
+  final Interval otherClefShift;
   final InstrumentProfile profile;
 
-  const _TransposeSheet(
-      {required this.parsed, required this.shift, required this.profile});
+  const _TransposeSheet({
+    required this.source,
+    required this.writtenFifths,
+    required this.mode,
+    required this.shift,
+    required this.otherClefShift,
+    required this.profile,
+  });
 
   @override
   State<_TransposeSheet> createState() => _TransposeSheetState();
 }
 
 class _TransposeSheetState extends State<_TransposeSheet> {
-  /// The piece's notes before any key change, as the instrument reads them.
-  late final List<int> _midis;
+  /// The key move the piece gets with no key of its own.
+  late final Interval _default;
 
-  /// The key signature before any key change.
-  late final int _baseFifths;
+  /// Whether the octave is chosen for the instrument, so up or down is not
+  /// a choice ([InstrumentView.choosesOctave]).
+  late final bool _choosesOctave;
 
-  late Interval _picked;
+  /// The key move picked: what the piece will be read in.
+  late Interval _move;
+
+  InstrumentView _fit(Interval? shift) => InstrumentView.fit(
+      widget.profile, widget.source,
+      shift: shift, otherClefShift: widget.otherClefShift);
 
   @override
   void initState() {
     super.initState();
-    _midis = [
-      for (final m in widget.parsed.measures)
-        for (final n in m.notes)
-          if (!n.isRest) n.midiNumber - widget.shift.semitones,
-    ];
-    _baseFifths = widget.parsed.keyFifths - _fifthsOf(widget.shift);
-    _picked = widget.shift;
+    final standing = _fit(null);
+    _default = standing.keyMove;
+    _choosesOctave = standing.choosesOctave;
+    _move = _fit(widget.shift).keyMove;
   }
 
-  static int _fifthsOf(Interval i) {
-    final d = ((i.semitones * 7) % 12 + 12) % 12;
-    return d > 6 ? d - 12 : d;
+  /// The notes outside the range with [move], as the view will show them:
+  /// after the octave is chosen, where it is.
+  (int, int) _outside(Interval move) => outOfRange(
+      widget.source.midis, _fit(move).interval.semitones, widget.profile);
+
+  int _outsideCount(Interval move) {
+    final (below, above) = _outside(move);
+    return below + above;
   }
 
-  String? _rangeNote(Interval i) {
-    final (below, above) = outOfRange(_midis, i.semitones, widget.profile);
+  /// The move [delta] fifths from the written key: the default's own when
+  /// it is that key, else up, or (in the instrument's own clef) whichever
+  /// way keeps more of the tune in range.
+  Interval _moveFor(int delta) {
+    if (delta == fifthsOf(_default)) return _default;
+    if (_choosesOctave) return keyShift(delta);
+    return bestKeyShift(delta, _outsideCount);
+  }
+
+  /// What is stored: null when the pick is what the piece gets anyway.
+  Interval? get _result => _move == _default ? null : _move;
+
+  String? _rangeNote() {
+    final (below, above) = _outside(_move);
     final low = widget.profile.strings.firstOrNull;
     final parts = [
       if (below > 0)
-        low == null
-            ? '$below too low'
-            : '$below below the $low string',
+        low == null ? '$below too low' : '$below below the $low string',
       if (above > 0) '$above above first position',
     ];
-    return parts.isEmpty ? null : '${parts.join(', ')} '
-        '(${below + above == 1 ? 'note' : 'notes'})';
+    return parts.isEmpty
+        ? null
+        : '${parts.join(', ')} (${below + above == 1 ? 'note' : 'notes'})';
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final mode = widget.parsed.keyMode;
-    final pickedFifths = _fifthsOf(_picked);
+    final mode = widget.mode;
+    final written = widget.writtenFifths;
+    final pickedDelta = fifthsOf(_move);
+    final defaultDelta = _default == unison ? null : fifthsOf(_default);
     // Every key once, five flats to six sharps, as moves from the written one.
     final keys = [
-      for (var t = -5; t <= 6; t++) t - _baseFifths,
+      for (var t = -5; t <= 6; t++) t - written,
       // A score written in seven sharps or flats keeps its own row.
-      if (_baseFifths < -5 || _baseFifths > 6) 0,
+      if (written < -5 || written > 6) 0,
     ];
-    final up = keyShift(pickedFifths), down = keyShift(pickedFifths, down: true);
-    final rangeNote = _rangeNote(_picked);
+    final rangeNote = _rangeNote();
     return SafeArea(
       child: ConstrainedBox(
         constraints:
@@ -153,7 +194,10 @@ class _TransposeSheetState extends State<_TransposeSheet> {
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Text(
                 'Notes, fingering and chords move to the new key. The score '
-                'keeps its own, written in ${keyName(_baseFifths, mode)}.',
+                'is written in ${keyName(written, mode)}.'
+                '${_choosesOctave ? ' The octave is chosen to suit the '
+                    '${widget.profile.displayName.toLowerCase()}.' : ''}',
+                key: const ValueKey('transpose_intro'),
                 style: theme.textTheme.bodySmall
                     ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
               ),
@@ -164,32 +208,38 @@ class _TransposeSheetState extends State<_TransposeSheet> {
                 shrinkWrap: true,
                 children: [
                   for (final f in keys)
-                      ListTile(
-                        key: ValueKey('transpose_${_baseFifths + f}'),
-                        dense: true,
-                        selected: f == pickedFifths,
-                        leading: Icon(f == pickedFifths
-                            ? Icons.radio_button_checked
-                            : Icons.radio_button_unchecked),
-                        title: Text(keyName(_baseFifths + f, mode) +
-                            (f == 0 ? ' (as written)' : '')),
-                        trailing: Text(_signature(_baseFifths + f),
-                            style: theme.textTheme.bodySmall),
-                        onTap: () => setState(() => _picked = f == 0
-                            ? unison
-                            : bestKeyShift(f, _midis, widget.profile)),
-                      ),
+                    ListTile(
+                      key: ValueKey('transpose_${written + f}'),
+                      dense: true,
+                      selected: f == pickedDelta,
+                      leading: Icon(f == pickedDelta
+                          ? Icons.radio_button_checked
+                          : Icons.radio_button_unchecked),
+                      title: Text(keyName(written + f, mode) +
+                          (f == 0
+                              ? ' (as written)'
+                              : f == defaultDelta
+                                  ? ' (your setting for violin music)'
+                                  : '')),
+                      trailing: Text(_signature(written + f),
+                          style: theme.textTheme.bodySmall),
+                      onTap: () => setState(() => _move = _moveFor(f)),
+                    ),
                 ],
               ),
             ),
-            if (pickedFifths != 0)
+            // Up or down matters only where the move is taken as asked.
+            if (pickedDelta != 0 && !_choosesOctave)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: SegmentedButton<Interval>(
                   key: const ValueKey('transpose_direction'),
                   showSelectedIcon: false,
                   segments: [
-                    for (final i in [up, down])
+                    for (final i in [
+                      keyShift(pickedDelta),
+                      keyShift(pickedDelta, down: true),
+                    ])
                       ButtonSegment(
                         value: i,
                         label: Text(intervalName(i)),
@@ -198,8 +248,8 @@ class _TransposeSheetState extends State<_TransposeSheet> {
                             : Icons.arrow_downward),
                       ),
                   ],
-                  selected: {_picked},
-                  onSelectionChanged: (s) => setState(() => _picked = s.first),
+                  selected: {_move},
+                  onSelectionChanged: (s) => setState(() => _move = s.first),
                 ),
               ),
             if (rangeNote != null)
@@ -221,12 +271,10 @@ class _TransposeSheetState extends State<_TransposeSheet> {
                   const Spacer(),
                   FilledButton(
                     key: const ValueKey('transpose_apply'),
-                    onPressed: _picked == widget.shift
+                    onPressed: _result == widget.shift
                         ? null
-                        : () => Navigator.pop(context, _picked),
-                    child: Text(pickedFifths == 0 && _picked == unison
-                        ? 'Back to ${keyName(_baseFifths, mode)}'
-                        : 'Use ${keyName(_baseFifths + pickedFifths, mode)}'),
+                        : () => Navigator.pop(context, (shift: _result)),
+                    child: Text('Use ${keyName(written + pickedDelta, mode)}'),
                   ),
                 ],
               ),

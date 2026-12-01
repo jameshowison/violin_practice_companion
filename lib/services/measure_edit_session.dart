@@ -805,7 +805,7 @@ class MeasureEditController extends StateNotifier<MeasureEditSession?> {
       // its old notes and a harmless choice, rather than losing the choice.
       if (s.notesChanged) {
         final layers = _ref.read(instrumentLayerStoreProvider);
-        final layer = _ref.read(instrumentLayerIdProvider);
+        final layer = await _ref.read(instrumentLayerIdProvider.future);
         await layers.setStringChoices(
             piece.id,
             layer,

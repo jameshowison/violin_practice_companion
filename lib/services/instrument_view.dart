@@ -2,105 +2,133 @@ import 'package:musicxml_tools/musicxml_tools.dart' hide Clef;
 import 'package:xml/xml.dart';
 
 import '../models/instrument_profile.dart';
+import '../models/key_shift.dart';
 
-/// A transposition as written music needs it: how many letter names
-/// ([steps]) and how many semitones. A fifth down is (-4, -7); an octave up
-/// is (7, 12).
-typedef Interval = ({int steps, int semitones});
+export '../models/key_shift.dart';
 
-/// No move at all.
-const Interval unison = (steps: 0, semitones: 0);
-
-/// The move to a key [fifthsDelta] fifths round the circle from the piece's
-/// own (plan.md §8, Phase 3): up (0 to 11 semitones), or [down] (0 to -11).
-/// Spelled by letter, so A major +1 is E major, never F♭.
-Interval keyShift(int fifthsDelta, {bool down = false}) {
-  final semitones = (fifthsDelta * 7 % 12 + 12) % 12;
-  final steps = (fifthsDelta * 4 % 7 + 7) % 7;
-  if (semitones == 0) return unison;
-  return down
-      ? (steps: steps - 7, semitones: semitones - 12)
-      : (steps: steps, semitones: semitones);
-}
+/// What [InstrumentView.fit] needs to know about a source score: its first
+/// clef (null for none) and the MIDI number of every pitched note.
+typedef SourceNotes = ({Clef? clef, List<int> midis});
 
 /// How a piece's source score is shown for one instrument: the instrument
 /// layer of docs/family/layers.md.
 ///
-/// A source already written in the instrument's clef is shown exactly as it
-/// is. A source in another clef (a violin part, for a viola) is rewritten
-/// into the instrument's clef and transcribed: by the profile's
-/// [InstrumentProfile.transcription] (none, or a fifth down for a viola that
-/// keeps the violin's finger patterns), then by whole octaves to sit in the
-/// instrument's range, chosen per piece.
+/// A source already written in the instrument's clef is shown as it is,
+/// moved only by the piece's own key ([keyMove]). A source in another clef
+/// (a violin part, for a viola) is rewritten into the instrument's clef,
+/// moved by the piece's key or, with none, by the player's default for
+/// such music (none, or [fifthDown] for a viola that keeps the violin's
+/// finger patterns), then by whole octaves to sit in the instrument's
+/// range, chosen per piece.
 ///
 /// The view is never saved. An edit made on it goes back to the source
 /// through [toSource] and [keyToSource], so the shared score is never
-/// overwritten with one instrument's transcription.
+/// overwritten with one instrument's reading of it.
 class InstrumentView {
   final InstrumentProfile profile;
 
-  /// The view is the source moved by this interval.
+  /// The view is the source moved by this interval: [keyMove], the
+  /// instrument's transposition and any octaves, together.
   final Interval interval;
 
   /// Whether the clefs are rewritten to [InstrumentProfile.clef].
   final bool reclef;
 
-  const InstrumentView._(this.profile, this.interval, this.reclef);
+  /// The change of key alone, before the octave is chosen: the piece's own,
+  /// or the default for music in another clef ([fromDefault]).
+  final Interval keyMove;
+
+  /// Whether [keyMove] is the default for music in another clef rather than
+  /// the piece's own choice.
+  final bool fromDefault;
+
+  /// Whether the octave is chosen to fit the instrument (another clef, or a
+  /// transposing instrument), so a key move up and the same key down show
+  /// alike. In the instrument's own clef a move is taken as asked.
+  final bool choosesOctave;
+
+  const InstrumentView._(this.profile, this.interval, this.reclef,
+      {required this.keyMove,
+      this.fromDefault = false,
+      this.choosesOctave = false});
 
   /// The source as it stands, for [profile].
   const InstrumentView.identity(this.profile)
-      : interval = (steps: 0, semitones: 0),
-        reclef = false;
+      : interval = unison,
+        reclef = false,
+        keyMove = unison,
+        fromDefault = false,
+        choosesOctave = false;
 
-  /// The view of [sourceXml] for [profile]: identity when the source opens in
-  /// the profile's clef (or has no clef), the profile doesn't transpose and
-  /// there is no [shift].
-  ///
-  /// [shift] is the piece's own change of key (plan.md §8, Phase 3), on top
-  /// of everything else. In the instrument's own clef it is taken as asked,
-  /// up or down; in another clef it joins the transcription before the
-  /// octave is chosen.
-  /// A transposing profile ([InstrumentProfile.transposition]) moves the
-  /// source down to written pitch first. Otherwise the profile's clef, its
-  /// transcription, and the octave that puts the most notes inside its range;
-  /// among octaves that do equally well, the one whose median note is nearest
-  /// the middle of the range (a tune that fits either way is played across
-  /// the instrument, not all on its top string), then the smaller move.
+  /// The view of [sourceXml] for [profile]; see [fit].
   factory InstrumentView.of(InstrumentProfile profile, String sourceXml,
-      {Interval shift = unison}) {
+      {Interval? shift, Interval otherClefShift = unison}) {
+    final source = read(sourceXml);
+    if (source == null) return InstrumentView.identity(profile);
+    return InstrumentView.fit(profile, source,
+        shift: shift, otherClefShift: otherClefShift);
+  }
+
+  /// [sourceXml]'s clef and notes, or null when it doesn't parse.
+  static SourceNotes? read(String sourceXml) {
     final XmlDocument doc;
     try {
       doc = XmlDocument.parse(sourceXml);
     } catch (_) {
-      return InstrumentView.identity(profile);
+      return null;
     }
-    final clef = _firstClef(doc);
+    return (
+      clef: _firstClef(doc),
+      midis: [
+        for (final p in doc.findAllElements('pitch'))
+          if (_midiOf(p) case final m?) m,
+      ],
+    );
+  }
+
+  /// The view of a source with [source]'s clef and notes for [profile].
+  ///
+  /// [shift] is the piece's own key (plan.md §8, Phase 3); null means it has
+  /// none. In the instrument's own clef the key is [shift] or none, taken
+  /// as asked, up or down: identity when there is none and the profile
+  /// doesn't transpose. In another clef it is [shift], else
+  /// [otherClefShift], the player's default for such music; it replaces
+  /// that default rather than adding to it.
+  ///
+  /// A transposing profile ([InstrumentProfile.transposition]) moves the
+  /// source down to written pitch first. Then, in another clef or on a
+  /// transposing instrument, the octave that puts the most notes inside its
+  /// range; among octaves that do equally well, the one whose median note
+  /// is nearest the middle of the range (a tune that fits either way is
+  /// played across the instrument, not all on its top string), then the
+  /// smaller move.
+  factory InstrumentView.fit(InstrumentProfile profile, SourceNotes source,
+      {Interval? shift, Interval otherClefShift = unison}) {
+    final clef = source.clef;
     // A transposing instrument (the recorder) reads a written part, so even
     // a source in its own clef is moved: down by the transposition, then
     // into its written range by octaves.
     final transposes = profile.transposition.semitones != 0;
     if (clef == null || (clef == profile.clef && !transposes)) {
-      return shift.semitones == 0
+      final key = shift ?? unison;
+      return key.semitones == 0
           ? InstrumentView.identity(profile)
-          : InstrumentView._(profile, shift, false);
+          : InstrumentView._(profile, key, false, keyMove: key);
     }
     final reclef = clef != profile.clef;
-    final transcribed = switch (profile.transcription) {
-      Transcription.none => (steps: 0, semitones: 0),
-      Transcription.fifthDown => (steps: -4, semitones: -7),
-    };
+    final key = shift ?? (reclef ? otherClefShift : unison);
+    final fromDefault = shift == null && reclef && key != unison;
     final written = _intervalOf(-profile.transposition.semitones);
     final base = (
-      steps: transcribed.steps + written.steps + shift.steps,
-      semitones: transcribed.semitones + written.semitones + shift.semitones,
+      steps: key.steps + written.steps,
+      semitones: key.semitones + written.semitones,
     );
-    final midis = [
-      for (final p in doc.findAllElements('pitch'))
-        if (_midiOf(p) case final m?) m + base.semitones,
-    ];
+    final midis = [for (final m in source.midis) m + base.semitones];
     Interval at(int k) =>
         (steps: base.steps + 7 * k, semitones: base.semitones + 12 * k);
-    if (midis.isEmpty) return InstrumentView._(profile, at(0), reclef);
+    InstrumentView made(int k) => InstrumentView._(profile, at(k), reclef,
+        keyMove: key, fromDefault: fromDefault, choosesOctave: true);
+    if (midis.isEmpty) return made(0);
     final median = ([...midis]..sort())[midis.length ~/ 2];
     final middle = (profile.lowestMidi + profile.highestMidi) / 2;
     int inRange(int k) => midis
@@ -115,7 +143,7 @@ class InstrumentView {
           (inRange(k) == inRange(best) && offCentre(k) < offCentre(best));
       if (better) best = k;
     }
-    return InstrumentView._(profile, at(best), reclef);
+    return made(best);
   }
 
   /// [semitones] as a written interval: the usual spelling of each (a major
@@ -160,7 +188,7 @@ class InstrumentView {
 
   /// A key signature (in fifths) chosen on this view, as the source states
   /// it.
-  int keyToSource(int fifths) => fifths + _fifthsDelta(_inverse);
+  int keyToSource(int fifths) => fifths + fifthsOf(_inverse);
 
   /// A chord name written on this view, as the source spells it.
   String chordToSource(String label) =>
@@ -204,12 +232,6 @@ class InstrumentView {
     final midi = (octave + 1) * 12 + _natural[idx] + alter + by.semitones;
     final newAlter = midi - ((newOctave + 1) * 12 + _natural[newIdx]);
     return (step: _letters[newIdx], alter: newAlter, octave: newOctave);
-  }
-
-  /// How a key signature's count of fifths changes under [by].
-  static int _fifthsDelta(Interval by) {
-    final d = ((by.semitones * 7) % 12 + 12) % 12;
-    return d > 6 ? d - 12 : d;
   }
 
   static const _accidentalOf = {
@@ -261,7 +283,7 @@ class InstrumentView {
       s.innerText = to.step;
       o.innerText = '${to.octave}';
     }
-    final delta = _fifthsDelta(by);
+    final delta = fifthsOf(by);
     if (delta != 0) {
       for (final f in doc.findAllElements('fifths')) {
         final v = int.tryParse(f.innerText.trim());

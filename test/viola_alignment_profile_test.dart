@@ -129,11 +129,6 @@ void main() {
   test('violin and mandolin align with the violin defaults, exactly', () {
     expect(InstrumentProfile.violin.alignment, AlignmentProfile.bowedStrings);
     expect(InstrumentProfile.mandolin.alignment, AlignmentProfile.bowedStrings);
-    expect(
-        InstrumentProfile.viola
-            .withTranscription(Transcription.fifthDown)
-            .alignment,
-        InstrumentProfile.viola.alignment);
   });
 
   test('a C-string tune aligns at least as well with the viola band', () {

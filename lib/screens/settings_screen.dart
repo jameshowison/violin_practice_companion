@@ -1,5 +1,5 @@
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/material.dart' hide Interval;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -12,7 +12,7 @@ import '../widgets/player_badge.dart';
 import '../theme/app_skin.dart';
 import '../theme/skins.dart';
 import 'thanks_screen.dart';
-import '../models/instrument_profile.dart' show Transcription;
+import '../models/key_shift.dart' show Interval, fifthDown, unison;
 
 /// The privacy policy, docs/privacy.md, on GitHub. The App Store listing links
 /// the stringlings.app copy instead, built from the same file (build_site.py).
@@ -148,13 +148,13 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ],
-          if (transcriptionProviderOf(set) case final transcription?) ...[
+          if (otherClefShiftProviderOf(set) case final transcription?) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 4, 16, 0),
               child: Text('Music written for violin',
                   style: theme.textTheme.labelLarge),
             ),
-            RadioGroup<Transcription>(
+            RadioGroup<Interval>(
               groupValue: ref.watch(transcription),
               onChanged: (v) {
                 if (v != null) ref.read(transcription.notifier).state = v;
@@ -165,9 +165,9 @@ class SettingsScreen extends ConsumerWidget {
                   // The viola's keys predate the cello's; both kept.
                   key: ValueKey('${set.name}_transcription'),
                   children: [
-                    RadioListTile<Transcription>(
+                    RadioListTile<Interval>(
                       key: ValueKey('${set.name}_transcription_none'),
-                      value: Transcription.none,
+                      value: unison,
                       dense: true,
                       title: Text(set == InstrumentSet.cello
                           ? 'Same key, in bass clef'
@@ -178,9 +178,9 @@ class SettingsScreen extends ConsumerWidget {
                           : 'An octave lower when that suits the '
                               'viola; recordings of the violin part still match'),
                     ),
-                    RadioListTile<Transcription>(
+                    RadioListTile<Interval>(
                       key: ValueKey('${set.name}_transcription_fifth'),
-                      value: Transcription.fifthDown,
+                      value: fifthDown,
                       dense: true,
                       title: const Text('A fifth lower'),
                       subtitle: Text(set == InstrumentSet.cello

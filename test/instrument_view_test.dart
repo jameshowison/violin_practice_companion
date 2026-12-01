@@ -92,14 +92,16 @@ void main() {
     expect(InstrumentView.of(_viola, xml).isIdentity, isTrue);
   });
 
-  group('a fifth down (Transcription.fifthDown)', () {
-    final viola = _viola.withTranscription(Transcription.fifthDown);
+  group('a fifth down, the viola\'s setting for violin music', () {
+    InstrumentView viewOf(String xml) =>
+        InstrumentView.of(_viola, xml, otherClefShift: fifthDown);
 
     int keyOf(String xml) => MusicXmlParser().parse(xml).keyFifths;
 
     test('moves the key and every note a fifth, spelled by letter', () {
       final xml = File(scorePath('lightly_row')).readAsStringSync();
-      final view = InstrumentView.of(viola, xml);
+      final view = viewOf(xml);
+      expect((view.keyMove, view.fromDefault), (fifthDown, true));
       expect(view.interval.semitones % 12, 5); // a fifth down, plus octaves
       expect(view.keepsPitchClasses, isFalse);
       final shown = view.apply(xml);
@@ -115,7 +117,7 @@ void main() {
     test('every bundled score goes back to its exact source spelling', () {
       for (final f in bundledScoreFiles()) {
         final xml = f.readAsStringSync();
-        final view = InstrumentView.of(viola, xml);
+        final view = viewOf(xml);
         final shown = view.apply(xml);
         final back = view.toSource(_notes(shown));
         final source = _notes(xml);
@@ -130,13 +132,13 @@ void main() {
   });
 
   group('the cello', () {
-    for (final t in Transcription.values) {
-      final cello = InstrumentProfile.cello.withTranscription(t);
-      test('${t.name}: every bundled score in bass clef, mostly in first '
+    for (final (name, move) in [('as written', unison), ('a fifth down', fifthDown)]) {
+      const cello = InstrumentProfile.cello;
+      test('$name: every bundled score in bass clef, mostly in first '
           'position, and back to its exact source', () {
         for (final f in bundledScoreFiles()) {
           final xml = f.readAsStringSync();
-          final view = InstrumentView.of(cello, xml);
+          final view = InstrumentView.of(cello, xml, otherClefShift: move);
           final shown = view.apply(xml);
           for (final c in XmlDocument.parse(shown).findAllElements('clef')) {
             expect((c.getElement('sign')!.innerText, c.getElement('line')!.innerText),
@@ -164,8 +166,8 @@ void main() {
     test('a fifth down puts a violin tune in A into D, as cello books have it',
         () {
       final xml = File(scorePath('lightly_row')).readAsStringSync();
-      final view = InstrumentView.of(
-          InstrumentProfile.cello.withTranscription(Transcription.fifthDown), xml);
+      final view = InstrumentView.of(InstrumentProfile.cello, xml,
+          otherClefShift: fifthDown);
       // A fifth and an octave down.
       expect(view.interval, (steps: -11, semitones: -19));
     });

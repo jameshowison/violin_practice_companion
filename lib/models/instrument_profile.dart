@@ -10,19 +10,6 @@ const Clef trebleClef = (sign: 'G', line: 2);
 const Clef altoClef = (sign: 'C', line: 3);
 const Clef bassClef = (sign: 'F', line: 4);
 
-/// How a piece written in another clef is transcribed for an instrument,
-/// before it is moved by octaves into the instrument's range.
-enum Transcription {
-  /// The same notes, in the instrument's clef. A recording of the source
-  /// still matches what is shown, note for note.
-  none,
-
-  /// A fifth lower: a violin tune on a viola keeps the violin's finger
-  /// patterns, a string lower (some method books transcribe so). The key
-  /// changes, so a recording of the violin part no longer matches the notes.
-  fifthDown,
-}
-
 /// How a string player's hand covers one string in first position, which
 /// decides the fingering table and the notes where a finger is a choice.
 enum HandFrame {
@@ -64,8 +51,6 @@ class InstrumentProfile {
   final int lowestMidi;
   final int highestMidi;
 
-  /// How a part written in another clef is transcribed (see [Transcription]).
-  final Transcription transcription;
 
   /// The open strings, lowest first: their names, and their MIDI numbers.
   /// Both empty for an instrument without strings (a wind): no string
@@ -113,26 +98,10 @@ class InstrumentProfile {
     required this.highestMidi,
     required this.strings,
     required this.openMidi,
-    this.transcription = Transcription.none,
     this.transposition = Transposition.concert,
     this.alignment = AlignmentProfile.bowedStrings,
     this.handFrame = HandFrame.fourth,
   });
-
-  InstrumentProfile withTranscription(Transcription t) => InstrumentProfile(
-        id: id,
-        displayName: displayName,
-        layerId: layerId,
-        clef: clef,
-        lowestMidi: lowestMidi,
-        highestMidi: highestMidi,
-        strings: strings,
-        openMidi: openMidi,
-        transcription: t,
-        transposition: transposition,
-        alignment: alignment,
-        handFrame: handFrame,
-      );
 
   /// Whether the instrument is fingered on strings: the string fingering,
   /// its colours and lanes, and the open-or-4th choice exist only then.

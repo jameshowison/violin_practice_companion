@@ -8,6 +8,8 @@ import 'package:musicxml_tools/musicxml_tools.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:violin_practice_companion/models/instrument_profile.dart';
 import 'package:violin_practice_companion/models/piece.dart';
+import 'package:violin_practice_companion/services/instrument_layer_store.dart';
+import 'package:violin_practice_companion/services/instrument_setting.dart';
 import 'package:violin_practice_companion/services/instrument_view.dart';
 import 'package:violin_practice_companion/services/midi_generator.dart';
 import 'package:violin_practice_companion/services/piece_aligner.dart';
@@ -86,13 +88,63 @@ void main() {
       for (final n in notes(lightlyRow))
         if (!n.isRest) n.midiNumber,
     ];
+    int outside(Interval i) {
+      final (below, above) = outOfRange(midis, i.semitones, violin);
+      return below + above;
+    }
+
     // To D, up a fourth or down a fifth: the one picked keeps every note
     // between the open G and the E string's 4th finger.
-    final best = bestKeyShift(-1, midis, violin);
-    final (below, above) = outOfRange(midis, best.semitones, violin);
-    expect(below + above, 0);
-    // Never more than an octave.
+    final best = bestKeyShift(-1, outside);
+    expect(outside(best), 0);
     expect(best.semitones.abs(), lessThan(12));
+    // Neither way is worse: the nearer wins.
+    expect(bestKeyShift(-1, (_) => 0), keyShift(-1));
+  });
+
+  group("the viola's setting for violin music is the default key", () {
+    const viola = InstrumentProfile.viola;
+    final source = InstrumentView.read(lightlyRow)!;
+    InstrumentView fit(Interval? shift) =>
+        InstrumentView.fit(viola, source, shift: shift, otherClefShift: fifthDown);
+
+    test('with no key of its own, a violin piece is read a fifth down', () {
+      final v = fit(null);
+      expect((v.keyMove, v.fromDefault, v.choosesOctave), (fifthDown, true, true));
+    });
+
+    test("a piece's own key replaces the default, the written one included",
+        () {
+      final asWritten = fit(unison);
+      expect((asWritten.keyMove, asWritten.fromDefault), (unison, false));
+      expect(asWritten.interval.semitones % 12, 0); // octaves only
+      final g = fit(keyShift(-2));
+      expect((g.keyMove, g.fromDefault), (keyShift(-2), false));
+    });
+
+    test('up and down to the same key read alike: the octave is chosen', () {
+      expect(fit(keyShift(-1)).interval, fit(keyShift(-1, down: true)).interval);
+    });
+
+    test('a viola part needs no default', () {
+      final alto = lightlyRow
+          .replaceAll('<sign>G</sign>', '<sign>C</sign>')
+          .replaceAll('<line>2</line>', '<line>3</line>');
+      final v = InstrumentView.of(viola, alto, otherClefShift: fifthDown);
+      expect(v.isIdentity, isTrue);
+    });
+
+    test('string choices are kept per key, the default\'s included', () {
+      expect(layerIdOf(viola, fit(null)), 'viola_key-4_-7');
+      expect(layerIdOf(viola, fit(unison)), 'viola');
+      expect(layerIdOf(InstrumentProfile.violin, null), 'violin');
+    });
+
+    test('the drawer says where the key comes from', () {
+      expect(transposeSummary(fit(null)), 'Moved down a fifth, as set for violin music');
+      expect(transposeSummary(fit(unison)), isNull);
+      expect(transposeSummary(fit(keyShift(2))), 'Moved up a second');
+    });
   });
 
   group('the setting', () {
@@ -108,20 +160,61 @@ void main() {
       return c;
     }
 
-    test('is per piece, saved, and keeps string choices per key', () async {
+    test('is per piece and saved; none until picked', () async {
       final c = await container({});
-      expect(c.read(pieceKeyShiftProvider), unison);
-      expect(c.read(instrumentLayerIdProvider), 'violin');
+      expect(c.read(pieceKeyShiftProvider), isNull);
       c.read(pieceKeyShiftProvider.notifier).state = keyShift(-1, down: true);
-      expect(c.read(instrumentLayerIdProvider), 'violin_key-4_-7');
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString('display.keyShift.a'), '-4,-7');
 
       final again = await container({'display.keyShift.a': '-4,-7'});
       expect(again.read(pieceKeyShiftProvider), keyShift(-1, down: true));
-      // Back to the original: nothing left stored.
+      // The written key, chosen, is a key of its own; none is not.
       again.read(pieceKeyShiftProvider.notifier).state = unison;
-      expect(again.read(instrumentLayerIdProvider), 'violin');
+      expect((await SharedPreferences.getInstance())
+          .getString('display.keyShift.a'), '0,0');
+      again.read(pieceKeyShiftProvider.notifier).state = null;
+      expect(again.read(pieceKeyShiftProvider), isNull);
+    });
+
+    test("a viola's old string choices move to its default's layer, once",
+        () async {
+      final dir = Directory.systemTemp.createTempSync('layers');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final store = InstrumentLayerStore(root: dir);
+      await store.setStringChoices('a', 'viola', {'1:0': 2});
+      SharedPreferences.setMockInitialValues({
+        instrumentSetKey: 'viola',
+        violaOtherClefShiftKeyBase: 'fifthDown',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      ProviderContainer make() {
+        final c = ProviderContainer(overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          instrumentLayerStoreProvider.overrideWithValue(store),
+          pieceMusicXmlProvider.overrideWith((ref) async => lightlyRow),
+        ]);
+        addTearDown(c.dispose);
+        c.read(selectedPieceProvider.notifier).state = const Piece(
+            id: 'a', title: 'a', musicXmlFilePath: '/x/a.musicxml', sections: []);
+        return c;
+      }
+
+      final c = make();
+      expect(await c.read(instrumentLayerIdProvider.future), 'viola_key-4_-7');
+      expect(await c.read(stringChoicesProvider.future), {'1:0': 2});
+      // Cleared since: not brought back.
+      await store.setStringChoices('a', 'viola_key-4_-7', {});
+      expect(await make().read(stringChoicesProvider.future), isEmpty);
+      // The plain layer keeps its own, for reading as written.
+      expect(await store.stringChoices('a', 'viola'), {'1:0': 2});
+    });
+
+    test('old values read as they did', () {
+      expect(decodeShift('none'), unison);
+      expect(decodeShift('fifthDown'), fifthDown);
+      expect(encodeShift(fifthDown), 'fifthDown');
+      expect(decodeShift(encodeShift(keyShift(3))), keyShift(3));
     });
   });
 

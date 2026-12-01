@@ -54,7 +54,6 @@ import '../widgets/notation_switcher.dart';
 import '../widgets/preamble_preview.dart';
 import '../widgets/piece_actions.dart';
 import '../widgets/print_sheet.dart';
-import '../services/instrument_view.dart' show unison;
 import '../widgets/transpose_sheet.dart';
 import '../widgets/chord_suggestion_sheet.dart';
 import '../widgets/chat_app_share.dart';
@@ -596,9 +595,11 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                     dense: true,
                     leading: const Icon(Icons.swap_vert),
                     title: const Text('Transpose…'),
-                    subtitle: ref.watch(pieceKeyShiftProvider) == unison
-                        ? null
-                        : Text('Moved ${intervalName(ref.watch(pieceKeyShiftProvider))}'),
+                    subtitle: switch (transposeSummary(
+                        ref.watch(instrumentViewProvider).valueOrNull)) {
+                      final t? => Text(t),
+                      null => null,
+                    },
                     onTap: () {
                       Navigator.of(context).pop(); // the drawer
                       showTranspose(context, ref);
@@ -2087,8 +2088,8 @@ class _KeySummary extends ConsumerWidget {
             Text(PieceDetailScreen._formatKey(parsed.keySignature),
                 style:
                     const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-            // Not the key it is written in (Transpose… in the drawer).
-            if (ref.watch(pieceKeyShiftProvider) != unison)
+            // The piece has a key of its own (Transpose… in the drawer).
+            if (ref.watch(pieceKeyShiftProvider) != null)
               const Icon(Icons.swap_vert,
                   key: ValueKey('transposed_mark'), size: 13),
             // Says the key opens something: the vocabulary.

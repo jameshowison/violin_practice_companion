@@ -778,6 +778,17 @@ strummed or block part), or stay visual only.
   down too; that is fixed. Suggested chords also go back.
 - String choices are kept per key (layer `violin_key<steps>_<semitones>`),
   since a choice made for one key's notes doesn't fit another's.
+- **One pathway for every key move (2026-12-01).** The viola's and cello's
+  "Music written for violin" setting is now the default key move for music
+  in another clef, stored as the same `Interval` (`lib/models/key_shift.dart`)
+  under its old pref keys and values. `Transcription` is gone. A piece's
+  own key replaces the default rather than adding to it, so the Transpose
+  sheet always starts from the score's written key and marks the default's
+  key ("your setting for violin music"). Where the octave is chosen for
+  the instrument (another clef, the recorder), the sheet offers no up/down
+  and counts the notes outside the range on what will be shown. String
+  choices made under a default that moves the key now have that key's own
+  layer; the plain layer's old choices are copied across once per piece.
 - **Alignment, decided differently from the plan below:** a cached
   alignment holds only times (score ms to audio s), so a key change
   doesn't make it wrong. What can be wrong is a fresh alignment that

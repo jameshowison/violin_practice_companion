@@ -138,11 +138,6 @@ void main() {
       expect(a.minFrequencyHz, lessThan(523)); // C5, the lowest sounding note
       expect(a.maxFrequencyHz, greaterThan(2350)); // D7, the highest
     });
-
-    test('withTranscription keeps the transposition', () {
-      expect(recorder.withTranscription(Transcription.none).transposition,
-          Transposition.octaveUp);
-    });
   });
 
   group('the written part', () {

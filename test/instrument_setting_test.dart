@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:violin_practice_companion/models/app_edition.dart';
 import 'package:violin_practice_companion/models/display_mode.dart';
 import 'package:violin_practice_companion/models/instrument_profile.dart';
+import 'package:violin_practice_companion/models/key_shift.dart';
 import 'package:violin_practice_companion/models/note_number_mode.dart';
 import 'package:violin_practice_companion/models/piece.dart';
 import 'package:violin_practice_companion/services/instrument_setting.dart';
@@ -131,19 +132,19 @@ void main() {
       expect(c.read(noteNumberModeProvider), NoteNumberMode.violinFingering);
       final p = c.read(instrumentProfileProvider);
       expect((p.id, p.layerId, p.strings.first), ('viola', 'viola', 'C'));
-      expect(p.transcription, Transcription.none);
+      expect(c.read(otherClefShiftProvider), unison);
       final f = c.read(instrumentFeaturesProvider);
       expect((f.tabView, f.chords), (false, false));
     });
 
-    test('the viola\'s transcription is a saved setting', () async {
+    test('the viola\'s move for violin music is a saved setting', () async {
       final c = await containerWith({
         'app.instruments': 'viola',
         'app.violaTranscription': 'fifthDown',
       });
-      expect(c.read(instrumentProfileProvider).transcription,
-          Transcription.fifthDown);
-      c.read(violaTranscriptionProvider.notifier).state = Transcription.none;
+      expect(c.read(otherClefShiftProvider), fifthDown);
+      c.read(violaOtherClefShiftProvider.notifier).state = unison;
+      // Stored under the names it always had.
       expect(prefs.getString('app.violaTranscription'), 'none');
     });
 
@@ -156,24 +157,23 @@ void main() {
       expect(p.openMidi, [36, 43, 50, 57]);
       expect(p.handFrame, HandFrame.minorThird);
       // A fifth lower until chosen otherwise; the viola keeps the key.
-      expect(p.transcription, Transcription.fifthDown);
+      expect(c.read(otherClefShiftProvider), fifthDown);
       final f = c.read(instrumentFeaturesProvider);
       expect((f.tabView, f.chords, f.stringFingering, f.stringTuner),
           (false, false, true, true));
     });
 
-    test('the cello keeps its own transcription, apart from the viola\'s',
+    test('the cello keeps its own move, apart from the viola\'s',
         () async {
       final c = await containerWith({
         'app.instruments': 'cello',
         'app.violaTranscription': 'none',
         'app.celloTranscription': 'fifthDown',
       });
-      expect(c.read(instrumentProfileProvider).transcription,
-          Transcription.fifthDown);
-      c.read(celloTranscriptionProvider.notifier).state = Transcription.none;
+      expect(c.read(otherClefShiftProvider), fifthDown);
+      c.read(celloOtherClefShiftProvider.notifier).state = unison;
       expect(prefs.getString('app.celloTranscription'), 'none');
-      expect(transcriptionProviderOf(InstrumentSet.violin), isNull);
+      expect(otherClefShiftProviderOf(InstrumentSet.violin), isNull);
     });
 
     test('the old combined setting becomes the mandolin, and is rewritten',

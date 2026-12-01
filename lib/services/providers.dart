@@ -372,48 +372,54 @@ final instrumentProfileProvider = Provider<InstrumentProfile>((ref) =>
       InstrumentSet.fiddle =>
         InstrumentProfile.violin,
       InstrumentSet.mandolin => InstrumentProfile.mandolin,
-      InstrumentSet.viola => InstrumentProfile.viola
-          .withTranscription(ref.watch(violaTranscriptionProvider)),
-      InstrumentSet.cello => InstrumentProfile.cello
-          .withTranscription(ref.watch(celloTranscriptionProvider)),
+      InstrumentSet.viola => InstrumentProfile.viola,
+      InstrumentSet.cello => InstrumentProfile.cello,
       InstrumentSet.recorder => InstrumentProfile.recorder,
       InstrumentSet.irishFlute => InstrumentProfile.irishFlute,
     });
 
-/// The selected piece's change of key (plan.md §8, Phase 3), per piece and
-/// per player: what this player reads, like the instrument. [unison] until
-/// one is picked. The source is never rewritten; the view carries the move
-/// ([instrumentViewProvider]), so going back is picking the original key.
-final pieceKeyShiftProvider = pieceDisplayPref<Interval>(
+/// The selected piece's own key (plan.md §8, Phase 3), per piece and per
+/// player: what this player reads, like the instrument. Null until one is
+/// picked, and then the piece is read as written, or, in another clef, by
+/// the player's default for such music ([otherClefShiftProvider]), which a
+/// piece's own key replaces. The source is never rewritten; the view
+/// carries the move ([instrumentViewProvider]).
+final pieceKeyShiftProvider = pieceDisplayPref<Interval?>(
   'keyShift',
-  unison,
-  encode: (i) => '${i.steps},${i.semitones}',
-  decode: (s) {
-    final [steps, semitones] = s.split(',').map(int.parse).toList();
-    return (steps: steps, semitones: semitones);
-  },
+  null,
+  // Empty for none: a pref can't be removed from here, only rewritten.
+  encode: (i) => i == null ? '' : '${i.steps},${i.semitones}',
+  decode: (s) => s.isEmpty ? null : decodeShift(s),
 );
 
 /// How the selected piece's source is shown for [instrumentProfileProvider],
-/// in the key [pieceKeyShiftProvider] asks for.
+/// in the key [pieceKeyShiftProvider] asks for, else the default.
 final instrumentViewProvider = FutureProvider<InstrumentView?>((ref) async {
   final profile = ref.watch(instrumentProfileProvider);
   final shift = ref.watch(pieceKeyShiftProvider);
+  final otherClef = ref.watch(otherClefShiftProvider);
   final xml = await ref.watch(pieceMusicXmlProvider.future);
-  return xml == null ? null : InstrumentView.of(profile, xml, shift: shift);
+  return xml == null
+      ? null
+      : InstrumentView.of(profile, xml,
+          shift: shift, otherClefShift: otherClef);
 });
 
-/// Where the selected piece's string choices are kept: the instrument's
-/// layer, and in a changed key a layer of that key's own, since a choice
-/// made for one key's notes means nothing for another's.
-final instrumentLayerIdProvider = Provider<String>((ref) {
-  final layer = ref.watch(instrumentProfileProvider.select((p) => p.layerId));
-  final shift = ref.watch(pieceKeyShiftProvider);
-  // Letters, digits, `_` and `-` only: the id names a file, and travels in
-  // a share (`isSafeId`).
-  return shift == unison
-      ? layer
-      : '${layer}_key${shift.steps}_${shift.semitones}';
+/// Where string choices are kept for [view]: the instrument's layer, and in
+/// another key a layer of that key's own, since a choice made for one
+/// key's notes means nothing for another's. Letters, digits, `_` and `-`
+/// only: the id names a file, and travels in a share (`isSafeId`).
+String layerIdOf(InstrumentProfile profile, InstrumentView? view) {
+  final move = view?.keyMove ?? unison;
+  return move == unison
+      ? profile.layerId
+      : '${profile.layerId}_key${move.steps}_${move.semitones}';
+}
+
+/// [layerIdOf] the selected piece's view.
+final instrumentLayerIdProvider = FutureProvider<String>((ref) async {
+  final profile = ref.watch(instrumentProfileProvider);
+  return layerIdOf(profile, await ref.watch(instrumentViewProvider.future));
 });
 
 /// The selected piece's MusicXML as the instrument reads it: the source
@@ -437,9 +443,33 @@ final instrumentLayerStoreProvider =
 final stringChoicesProvider = FutureProvider<Map<String, int>>((ref) async {
   final piece = ref.watch(selectedPieceProvider);
   if (piece == null) return const {};
-  final layer = ref.watch(instrumentLayerIdProvider);
-  return ref.watch(instrumentLayerStoreProvider).stringChoices(piece.id, layer);
+  final store = ref.watch(instrumentLayerStoreProvider);
+  final layer = await ref.watch(instrumentLayerIdProvider.future);
+  final view = await ref.watch(instrumentViewProvider.future);
+  if (view != null && view.fromDefault) {
+    await _adoptPlainLayer(ref, store, piece.id,
+        from: ref.read(instrumentProfileProvider).layerId, to: layer);
+  }
+  return store.stringChoices(piece.id, layer);
 });
+
+/// Before a viola's or cello's default for violin music had its own layer,
+/// the choices made under it were kept in the instrument's plain layer.
+/// They were made under whatever the player's default was then, so the
+/// first read under a default that moves the key copies them across, once
+/// per piece and layer (decided 2026-12-01). The plain layer keeps its copy.
+Future<void> _adoptPlainLayer(Ref ref, InstrumentLayerStore store,
+    String pieceId, {required String from, required String to}) async {
+  final prefs = ref.read(sharedPreferencesProvider);
+  if (prefs == null) return;
+  final marker = 'layers.adopted.$pieceId.$to';
+  if (prefs.getBool(marker) == true) return;
+  final plain = await store.stringChoices(pieceId, from);
+  if (plain.isNotEmpty && (await store.stringChoices(pieceId, to)).isEmpty) {
+    await store.setStringChoices(pieceId, to, plain);
+  }
+  await prefs.setBool(marker, true);
+}
 
 // ── Parsed piece (loads + parses + converts on piece selection) ───────────────
 

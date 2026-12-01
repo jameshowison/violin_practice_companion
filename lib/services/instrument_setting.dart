@@ -1,7 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/app_edition.dart';
-import '../models/instrument_profile.dart' show Transcription;
+import '../models/key_shift.dart';
 import 'piece_display_prefs.dart' show sharedPreferencesProvider;
 import 'players.dart' show playerKeyProvider;
 
@@ -195,69 +195,77 @@ final instrumentSetProvider = StateProvider<InstrumentSet>((ref) {
   return set;
 });
 
-/// The preference key holding how violin music is shown to a viola: the
-/// [Transcription]'s name.
-const violaTranscriptionKeyBase = 'app.violaTranscription';
+/// The preference keys of the viola's and the cello's move for music written
+/// for violin (in another clef): the stored names predate the move being a
+/// key change like any other ([encodeShift] still writes them).
+const violaOtherClefShiftKeyBase = 'app.violaTranscription';
+const celloOtherClefShiftKeyBase = 'app.celloTranscription';
 
-/// The same for the cello.
-const celloTranscriptionKeyBase = 'app.celloTranscription';
-
-/// A [Transcription] kept per player under [keyBase], [fallback] until one
-/// is chosen.
-StateProvider<Transcription> _transcriptionPref(
-        String keyBase, Transcription fallback) =>
-    StateProvider<Transcription>((ref) {
+/// A key move kept per player under [keyBase], [fallback] until one is
+/// chosen.
+StateProvider<Interval> _shiftPref(String keyBase, Interval fallback) =>
+    StateProvider<Interval>((ref) {
       final prefs = ref.watch(sharedPreferencesProvider);
       if (prefs == null) return fallback;
       final key = ref.watch(playerKeyProvider)(keyBase);
       ref.listenSelf((_, next) {
-        if (prefs.getString(key) != next.name) {
-          prefs.setString(key, next.name);
-        }
+        final value = encodeShift(next);
+        if (prefs.getString(key) != value) prefs.setString(key, value);
       });
       final stored = prefs.getString(key);
-      return Transcription.values.where((t) => t.name == stored).firstOrNull ??
-          fallback;
+      if (stored == null) return fallback;
+      try {
+        return decodeShift(stored);
+      } catch (_) {
+        return fallback;
+      }
     });
 
-/// How a part written for another clef is transcribed for the viola
-/// (decided 2026-11-21: configurable). App-wide, like [instrumentSetProvider].
-final violaTranscriptionProvider = _transcriptionPref(
-    violaTranscriptionKeyBase, defaultTranscriptionOf(InstrumentSet.viola));
+/// How the viola reads music written for violin (decided 2026-11-21:
+/// configurable): the key it is moved by, unless a piece has its own
+/// (`pieceKeyShiftProvider`, which replaces it). Per player.
+final violaOtherClefShiftProvider = _shiftPref(
+    violaOtherClefShiftKeyBase, defaultOtherClefShiftOf(InstrumentSet.viola));
 
-/// How a part written for another clef is transcribed for the cello: the
-/// same choice as the viola's, kept apart so a player switching between the
+/// The same for the cello, kept apart so a player switching between the
 /// two keeps each.
-final celloTranscriptionProvider = _transcriptionPref(
-    celloTranscriptionKeyBase, defaultTranscriptionOf(InstrumentSet.cello));
+final celloOtherClefShiftProvider = _shiftPref(
+    celloOtherClefShiftKeyBase, defaultOtherClefShiftOf(InstrumentSet.cello));
 
-/// The transcription a player starts with. The viola keeps the violin's key
-/// (Transcription.none). The cello starts a fifth lower (decided 2026-11-23):
-/// the violin's first pieces are mostly in A and D, which come out in D and
-/// G, the keys cello books start in and that fit first position with no
-/// extension; kept in A, every C sharp on the G string needs one. The cost,
-/// a key that no longer matches a recording of the violin part, matters
-/// little: players mostly record their own teacher.
-Transcription defaultTranscriptionOf(InstrumentSet set) => switch (set) {
-      InstrumentSet.cello => Transcription.fifthDown,
-      _ => Transcription.none,
+/// The move a player starts with. The viola keeps the violin's key. The
+/// cello starts a fifth lower (decided 2026-11-23): the violin's first
+/// pieces are mostly in A and D, which come out in D and G, the keys cello
+/// books start in and that fit first position with no extension; kept in
+/// A, every C sharp on the G string needs one. The cost, a key that no
+/// longer matches a recording of the violin part, matters little: players
+/// mostly record their own teacher.
+Interval defaultOtherClefShiftOf(InstrumentSet set) => switch (set) {
+      InstrumentSet.cello => fifthDown,
+      _ => unison,
     };
 
-/// The preference key of [set]'s transcription, or null for an instrument
-/// that reads a violin part as written.
-String? transcriptionKeyBaseOf(InstrumentSet set) => switch (set) {
-      InstrumentSet.viola => violaTranscriptionKeyBase,
-      InstrumentSet.cello => celloTranscriptionKeyBase,
+/// The preference key of [set]'s move for music in another clef, or null
+/// for an instrument that has no such setting.
+String? otherClefShiftKeyBaseOf(InstrumentSet set) => switch (set) {
+      InstrumentSet.viola => violaOtherClefShiftKeyBase,
+      InstrumentSet.cello => celloOtherClefShiftKeyBase,
       _ => null,
     };
 
-/// [set]'s transcription preference, or null ([transcriptionKeyBaseOf]).
-StateProvider<Transcription>? transcriptionProviderOf(InstrumentSet set) =>
+/// [set]'s move for music in another clef, or null ([otherClefShiftKeyBaseOf]).
+StateProvider<Interval>? otherClefShiftProviderOf(InstrumentSet set) =>
     switch (set) {
-      InstrumentSet.viola => violaTranscriptionProvider,
-      InstrumentSet.cello => celloTranscriptionProvider,
+      InstrumentSet.viola => violaOtherClefShiftProvider,
+      InstrumentSet.cello => celloOtherClefShiftProvider,
       _ => null,
     };
+
+/// The current instrument's move for music in another clef: [unison] for
+/// an instrument without the setting.
+final otherClefShiftProvider = Provider<Interval>((ref) {
+  final pref = otherClefShiftProviderOf(ref.watch(instrumentSetProvider));
+  return pref == null ? unison : ref.watch(pref);
+});
 
 /// The capabilities of the current [instrumentSetProvider].
 final instrumentFeaturesProvider = Provider<InstrumentFeatures>(
