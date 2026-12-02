@@ -848,7 +848,13 @@ Phase 3 comes after Phase 2 so that chords transpose with the notes.
   Every page also picks up extra text under a staff (5–54 syllables:
   chord names, credits, dynamics), and a piano-vocal page (two staves a
   system, lyrics between them, chords above) needs the system, not the
-  staff, as the unit. Next: classify lines per system as the spike did,
+  staff, as the unit. **Treble/bass systems are out of scope for lyrics
+  (decided 2026-12-01):** homr_flutter reads every staff alone and joins
+  them as one melody (no brace or grand-staff detection; its
+  integration doc lists that as out of scope), so a piano-vocal page's
+  music is already wrong before its words. Lyrics scanning targets one
+  staff per system; grand staff is OMR future work, under "Later".
+  Next: classify lines per system as the spike did,
   align per system with `LyricAligner` (`LyricSlot.systemStart`), offer
   the result in the editor, and only then try phone photos.
 
@@ -918,6 +924,12 @@ Watch for the FP16 non-determinism already noted in
 numbers. The work is in homr_flutter: tag it and bump the app.
 
 ### Later (parked)
+
+- **Grand staff and piano-vocal scores** in homr_flutter: group braced
+  staves into systems and read the vocal (upper) staff as the melody.
+  Today each staff is read alone and appended, so a treble/bass page
+  comes out as one part with the bass bars as extra melody. Lyrics
+  scanning ignores such pages until then (Phase 4).
 
 - **Read printed fingerings from scans.** Today homr mistakes them, for
   example a "2" read as a half-note head (CLAUDE.md, the Android scan
