@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:jovial_svg/jovial_svg.dart';
 
 import '../services/providers.dart';
+import '../theme/app_skin.dart' show scoreFontsProvider;
 import 'package:score_view/score_view.dart';
 
 /// The piece's opening clef/key/time, engraved alone and shown next to the
@@ -29,7 +30,8 @@ class _PreamblePreviewState extends ConsumerState<PreamblePreview> {
   ScalableImage? _image;
   Size? _viewBox;
 
-  Future<void> _engrave(String xml) async {
+  /// In the look's fonts, like the staff beside it.
+  Future<void> _engrave(String xml, ScoreFonts fonts) async {
     final score = await VerovioEngraver.instance.engrave(
       xml,
       widthPx: 200,
@@ -37,8 +39,9 @@ class _PreamblePreviewState extends ConsumerState<PreamblePreview> {
       pageMarginTop: 0,
       breaks: 'none',
       tight: true,
+      fonts: fonts,
     );
-    if (!mounted || _engravedFor != xml) return;
+    if (!mounted || _engravedFor != '$fonts|$xml') return;
     setState(() {
       _image = ScalableImage.fromSvgString(score.svg,
           currentColor: Colors.black, warnF: (_) {});
@@ -50,9 +53,10 @@ class _PreamblePreviewState extends ConsumerState<PreamblePreview> {
   Widget build(BuildContext context) {
     final xml = ref.watch(preambleMusicXmlProvider).valueOrNull;
     if (xml == null) return SizedBox(height: widget.height);
-    if (xml != _engravedFor) {
-      _engravedFor = xml;
-      _engrave(xml);
+    final fonts = ref.watch(scoreFontsProvider);
+    if ('$fonts|$xml' != _engravedFor) {
+      _engravedFor = '$fonts|$xml';
+      _engrave(xml, fonts);
     }
     final image = _image;
     final viewBox = _viewBox;

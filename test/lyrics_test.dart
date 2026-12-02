@@ -273,6 +273,21 @@ void main() {
     );
   });
 
+  test("the Handwritten look's text font goes first, Times behind it", () {
+    expect(
+      VerovioEngraver.resolveTextFont('<text font-family="Times, serif">',
+          textFont: ScoreFonts.handwritten.text),
+      '<text font-family="Petaluma Script, Times New Roman, Times, serif">',
+    );
+  });
+
+  test('the standard fonts add nothing to the engrave key', () {
+    // So every engrave cached before the looks had fonts still hits.
+    expect(ScoreFonts.standard.keyTerm, '');
+    expect(ScoreFonts.handwritten.keyTerm, isNotEmpty);
+    expect(const ScoreFonts(), ScoreFonts.standard);
+  });
+
   test('flattening the svg keeps the text font', () {
     // The font is named only on Verovio's inner <svg>, which the flattener
     // replaces with a <g>; it used to take the font-family with it.

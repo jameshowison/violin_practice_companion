@@ -1056,6 +1056,20 @@ sound (GM 0) and an alignment profile.
 the existing look choices and switches the score to Verovio's bundled
 Petaluma font (SIL OFL), plus a friendly text font. Anything more
 cartoonish comes later and gets mocked in an artifact first.
+**Done (2026-12-02):** `AppSkin.handwritten`, the third tile in
+Settings ▸ Appearance ("Handwritten", its name set in the font). The theme
+is Playful's; only the score changes, through `scoreFontsProvider` →
+`ScoreFonts.handwritten`, which the staff view and the title bar's preamble
+pass to `VerovioEngraver.engrave` (`font` option; keyed in the memory and
+disk caches and in the staff view's calibration, since Petaluma's bars are
+wider). The text font is Steinberg's companion **Petaluma Script** (SIL
+OFL, `assets/engine/fonts/`), written into the SVG ahead of Times. Verovio
+still spaces text with Times metrics; Petaluma Script's widths are close
+(lowercase ~5% wider), so lyrics are not yet checked on a device. The
+app's own score text (fingering chips, chord and name rows) stays in the
+UI font; the volta "1."/"2." follow the text font. Print keeps the standard
+fonts. Verovio's `handwrittenFont` option is left at its default: headless,
+it only moved the time signature's digits.
 
 ### Phase 7: Scanning engine
 

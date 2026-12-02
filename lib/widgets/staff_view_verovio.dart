@@ -15,6 +15,7 @@ import '../services/midi_generator.dart';
 import '../services/playback_service_base.dart' show PlaybackState;
 import '../services/providers.dart';
 import '../services/wind_fingering.dart' show NoteLaneDash;
+import '../theme/app_skin.dart' show scoreFontsProvider;
 import 'package:score_view/score_view.dart';
 import 'chord_swatch.dart';
 import 'measure_drag_select.dart';
@@ -254,6 +255,7 @@ typedef _EngraveRequest = ({
   StaffSize size,
   int spacingUnits,
   bool sections,
+  ScoreFonts fonts,
 });
 
 class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
@@ -294,6 +296,11 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
   /// change means a re-engrave (and a re-calibration, since it moves the system
   /// height).
   int? _engravedSpacingUnits;
+
+  /// The fonts the current [_score] was engraved in (the look's,
+  /// [scoreFontsProvider]); a change is a re-engrave and a re-calibration,
+  /// since Petaluma's glyphs are wider than Leipzig's.
+  ScoreFonts? _engravedFonts;
 
   /// The width the last build laid out at — the single denominator for the
   /// viewBox→screen scale, shared by the painters, hit testing and autoscroll.
@@ -439,7 +446,7 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
   /// width, which is the very thing the calibration measures.
   String _calibrationKeyFor(int spacingUnits) =>
       '${widget.musicXml.hashCode}|${widget.tabMode}|$spacingUnits'
-      '|${widget.withNameRow}|$_spacingLinear';
+      '|${widget.withNameRow}|$_spacingLinear|${ref.read(scoreFontsProvider)}';
 
   /// Natural (unjustified) width of every engraved measure in MEI units, for
   /// the section layout — measured once per calibration from a one-line
@@ -979,6 +986,7 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
       _engravedWidth = req.widthPx;
       _engravedSize = req.size;
       _engravedSpacingUnits = req.spacingUnits;
+      _engravedFonts = req.fonts;
     });
     // Report what Verovio actually did — its break points are musical, so a
     // dense bar can land one short of the target.
@@ -1139,6 +1147,7 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
       spacingLinear:
           _spacingLinear == spacingLinearDefault ? null : _spacingLinear,
       minLastJustification: minLastJustification,
+      fonts: ref.read(scoreFontsProvider),
     );
   }
 
@@ -1441,6 +1450,7 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
     // which the render width can't say (a phone in landscape is wider than an
     // iPad in portrait) and a preview's little box certainly can't.
     final shortestSide = screen.shortestSide;
+    final fonts = ref.watch(scoreFontsProvider);
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
@@ -1457,7 +1467,8 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
             _score == null ||
             _bucket(width) != _bucket(_engravedWidth) ||
             size != _engravedSize ||
-            spacingUnits != _engravedSpacingUnits;
+            spacingUnits != _engravedSpacingUnits ||
+            fonts != _engravedFonts;
         if (width > 0 && !widget.holding && stale()) {
           // Scheduled post-frame so we don't setState during layout.
           WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1469,6 +1480,7 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
                 size: size,
                 spacingUnits: spacingUnits,
                 sections: widget.sectionLayout,
+                fonts: fonts,
               ));
             }
           });
@@ -1618,6 +1630,7 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
                                 scale: scale,
                                 withNameRow: widget.withNameRow,
                                 drawn: _rowsDrawn,
+                                textFont: _engravedFonts?.text,
                               ),
                             ),
                           ),
@@ -2994,11 +3007,16 @@ class _EndingPainter extends CustomPainter {
     required this.scale,
     this.withNameRow = false,
     this.drawn = (fingering: true, names: true, chords: true),
+    this.textFont,
   });
 
   final EngravedScore score;
   final double scale;
   final bool withNameRow;
+
+  /// The score's text font ([ScoreFonts.text]) for the "1." and "2.", or
+  /// null for Times, like the rest of the engraved text.
+  final String? textFont;
 
   /// The rows drawn this frame, which the brackets clear.
   final AnnotationRowsDrawn drawn;
@@ -3035,8 +3053,8 @@ class _EndingPainter extends CustomPainter {
             color: Colors.black,
             fontSize: box.height * 0.95,
             fontWeight: FontWeight.w700,
-            fontFamily: 'Times New Roman',
-            fontFamilyFallback: const ['serif'],
+            fontFamily: textFont ?? 'Times New Roman',
+            fontFamilyFallback: [if (textFont != null) 'Times New Roman', 'serif'],
             height: 1.0,
           ),
         ),
@@ -3055,7 +3073,8 @@ class _EndingPainter extends CustomPainter {
       old.score != score ||
       old.scale != scale ||
       old.withNameRow != withNameRow ||
-      old.drawn != drawn;
+      old.drawn != drawn ||
+      old.textFont != textFont;
 }
 
 /// The horizontal extent of a note-level run, split per system line.

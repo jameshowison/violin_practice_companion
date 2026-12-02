@@ -98,6 +98,10 @@ class ThanksScreen extends StatelessWidget {
               'the instrument sounds, by S. Christian Collins (free licence)'
             ),
             ('Nunito', 'the Playful typeface (SIL Open Font License)'),
+            (
+              'Petaluma',
+              'the Handwritten score, by Steinberg (SIL Open Font License)'
+            ),
             ('Flutter', 'and the many open-source Dart packages listed below'),
             ('Claude Code', 'by Anthropic, which helped write the code'),
           ])

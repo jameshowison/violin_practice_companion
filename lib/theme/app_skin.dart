@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:score_view/score_view.dart' show ScoreFonts;
 
 import '../services/piece_display_prefs.dart' show sharedPreferencesProvider;
 import '../services/players.dart' show playerKeyProvider;
@@ -12,7 +13,19 @@ enum AppSkin {
   /// Board 3 of the design canvas: warm cream, Nunito, purple accent, rounder
   /// shapes, colourful cards, friendlier words.
   playful,
+
+  /// Playful, with the score handwritten: Verovio's Petaluma music font and
+  /// its companion text font, Petaluma Script ([ScoreFonts.handwritten]).
+  handwritten,
 }
+
+/// The fonts the score is engraved in, by the look: only Handwritten
+/// changes them. Everything that engraves a score for the screen watches
+/// this; print keeps the standard fonts.
+final scoreFontsProvider = Provider<ScoreFonts>((ref) =>
+    ref.watch(appSkinProvider) == AppSkin.handwritten
+        ? ScoreFonts.handwritten
+        : ScoreFonts.standard);
 
 /// The preference key, `app.skin`, holding the [AppSkin]'s name.
 const appSkinKeyBase = 'app.skin';

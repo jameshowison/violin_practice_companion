@@ -17,6 +17,47 @@ import 'staff_zoom.dart'
         verovioPageMarginTopDefault,
         verovioSideMargin;
 
+/// The typefaces a score is engraved in: a Verovio music font for the
+/// glyphs, and a font family for Verovio's text (lyrics, tempo, fingerings).
+///
+/// The music font only has to be one Verovio bundles: its glyphs come back as
+/// paths in the SVG, so the renderer needs nothing. The text font is the
+/// app's to supply — a Flutter font family, written into the SVG in place of
+/// Times ([VerovioEngraver.resolveTextFont]). Verovio still spaces text with
+/// Times metrics, so pick one about Times' width or lyrics run together.
+@immutable
+class ScoreFonts {
+  const ScoreFonts({this.music = 'Leipzig', this.text});
+
+  /// A music font Verovio bundles (Leipzig, Bravura, Gootville, Leland,
+  /// Petaluma).
+  final String music;
+
+  /// A font family the app bundles, or null for Times.
+  final String? text;
+
+  /// Verovio's own: Leipzig, with Times for text.
+  static const standard = ScoreFonts();
+
+  /// Petaluma, Verovio's handwritten music font, with its companion text
+  /// font (both SIL OFL; Petaluma Script is bundled by the app).
+  static const handwritten =
+      ScoreFonts(music: 'Petaluma', text: 'Petaluma Script');
+
+  /// The cache key's term: empty for [standard], so its entries outlive this.
+  String get keyTerm => this == standard ? '' : 'f$music:${text ?? ''}|';
+
+  @override
+  bool operator ==(Object other) =>
+      other is ScoreFonts && other.music == music && other.text == text;
+
+  @override
+  int get hashCode => Object.hash(music, text);
+
+  @override
+  String toString() => 'ScoreFonts($music, ${text ?? 'Times'})';
+}
+
 /// Native staff engraving via the Verovio toolkit (FFI worker isolate).
 ///
 /// Verovio does layout/coordinates; a Flutter renderer (jovial_svg) draws the
@@ -173,6 +214,8 @@ class VerovioEngraver {
   ///   the notes closer, so a bar is narrower and the same line engraves at a
   ///   bigger scale (`spacingLinearForSize`). Keyed only when set, so engraves
   ///   at the default keep hitting the entries they always had.
+  /// - [fonts]: the music and text fonts ([ScoreFonts]). Keyed only when not
+  ///   [ScoreFonts.standard], for the same reason.
   Future<EngravedScore> engrave(
     String musicXml, {
     required double widthPx,
@@ -187,6 +230,7 @@ class VerovioEngraver {
     bool tight = false,
     double? minLastJustification,
     double? spacingLinear,
+    ScoreFonts fonts = ScoreFonts.standard,
   }) {
     // Both lane flags go in the key, not just their count: a chords-only and a
     // fingering-only score engrave identically, but the bands are read back off
@@ -197,6 +241,7 @@ class VerovioEngraver {
         '|${tight ? 1 : 0}|'
         '${minLastJustification == null ? '' : 'mlj$minLastJustification|'}'
         '${spacingLinear == null ? '' : 'sl$spacingLinear|'}'
+        '${fonts.keyTerm}'
         '${tabFingerLabels == null ? '-' : tabFingerLabels.join(',').hashCode}';
     final key = _keyFor(musicXml, widthPx, scale, variant);
     final cached = _cache[key];
@@ -220,6 +265,7 @@ class VerovioEngraver {
           tight: tight,
           minLastJustification: minLastJustification,
           spacingLinear: spacingLinear,
+          fonts: fonts,
         ), diskKey: () => _diskKeyFor(musicXml, widthPx, scale, variant));
   }
 
@@ -314,6 +360,7 @@ class VerovioEngraver {
     bool tight = false,
     double? minLastJustification,
     double? spacingLinear,
+    ScoreFonts fonts = ScoreFonts.standard,
   }) async {
     final spawnSw = Stopwatch()..start();
     final svc = await _ensureService();
@@ -375,6 +422,8 @@ class VerovioEngraver {
       'pageMarginLeft': tight ? 0 : verovioSideMargin,
       'pageMarginRight': tight ? 0 : verovioSideMargin,
       'measureMinWidth': tight ? 1 : 15,
+      // Sent every time, like the rest: options are cumulative.
+      'font': fonts.music,
     };
     await svc.setOptionsJson(jsonEncode(options));
     final tOpts = sw.elapsedMilliseconds;
@@ -460,6 +509,7 @@ class VerovioEngraver {
       tabFingerLabels: tabFingerLabels,
       tabMode: tabMode,
       stripRepeatClefs: stripRepeatClefs,
+      textFont: fonts.text,
     );
     if (timingLogging) {
       debugPrint('[timing] engrave spawn=${spawnMs}ms vrv=${vrvMs}ms '
@@ -532,6 +582,7 @@ class VerovioEngraver {
     List<String>? tabFingerLabels,
     bool tabMode = false,
     bool stripRepeatClefs = true,
+    String? textFont,
   }) {
     // `svgBoundingBoxes` makes Verovio emit a `<g class="note bounding-box">`
     // beside every `<g class="note">`, and the hit map types an element by its
@@ -687,7 +738,7 @@ class VerovioEngraver {
     if (tabFingerLabels != null) {
       processedSvg = _swapTabFingerings(processedSvg, tabFingerLabels);
     }
-    processedSvg = resolveTextFont(processedSvg);
+    processedSvg = resolveTextFont(processedSvg, textFont: textFont);
     processedSvg = flattenForRenderer(processedSvg);
 
     return EngravedScore(
@@ -1114,9 +1165,12 @@ class VerovioEngraver {
   /// the family there is "Times New Roman", and Flutter has no `serif` generic
   /// on iOS. Putting the real family first fixes iOS and macOS; Android still
   /// falls through to `serif`.
-  static String resolveTextFont(String svg) => svg.replaceAll(
-      'font-family="Times, serif"',
-      'font-family="Times New Roman, Times, serif"');
+  ///
+  /// A [textFont] (a family the app bundles, [ScoreFonts.text]) goes in front
+  /// of those, so the text is drawn in it where it has the glyph.
+  static String resolveTextFont(String svg, {String? textFont}) =>
+      svg.replaceAll('font-family="Times, serif"',
+          'font-family="${textFont == null ? '' : '$textFont, '}Times New Roman, Times, serif"');
 
   /// Cuts Verovio's `svgBoundingBoxes` groups back out. They are all one of two
   /// shallow shapes — empty, or a single `<rect/>` — and none nests a `<g>`

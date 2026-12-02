@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart' hide Interval;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:score_view/score_view.dart' show ScoreFonts;
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/app_edition.dart';
@@ -56,6 +57,7 @@ class SettingsScreen extends ConsumerWidget {
                 for (final (s, label) in const [
                   (AppSkin.classic, 'Classic'),
                   (AppSkin.playful, 'Playful'),
+                  (AppSkin.handwritten, 'Handwritten'),
                 ]) ...[
                   if (s != AppSkin.classic) const SizedBox(width: 12),
                   Expanded(
@@ -75,7 +77,8 @@ class SettingsScreen extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
-              'Changes the look; the screens and controls stay the same.',
+              'Changes the look; the screens and controls stay the same. '
+              'Handwritten is Playful with the music written by hand.',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),
@@ -352,9 +355,11 @@ class _SkinTile extends StatelessWidget {
     final own = themeFor(skin);
     final scheme = own.colorScheme;
     final current = Theme.of(context).colorScheme;
-    final radius = skin == AppSkin.playful ? 10.0 : 4.0;
-    final second = skin == AppSkin.playful ? const Color(0xFF8BD3C7) : scheme.primary;
-    final first = skin == AppSkin.playful ? const Color(0xFFFFD166) : scheme.surface;
+    final playful = skin != AppSkin.classic;
+    final handwritten = skin == AppSkin.handwritten;
+    final radius = playful ? 10.0 : 4.0;
+    final second = playful ? const Color(0xFF8BD3C7) : scheme.primary;
+    final first = playful ? const Color(0xFFFFD166) : scheme.surface;
     return Semantics(
       button: true,
       selected: selected,
@@ -420,9 +425,21 @@ class _SkinTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 8),
-              Text(label,
-                  style: own.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.w700, color: current.onSurface)),
+              // Three tiles share an SE's width, so a long name shrinks.
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label,
+                    maxLines: 1,
+                    style: handwritten
+                        // In the score's own handwriting.
+                        ? TextStyle(
+                            fontFamily: ScoreFonts.handwritten.text,
+                            fontSize: 16,
+                            color: current.onSurface)
+                        : own.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w700,
+                            color: current.onSurface)),
+              ),
             ],
           ),
         ),

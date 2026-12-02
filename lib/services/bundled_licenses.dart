@@ -20,6 +20,8 @@ const bundledLicenseAssets = <(List<String>, String)>[
   (['GeneralUser GS'], 'assets/engine/licenses/generaluser_gs.txt'),
   // The Playful skin's typeface; SIL OFL 1.1 asks for it to travel with it.
   (['Nunito'], 'assets/engine/fonts/OFL.txt'),
+  // The Handwritten look's score text (Petaluma itself comes with Verovio).
+  (['Petaluma Script'], 'assets/engine/fonts/OFL-Petaluma.txt'),
   // The score engraver, its embedded libraries and its music fonts.
   (['Verovio'], 'assets/engine/licenses/verovio.txt'),
   (['ONNX Runtime'], 'assets/engine/licenses/onnxruntime.txt'),

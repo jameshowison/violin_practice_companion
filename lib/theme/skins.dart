@@ -9,7 +9,9 @@ import 'skin_style.dart';
 /// words) rides along as the [SkinStyle] extension.
 ThemeData themeFor(AppSkin skin) => switch (skin) {
       AppSkin.classic => classicTheme(),
-      AppSkin.playful => playfulTheme(),
+      // Handwritten is Playful's theme; only the score changes
+      // (scoreFontsProvider).
+      AppSkin.playful || AppSkin.handwritten => playfulTheme(),
     };
 
 /// iOS-flavoured Material: grouped grey behind white groups, a system-blue

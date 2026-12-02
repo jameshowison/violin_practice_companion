@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:score_view/score_view.dart' show ScoreFonts;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:violin_practice_companion/screens/settings_screen.dart';
 import 'package:violin_practice_companion/services/piece_display_prefs.dart';
@@ -60,6 +63,26 @@ void main() {
     expect(playful.colorScheme.primary, const Color(0xFF5B3FD6));
   });
 
+  test('Handwritten is Playful with the score in Petaluma', () async {
+    final c = await containerWith({});
+    expect(c.read(scoreFontsProvider), ScoreFonts.standard);
+    c.read(appSkinProvider.notifier).state = AppSkin.playful;
+    expect(c.read(scoreFontsProvider), ScoreFonts.standard);
+    c.read(appSkinProvider.notifier).state = AppSkin.handwritten;
+    expect(c.read(scoreFontsProvider), ScoreFonts.handwritten);
+    expect(ScoreFonts.handwritten.music, 'Petaluma');
+    expect(themeFor(AppSkin.handwritten).colorScheme.primary,
+        playfulTheme().colorScheme.primary);
+    await Future<void>.delayed(Duration.zero);
+    expect(prefs.getString(appSkinKey), 'handwritten');
+  });
+
+  test('the score text font is bundled under the name the SVG uses', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    expect(pubspec, contains('- family: ${ScoreFonts.handwritten.text}\n'));
+    expect(File('assets/engine/fonts/PetalumaScript.otf').existsSync(), isTrue);
+  });
+
   test('card text keeps 4.5:1 contrast on every card colour', () {
     final style = playfulTheme().extension<SkinStyle>()!;
     double lum(Color c) => c.computeLuminance();
@@ -88,7 +111,7 @@ void main() {
         ),
       ));
 
-      for (final to in ['playful', 'classic', 'playful']) {
+      for (final to in ['playful', 'handwritten', 'classic', 'playful']) {
         await tester.tap(find.byKey(ValueKey('skin_setting_$to')));
         await tester.pump(const Duration(milliseconds: 50)); // mid-animation
         await tester.pumpAndSettle();
