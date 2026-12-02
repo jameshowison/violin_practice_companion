@@ -6,17 +6,19 @@ import '../models/fingering_group_palette.dart';
 import '../models/recorder_fingering.dart';
 import '../services/fingering_annotation_builder.dart' show noteNameOf;
 import '../services/midi_generator.dart' show HighlightEvent;
+import '../services/instrument_setting.dart' show instrumentFeaturesProvider;
 import '../services/providers.dart';
 import '../services/wind_fingering.dart';
+import 'chord_melody_panel.dart';
 import 'hole_diagram.dart';
 
 /// The side panel's width, in logical pixels (the mockup's ~130pt).
 const double fingeringPanelWidth = 132;
 
-/// [child] (the score) with the fingering side panel on its right — in
-/// landscape, for an instrument with a fingering chart (the recorder, the
-/// Irish flute). For
-/// every other instrument, and in portrait, [child] exactly as it was.
+/// [child] (the score) with a side panel on its right, in landscape: the
+/// fingering chart's for a wind that has one (the recorder, the Irish
+/// flute), the chord-melody panel for the mandolin. For every other
+/// instrument, and in portrait, [child] exactly as it was.
 class FingeringPanelSlot extends ConsumerWidget {
   final Widget child;
 
@@ -32,29 +34,47 @@ class FingeringPanelSlot extends ConsumerWidget {
     required this.events,
   });
 
+  /// Whether a slot laid out in [constraints] shows its panel, for the
+  /// instrument with [panelWidth] ([sidePanelWidth]).
+  static bool showsPanel(BoxConstraints constraints, double panelWidth) =>
+      constraints.maxWidth > constraints.maxHeight &&
+      constraints.maxWidth >= panelWidth * 3.5;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final chart = ref.watch(instrumentProfileProvider).fingeringChart;
+    final width = ref.watch(sidePanelWidthProvider);
     // The strings never see the LayoutBuilder: their tree is untouched.
-    if (chart == null) return child;
+    if (width == null) return child;
     return LayoutBuilder(builder: (context, c) {
-      final landscape = c.maxWidth > c.maxHeight &&
-          c.maxWidth >= fingeringPanelWidth * 3.5;
-      if (!landscape) return child;
+      if (!showsPanel(c, width)) return child;
       return Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Expanded(child: child),
           SizedBox(
-            width: fingeringPanelWidth,
-            child: RecorderFingeringPanel(
-                chart: chart, highlight: highlight, events: events),
+            width: width,
+            child: chart != null
+                ? RecorderFingeringPanel(
+                    chart: chart, highlight: highlight, events: events)
+                : ChordMelodyPanel(highlight: highlight, events: events),
           ),
         ],
       );
     });
   }
 }
+
+/// The width of the instrument's side panel, or null when it has none.
+final sidePanelWidthProvider = Provider<double?>((ref) {
+  if (ref.watch(instrumentProfileProvider).fingeringChart != null) {
+    return fingeringPanelWidth;
+  }
+  if (ref.watch(instrumentFeaturesProvider).chordMelody) {
+    return chordMelodyPanelWidth;
+  }
+  return null;
+});
 
 /// The current note, big: its letter and register, the hole diagram with
 /// the holes that changed from the note before ringed, the change in words,

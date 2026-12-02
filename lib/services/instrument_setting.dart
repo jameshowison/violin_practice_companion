@@ -97,12 +97,18 @@ class InstrumentFeatures {
   /// `3H`, `0`) instead of frets: the fiddle (plan.md §8, 2.3).
   final bool fiddleDiagrams;
 
+  /// The chord-melody side panel in landscape: a chord or double stop under
+  /// each melody note, the melody on top (lib/widgets/chord_melody_panel.dart).
+  /// The mandolin's; the fiddle's comes later.
+  final bool chordMelody;
+
   const InstrumentFeatures({
     required this.tabView,
     required this.chords,
     this.stringFingering = true,
     this.stringTuner = true,
     this.fiddleDiagrams = false,
+    this.chordMelody = false,
   });
 
   factory InstrumentFeatures.of(InstrumentSet set) => switch (set) {
@@ -110,7 +116,8 @@ class InstrumentFeatures {
         tabView: false, chords: true, fiddleDiagrams: true),
     InstrumentSet.violin || InstrumentSet.viola || InstrumentSet.cello =>
       const InstrumentFeatures(tabView: false, chords: false),
-    InstrumentSet.mandolin => const InstrumentFeatures(tabView: true, chords: true),
+    InstrumentSet.mandolin =>
+      const InstrumentFeatures(tabView: true, chords: true, chordMelody: true),
     InstrumentSet.recorder || InstrumentSet.irishFlute =>
       const InstrumentFeatures(
         tabView: false, chords: false, stringFingering: false, stringTuner: false),

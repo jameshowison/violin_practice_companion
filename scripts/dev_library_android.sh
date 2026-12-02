@@ -19,7 +19,9 @@
 # uid can read once it is world-readable.
 
 ADB="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
-ANDROID_PKG="app.stringlings"   # the applicationId; iOS keeps name.howison.…
+# The applicationId; iOS keeps name.howison.…. Overridable to reach a copy
+# installed under the old id (ANDROID_PKG=name.howison.violinPracticeCompanion).
+ANDROID_PKG="${ANDROID_PKG:-app.stringlings}"
 # MainActivity's class stays in the Kotlin namespace, so `am start -n` needs it
 # in full: "$ANDROID_PKG/.MainActivity" would look in app.stringlings.
 ANDROID_ACTIVITY="name.howison.violinPracticeCompanion.MainActivity"

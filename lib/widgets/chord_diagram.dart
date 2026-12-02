@@ -32,6 +32,22 @@ class ChordDiagram extends StatelessWidget {
   final double width;
   final double height;
 
+  /// The string (0 G … 3 E, [ChordShape.frets]' order) playing the melody
+  /// in a chord melody: its dot is drawn in the theme's primary colour, so
+  /// the note you are reading stands out from the harmony under it.
+  final int? melodyString;
+
+  /// False to leave out the name above the grid, for a caller that labels
+  /// the shape itself (the chord-melody panel).
+  final bool showName;
+
+  /// Draw it as a stretch of fretboard, to keep the player oriented: always
+  /// at least the first seven frets, the inlay dots at the 5th and 7th, and
+  /// (with [fretNumbers]) each fret numbered along the top. The
+  /// chord-melody panel's, whose shapes reach up the neck.
+  final bool fretboard;
+  final bool fretNumbers;
+
   const ChordDiagram(
     this.shape, {
     super.key,
@@ -40,11 +56,21 @@ class ChordDiagram extends StatelessWidget {
     this.minorQuality = false,
     this.width = 140,
     this.height = 66,
+    this.melodyString,
+    this.showName = true,
+    this.fretboard = false,
+    this.fretNumbers = false,
   });
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.onSurface;
+    final scheme = Theme.of(context).colorScheme;
+    final color = scheme.onSurface;
+    final painter = _ChordDiagramPainter(shape, color, melodyString,
+        scheme.primary, fretboard, fretboard && fretNumbers);
+    if (!showName) {
+      return CustomPaint(size: Size(width, height), painter: painter);
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -63,7 +89,7 @@ class ChordDiagram extends StatelessWidget {
         const SizedBox(height: 6),
         CustomPaint(
           size: Size(width, height),
-          painter: _ChordDiagramPainter(shape, color),
+          painter: painter,
         ),
       ],
     );
@@ -73,8 +99,16 @@ class ChordDiagram extends StatelessWidget {
 class _ChordDiagramPainter extends CustomPainter {
   final ChordShape shape;
   final Color color;
+  final int? melodyString;
+  final Color melodyColor;
+  final bool fretboard;
+  final bool fretNumbers;
 
-  _ChordDiagramPainter(this.shape, this.color);
+  _ChordDiagramPainter(this.shape, this.color, this.melodyString,
+      this.melodyColor, this.fretboard, this.fretNumbers);
+
+  /// The frets a mandolin marks with an inlay dot, as far as a diagram goes.
+  static const _inlays = [5, 7, 10, 12];
 
   // Source frets are [G, D, A, E] (low→high); the diagram shows high→low
   // top→bottom, so display row r maps to source index (3 - r).
@@ -90,15 +124,19 @@ class _ChordDiagramPainter extends CustomPainter {
     const pad = 5.0;
     final left = gutter;
     final right = size.width - pad;
-    final top = pad;
+    // Room above the grid for the fret numbers.
+    final top = fretNumbers ? pad + 10 : pad;
     final bottom = size.height - pad;
     final rowGap = (bottom - top) / 3; // 4 strings → 3 gaps
     final labels = shape.labels;
     // A fiddle's grid is first position, the same seven places every time
     // (1L 1 2L 2 3 3H 4), so a shape sits where the hand does.
+    final natural = shape.maxFret <= 4 ? 4 : shape.maxFret - (shape.baseFret - 1);
     final cols = labels != null
         ? 7
-        : (shape.maxFret <= 4 ? 4 : shape.maxFret - (shape.baseFret - 1));
+        : fretboard
+            ? (natural < 7 ? 7 : natural)
+            : natural;
     final cellW = (right - left) / cols;
 
     final line = Paint()
@@ -116,10 +154,39 @@ class _ChordDiagramPainter extends CustomPainter {
       ..strokeWidth = 1.2
       ..style = PaintingStyle.stroke;
 
-    // String lines (horizontal).
+    // The inlay dots, under everything, between the middle two strings as
+    // on the neck.
+    if (fretboard && labels == null) {
+      final inlay = Paint()..color = color.withValues(alpha: 0.16);
+      for (final f in _inlays) {
+        final c = f - (shape.baseFret - 1);
+        if (c < 1 || c > cols) continue;
+        canvas.drawCircle(Offset(left + (c - 0.5) * cellW, top + 1.5 * rowGap),
+            (rowGap < cellW ? rowGap : cellW) * 0.26, inlay);
+      }
+    }
+    if (fretNumbers) {
+      for (var c = 1; c <= cols; c++) {
+        final f = c + shape.baseFret - 1;
+        _paintText(
+            canvas,
+            '$f',
+            8,
+            color.withValues(alpha: _inlays.contains(f) ? 0.75 : 0.45),
+            Offset(left + (c - 0.5) * cellW, pad + 3));
+      }
+    }
+
+    // String lines (horizontal); a string not played is faint, so the
+    // strings that sound read as the shape.
+    final unplayed = Paint()
+      ..color = color.withValues(alpha: 0.2)
+      ..strokeWidth = 1
+      ..style = PaintingStyle.stroke;
     for (int r = 0; r < 4; r++) {
       final y = top + r * rowGap;
-      canvas.drawLine(Offset(left, y), Offset(right, y), line);
+      final silent = labels == null && _fretForRow(r) == null;
+      canvas.drawLine(Offset(left, y), Offset(right, y), silent ? unplayed : line);
     }
     // Fret lines (vertical); leftmost is the thick nut when at base position 1.
     for (int c = 0; c <= cols; c++) {
@@ -144,18 +211,21 @@ class _ChordDiagramPainter extends CustomPainter {
       final y = top + r * rowGap;
       final f = _fretForRow(r);
       if (f == null) {
-        _paintText(canvas, '×', 12, color.withValues(alpha: 0.7),
+        _paintText(canvas, '×', 12, color.withValues(alpha: 0.4),
             Offset(left - 8, y));
         continue;
       }
+      final melody = melodyString == 3 - r;
       if (f == 0) {
-        canvas.drawCircle(Offset(left - 8, y), 3.2, open);
+        canvas.drawCircle(Offset(left - 8, y), 3.2,
+            melody ? (Paint()..color = melodyColor) : open);
         continue;
       }
       final rf = f - (shape.baseFret - 1); // fret within the visible window
       final cx = left + (rf - 0.5) * cellW;
       final radius = (rowGap < cellW ? rowGap : cellW) * 0.42;
-      canvas.drawCircle(Offset(cx, y), radius, dot);
+      canvas.drawCircle(
+          Offset(cx, y), radius, melody ? (Paint()..color = melodyColor) : dot);
       final finger = _fingerForRow(r);
       if (finger != null && finger > 0) {
         _paintText(canvas, '$finger', radius * 1.25,
@@ -227,5 +297,10 @@ class _ChordDiagramPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _ChordDiagramPainter old) =>
-      old.shape != shape || old.color != color;
+      old.shape != shape ||
+      old.color != color ||
+      old.melodyString != melodyString ||
+      old.melodyColor != melodyColor ||
+      old.fretboard != fretboard ||
+      old.fretNumbers != fretNumbers;
 }

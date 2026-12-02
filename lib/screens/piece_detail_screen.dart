@@ -72,6 +72,7 @@ import '../ui/stringlings/stringling_peekers.dart';
 import 'scan_photo_screen.dart';
 import '../debug/screenshot_mode.dart';
 import '../widgets/player_badge.dart';
+import '../widgets/chord_melody_panel.dart' show chordMelodyPanelWidth;
 import '../widgets/recorder_fingering_panel.dart';
 import '../models/fingering_group_palette.dart';
 import '../services/wind_fingering.dart' show NoteLaneDash, windLaneDashes;
@@ -946,9 +947,15 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                     // edit panel takes its place under the score.
                     const MeasureEditPanel()
                   else ...[
-                  if (displayMode == DisplayMode.staff ||
-                      displayMode == DisplayMode.staffFingering ||
-                      displayMode == DisplayMode.tab)
+                  // In landscape the mandolin's chords are in the side
+                  // panel instead (ChordMelodyPanel), so no footer too.
+                  if ((displayMode == DisplayMode.staff ||
+                          displayMode == DisplayMode.staffFingering ||
+                          displayMode == DisplayMode.tab) &&
+                      !(ref.watch(instrumentFeaturesProvider).chordMelody &&
+                          FingeringPanelSlot.showsPanel(
+                              BoxConstraints.loose(MediaQuery.sizeOf(context)),
+                              chordMelodyPanelWidth)))
                     const NewChordsBlock(),
                   // No section pills here: the minimap down the right-hand edge
                   // shows the same sections, unfolded and in proportion, and

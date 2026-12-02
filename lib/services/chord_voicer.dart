@@ -103,7 +103,7 @@ class ChordVoicer {
       if (hi - lo > 4) return null;
       // One finger per distinct fret, except that one finger can stop two
       // neighbouring strings at the same fret (a fifth).
-      if (_fingersNeeded(sounded) > 4) return null;
+      if (fingersNeeded(sounded) > 4) return null;
     }
 
     var score = 0.0;
@@ -116,7 +116,7 @@ class ChordVoicer {
       if (s.fret == 0) score += 0.6; // open strings ring and need no finger
       score -= s.fret * 0.15; // nearer the scroll is easier
     }
-    score -= _fingersNeeded(sounded) * 0.3;
+    score -= fingersNeeded(sounded) * 0.3;
     if (!allStrings) score += sounded.length * 0.2;
     return score;
   }
@@ -144,7 +144,9 @@ class ChordVoicer {
     return true;
   }
 
-  static int _fingersNeeded(List<({int string, int fret})> sounded) {
+  /// How many fingers [sounded] needs: one per stopped note, except that one
+  /// finger stops two neighbouring strings at the same fret (a fifth).
+  static int fingersNeeded(List<({int string, int fret})> sounded) {
     var fingers = 0;
     final stopped = [for (final s in sounded) if (s.fret > 0) s];
     for (var i = 0; i < stopped.length; i++) {
