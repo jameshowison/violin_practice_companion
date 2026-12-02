@@ -817,63 +817,100 @@ Phase 3 comes after Phase 2 so that chords transpose with the notes.
 
 ### Phase 4: Lyrics, editing and scanning together
 
-**Status (2026-12-01):** the editor is built, tested, and checked on
-`dev-iphone-se` and `dev-android`; scanning is next.
-- **Editor:** "Add lyrics…" / "Edit lyrics…" in the piece drawer opens a
-  screen per verse (`lib/screens/lyrics_editor_screen.dart`). The words are
-  typed or pasted in ABC's `w:` convention: `-` between syllables, `_`
-  holds a note, `*` leaves one unsung. A paste is split into syllables at
-  once ("Split syllables" does it on demand) by `Syllabifier`, a heuristic
-  with no bundled patterns, so the player sees and corrects every hyphen.
-  Below, each bar's notes with the syllable each gets: tap a syllable and
-  then a note, drag it, or nudge it ◀ ▶; the words after it follow, and
-  moved later the gap opens just before it. Save writes that verse's
-  `<lyric>`s only (`LyricXmlInjector.setVerse`); an empty box removes it.
+**Status (2026-12-01):** the editor (4.1) is built, tested, and checked on
+`dev-iphone-se` and `dev-android` (09ba511). The scan half (4.2–4.7) is
+planned below, after a first measurement (9faa465).
+
+**The approach for scans (decided 2026-12-01):** the scan only has to get
+the words into the editor's text box, one line per system. The player
+deletes what isn't lyrics (chord names, credits, dynamics) and the
+aligner the editor already uses lays out the rest. Extra text is easy to
+see and delete; a missing word is not, so the work goes into keeping the
+damage of one inside its system and pointing at where it is.
+
+4.1 **Editor (done).** "Add lyrics…" / "Edit lyrics…" in the piece drawer
+opens a screen per verse (`lib/screens/lyrics_editor_screen.dart`).
+- The words are typed or pasted in ABC's `w:` convention: `-` between
+  syllables, `_` holds a note, `*` leaves one unsung. A paste is split
+  into syllables at once ("Split syllables" does it on demand) by
+  `Syllabifier`, a heuristic with no bundled patterns, so the player sees
+  and corrects every hyphen.
+- Below, each bar's notes with the syllable each gets: tap a syllable and
+  then a note, drag it, or nudge it ◀ ▶. The words after it follow; moved
+  later, the gap opens just before it. Save writes that verse's `<lyric>`s
+  only (`LyricXmlInjector.setVerse`); an empty box removes the verse.
 - **Alignment** (`LyricAligner`, `musicxml_tools`): a monotone DP, one
   token to a note. Tied-into notes, rests and stacked notes are never
   slots. Starting a syllable on a note a slur carries on to costs; leaving
   a note unsung costs, less off the beat and for short notes. Notes after
   the text are free, so a verse typed in part lands at the start and plain
   words go one to a note. That is deliberate: taking a long text for the
-  whole verse and spreading it misplaced a verse that ends before the tune.
-  With the transcribers' `_` holds, the public-domain fixtures (Amazing
-  Grace, Will the Circle) land exactly; without them, a melisma no slur
-  marks has to be nudged (`test/lyrics_editor_align_test.dart`).
+  whole verse and spreading it misplaced a verse that ends before the
+  tune. With the transcribers' `_` holds, the public-domain fixtures
+  (Amazing Grace, Will the Circle) land exactly; without them, a melisma
+  no slur marks has to be nudged (`test/lyrics_editor_align_test.dart`).
 - Works on the source score, so a transposed view's edits need no mapping.
-- **Scan, first measurement** (`integration_test/lyric_ocr_probe_test.dart`,
-  on `dev-iphone-se`, counts only): TextReader over the whole page, lines
-  kept when they sit just under a staff, scored against the spike's keys
-  as syllables in order. Clean pages: Sourwood, Single Girl and Wagoner's
-  Lad 100%, Barbara Allen 94%, Gundagai 77%, Frog 58%; 0.6–1.3 s a page.
-  Every page also picks up extra text under a staff (5–54 syllables:
-  chord names, credits, dynamics), and a piano-vocal page (two staves a
-  system, lyrics between them, chords above) needs the system, not the
-  staff, as the unit. **Treble/bass systems are out of scope for lyrics
-  (decided 2026-12-01):** homr_flutter reads every staff alone and joins
-  them as one melody (no brace or grand-staff detection; its
-  integration doc lists that as out of scope), so a piano-vocal page's
-  music is already wrong before its words. Lyrics scanning targets one
-  staff per system; grand staff is OMR future work, under "Later".
-  Next: classify lines per system as the spike did,
-  align per system with `LyricAligner` (`LyricSlot.systemStart`), offer
-  the result in the editor, and only then try phone photos.
 
+**Measured (9faa465)** with `integration_test/lyric_ocr_probe_test.dart`
+on `dev-iphone-se`, counts only: TextReader over the whole page, lines
+kept when they sit just under a staff, scored against the spike's keys as
+syllables in order. Sourwood, Single Girl and Wagoner's Lad 100%, Barbara
+Allen 94%, Gundagai 77%, Frog 58%; 0.6–1.3 s a page. Every page also
+picks up extra text under a staff (5–54 syllables).
 
-- **Model:** MusicXML `<lyric>` per note, with verses. The measure editor
-  already warns when lyrics move (`measure_edit_panel.dart:115`).
-- **Editor:** paste or type the words. The app splits them into syllables
-  (a hyphenation helper the player can override) and suggests an alignment:
-  one syllable per note, held across ties, and across slurs as melisma.
-  The player fixes it by dragging a syllable to another note or nudging
-  it. The editor is for both adding and correcting lyrics.
-- **Scan:** read the lyric lines under each system with homr_flutter's
-  `TextReader` (PaddleOCR, already on both platforms), using the spike's
-  method (`docs/lyrics_from_scans.md`: 96% syllable-exact on clean pages).
-  The result goes into the same alignment as a suggestion. Phone photos are
-  the untested input; measure them first.
-- **Copyright:** lyrics stay on the device. Tests use public-domain or
-  synthetic words, and the evaluation prints metrics only.
-- This also opens `plan.md` §1.1's "Lyrics" lead-in signal.
+**Out of scope: treble/bass systems** (decided 2026-12-01). homr_flutter
+reads every staff alone and joins them as one melody (no brace or
+grand-staff detection), so a piano-vocal page's music is wrong before its
+words. Lyrics scanning targets one staff per system; grand staff is OMR
+future work (Later). The Ballgame page in the restricted checkout
+(`omr_eval/lyrics/`) is the example to keep for then.
+
+4.2 **Staff positions from homr_flutter.** `recognise()` returns MusicXML
+only; the staves it found (lines, crop regions) stay inside the
+orchestrator. Return each staff's top and bottom (normalised to the page)
+with the MusicXML, so OCR lines are matched to the staves homr actually
+read, with no second staff search in the app. A package change: tag and
+bump the pin (CLAUDE.md, "homr_flutter dependency").
+
+4.3 **Lyric lines per system and verse.** Read the bands between staves
+with `TextReader` (by region, not the whole page). A line is lyrics when
+a staff is the first thing above it, as in the spike; lines stacked close
+under one system and spanning it are verses 1, 2, …. Text with staff
+lines through it is noteheads misread and is dropped. Plain stanzas
+printed after the music are left out (later: offer them as extra verses).
+
+4.4 **Clean up the OCR's habits** before the text reaches the box:
+- spaced hyphens ("pea - nuts") joined into `pea-nuts`; today `LyricText`
+  drops a lone `-`, splitting the word;
+- a printed extender line becomes a `_` hold;
+- the spike's repairs: a bullet read as a hyphen, a verse number ("1.")
+  kept on the first syllable, look-alike glyphs.
+
+4.5 **Line breaks are system breaks.** The scan fills the box with one
+line of text per system. While the number of lines matches the piece's
+systems, the aligner starts each line on its system's first note
+(`LyricSlot.systemStart`), so a missing or extra word moves only its own
+line (the spike: 96% per system against 56% as one stream). A soft rule:
+once lines are joined or deleted and the counts differ, it falls back to
+the plain layout. Typed lyrics are unaffected: they have no system map.
+
+4.6 **Point at the gaps.** A line with fewer syllables than its system
+has notes, beyond what its slurs and ties explain, is marked ("2 short")
+in the editor, since OCR drops one-letter words ("I", "a") silently.
+Later, if needed: the spike's "?" placeholders found from ink gaps.
+
+4.7 **Wire it into the scan flow.** After `scan()` in
+`lib/screens/scan_screen.dart`, with the page crops in hand: read the
+lyrics, write them as a suggestion, and open the editor on verse 1. No
+lyrics found: the scan comes out as it does today. Then measure phone
+photos (`lyrics_eval/print_for_photos.pdf` printed and photographed),
+and the time on `dev-android-low` and PaperT. Parity: the same Dart path
+on both platforms, checked on `dev-iphone-se` and `dev-android`.
+
+**Copyright:** lyrics stay on the device. Tests use public-domain or
+synthetic words, and evaluations print metrics only.
+
+This also opens §1.1's "Lyrics" lead-in signal.
 
 ### Phase 5: Exercises, generated per instrument
 
