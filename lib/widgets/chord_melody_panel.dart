@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/chord_analysis.dart';
 import '../services/chord_melody.dart';
 import '../services/chord_melody_providers.dart';
 import '../services/fingering_annotation_builder.dart' show noteNameOf;
@@ -10,6 +11,7 @@ import '../services/providers.dart';
 import '../services/wind_fingering.dart';
 import '../ui/adaptive/adaptive.dart' show appSelectionHaptic;
 import 'chord_diagram.dart';
+import 'chord_swatch.dart';
 
 /// The chord-melody panel's width, in logical pixels.
 const double chordMelodyPanelWidth = 170;
@@ -142,19 +144,27 @@ class _PanelBody extends ConsumerWidget {
             Text(picked ? 'YOUR PICK' : 'SUGGESTED · EASIEST',
                 style: label?.copyWith(
                     color: scheme.primary, fontWeight: FontWeight.w700)),
-            Text.rich(
-              TextSpan(children: [
-                TextSpan(
-                    text: chosen.chord ?? '',
-                    style: const TextStyle(fontWeight: FontWeight.w700)),
-                if (_detail(chosen, choices.inEffect) case final d?)
-                  TextSpan(
-                      text: '  $d',
-                      style: theme.textTheme.labelSmall?.copyWith(color: muted)),
-              ]),
-              key: const ValueKey('chord_melody_chord'),
-              style: theme.textTheme.titleSmall,
-            ),
+            const SizedBox(height: 2),
+            Row(children: [
+              if (chosen.chord case final c?)
+                Flexible(
+                  flex: 0,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: ChordNamePill(c,
+                        key: const ValueKey('chord_melody_chord')),
+                  ),
+                ),
+              if (_detail(chosen, choices.inEffect) case final d?)
+                Flexible(
+                  child: Padding(
+                    padding: const EdgeInsets.only(left: 6),
+                    child: Text(d,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.labelSmall?.copyWith(color: muted)),
+                  ),
+                ),
+            ]),
             const SizedBox(height: 4),
             LayoutBuilder(
               builder: (context, c) => ChordDiagram(
@@ -294,9 +304,17 @@ class _Alternative extends StatelessWidget {
                 melodyString: voicing.melodyString,
                 showName: false,
                 fretboard: true),
-            Text(voicing.isDoubleStop ? '$name ·2' : name,
-                style: theme.textTheme.labelSmall
-                    ?.copyWith(fontWeight: FontWeight.w600, fontSize: 10)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                if (voicing.chord case final c?) ChordNamePill(c, height: 15),
+                if (voicing.isDoubleStop)
+                  Text(' ·2',
+                      style: theme.textTheme.labelSmall
+                          ?.copyWith(fontWeight: FontWeight.w600, fontSize: 10)),
+              ]),
+            ),
           ]),
         ),
       ),
@@ -329,19 +347,18 @@ class _NextSpot extends ConsumerWidget {
       padding: const EdgeInsets.only(top: 5),
       child: Row(children: [
         Expanded(
-          child: Text.rich(
-            n == null
-                ? const TextSpan(text: 'Last chord')
-                : TextSpan(children: [
-                    const TextSpan(text: 'Next chord\n'),
-                    TextSpan(text: 'bar ${n.measureNumber} · '),
-                    TextSpan(
-                        text: v?.chord ?? '—',
-                        style: TextStyle(
-                            color: scheme.onSurface,
-                            fontWeight: FontWeight.w700)),
-                  ]),
-            style: theme.textTheme.labelSmall?.copyWith(color: muted),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(n == null ? 'Last chord' : 'Next chord · bar ${n.measureNumber}',
+                  style: theme.textTheme.labelSmall?.copyWith(color: muted)),
+              if (v?.chord case final c?) ...[
+                const SizedBox(height: 2),
+                FittedBox(
+                    fit: BoxFit.scaleDown, child: ChordNamePill(c, height: 16)),
+              ],
+            ],
           ),
         ),
         if (v != null)
@@ -352,6 +369,35 @@ class _NextSpot extends ConsumerWidget {
               showName: false,
                 fretboard: true),
       ]),
+    );
+  }
+}
+
+/// A chord's name as the staff's chord lane and the "New chords" footer
+/// write it: the degree-primary pill (`V (E)`) in the degree's colour
+/// ([ChordAnalysis]), so a shape in the panel reads as the same chord as
+/// its bar on the staff. A chord outside the key gets the plain pill.
+class ChordNamePill extends ConsumerWidget {
+  final String chord;
+  final double height;
+
+  const ChordNamePill(this.chord, {super.key, this.height = 22});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final parsed = ref.watch(parsedPieceProvider).valueOrNull;
+    final a = parsed == null
+        ? null
+        : ChordAnalysis.analyze(
+            keyFifths: parsed.keyFifths,
+            keyMode: parsed.keyMode,
+            chordName: chord,
+          );
+    return ChordPill(
+      label: a == null ? chord : '${a.roman} ($chord)',
+      degree: a?.degreeIndex,
+      minor: a?.minorQuality ?? false,
+      height: height,
     );
   }
 }

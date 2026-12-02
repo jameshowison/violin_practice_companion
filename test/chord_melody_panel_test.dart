@@ -9,6 +9,7 @@ import 'package:violin_practice_companion/services/midi_generator.dart';
 import 'package:violin_practice_companion/services/piece_display_prefs.dart';
 import 'package:violin_practice_companion/services/providers.dart';
 import 'package:violin_practice_companion/widgets/chord_diagram.dart';
+import 'package:violin_practice_companion/widgets/chord_melody_panel.dart';
 import 'package:violin_practice_companion/widgets/recorder_fingering_panel.dart';
 
 String _n(String step, int octave, {int alter = 0, String type = 'quarter', int d = 1}) =>
@@ -75,7 +76,9 @@ void main() {
       expect(_text(tester, 'chord_melody_note'), 'A');
       expect(find.byKey(const ValueKey('chord_melody_spot')), findsOneWidget);
       expect(find.text('SUGGESTED · EASIEST'), findsOneWidget);
-      expect(_text(tester, 'chord_melody_chord'), startsWith('D'));
+      // The footer's pill: degree first, in the degree's colour.
+      expect(tester.widget<ChordNamePill>(find.byKey(const ValueKey('chord_melody_chord'))).chord, 'D');
+      expect(find.text('I (D)'), findsWidgets);
       expect(find.byKey(const ValueKey('chord_melody_next')), findsOneWidget);
       expect(find.textContaining('bar 2'), findsOneWidget);
       expect(tester.takeException(), isNull);
