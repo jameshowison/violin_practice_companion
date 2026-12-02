@@ -760,6 +760,51 @@ palette of diagrams, and remember the choice per piece and per chord.
 **Open decision:** whether chords also sound in the rendered score (a
 strummed or block part), or stay visual only.
 
+2.5 **Research the chord suggestions (to do, raised 2026-12-02).** The
+owner asked for this after trying the chord-melody panel on Cold Frosty
+Morning. The tune has no chords of its own, so the panel leads with
+2.2's suggestions, and they read as wrong: the opening E is shown under a
+C chord. The owner has said this is partly a matter of style, and wasn't
+sure how the suggester decides. Work it out, then improve it.
+
+- **How it decides today** (`ChordSuggester`,
+  `packages/musicxml_tools/.../chord_suggester.dart`). It takes the key
+  from the signature and `keyMode`, and offers only that key's I, IV, V,
+  V7 and ♭VII, then vi and ii. vi and ii win only by a 30% margin. For each
+  bar it picks the chord whose tones cover the most melody duration, and
+  splits the bar in half when the halves fit 15% better apart. It leans to
+  I in the first and last bars.
+- **What goes wrong on Cold Frosty Morning** (measured 2026-12-02, dev
+  library `scanned_pieces/cold_frosty_morning_….musicxml`). The signature
+  is one sharp and the parser reads it as G major, but the tune ends on
+  A: it is modal (A dorian or A minor), as many old-time tunes are. The
+  suggester gives `1:C 1:D 2:D7 2:C 3:G 5:C 5:D 6:D7 6:C …`. That is half
+  a bar per chord almost everywhere, mostly C and D, and never Am, which
+  is presumably the tonic. The margins that keep a major-key tune to
+  three chords are what keep the minor chords out here.
+- **Research:**
+  1. Look up the usual chords for Cold Frosty Morning in old-time and
+     fiddle-tune sources, and compare bar by bar. Do the same for a few
+     other modal tunes (dorian and mixolydian ones).
+  2. Read how others suggest chords: harmonization rules for folk and
+     fiddle tunes, and chord-tone coverage against the strong beats.
+  3. Decide how to find the mode from the melody (final note, tonic
+     emphasis, the notes the tune uses) rather than trust a signature
+     that only says "one sharp".
+- **Likely changes:**
+  - detect the mode, and offer that mode's chords (for A dorian: Am, G,
+    D, Em, and C);
+  - weight strong beats and long notes above passing notes;
+  - make the half-bar split rarer in quick tunes (2/2 and reels);
+  - keep the bundled tunes' agreement figures from 2.2 as a regression
+    test (Lightly Row 16/16, Old Joe Clark 14/18), and add any tune whose
+    accepted chords are found as a fixture. Restricted material stays out
+    of the repo: chords are facts, but a transcription isn't.
+- **Why it matters beyond suggestions:** the chord-melody panel
+  (`lib/services/chord_melody.dart`) leads with the chord in effect.
+  Better suggestions therefore mean better default shapes for every piece
+  without written chords.
+
 ### Phase 3: Transpose by key
 
 **Status, 2026-12-01: done** on `dev-iphone-se` and `dev-android`.
