@@ -99,8 +99,9 @@ class ThanksScreen extends StatelessWidget {
             ),
             ('Nunito', 'the Playful typeface (SIL Open Font License)'),
             (
-              'Petaluma',
-              'the Handwritten score, by Steinberg (SIL Open Font License)'
+              'Petaluma and Comic Neue',
+              'the Handwritten score: music by Steinberg, words by Craig '
+                  'Rozynski (SIL Open Font License)'
             ),
             ('Flutter', 'and the many open-source Dart packages listed below'),
             ('Claude Code', 'by Anthropic, which helped write the code'),

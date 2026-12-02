@@ -1057,23 +1057,34 @@ the existing look choices and switches the score to Verovio's bundled
 Petaluma font (SIL OFL), plus a friendly text font. Anything more
 cartoonish comes later and gets mocked in an artifact first.
 **Done (2026-12-02):** `AppSkin.handwritten`, the third tile in
-Settings ▸ Appearance ("Handwritten", its name set in the font). The theme
-is Playful's; only the score changes, through `scoreFontsProvider` →
-`ScoreFonts.handwritten`, which the staff view and the title bar's preamble
-pass to `VerovioEngraver.engrave` (`font` option; keyed in the memory and
-disk caches and in the staff view's calibration, since Petaluma's bars are
-wider). The text font is Steinberg's companion **Petaluma Script** (SIL
-OFL, `assets/engine/fonts/`), written into the SVG ahead of Times. Verovio
-still spaces text with Times metrics; Petaluma Script's widths are close
-(lowercase ~5% wider), so lyrics are not yet checked on a device. The
-app's own score text (fingering chips, chord and name rows) stays in the
-UI font; the volta "1."/"2." follow the text font. Print keeps the standard
-fonts. Verovio's `handwrittenFont` option is set for Petaluma: its
-time-signature digits are twice Leipzig's height, so without it a 4/4 or
-3/4 overlapped into one glyph (found while mocking the cartoony looks).
-The more cartoony looks are mocked in the "Cartoony score looks" canvas
-artifact; option 2 (roughened Petaluma) with stringlings on the fingering
-row is the one being explored.
+Settings ▸ Appearance ("Handwritten", its name set in the score's text
+font). The theme is Playful's; the score changes through
+`scoreFontsProvider` → `ScoreFonts.handwritten`, which the staff view and
+the title bar's preamble pass to `VerovioEngraver.engrave` (keyed in the
+memory and disk caches and in the staff view's calibration, since
+Petaluma's bars are wider):
+
+- **Petaluma** for the music (`font`), with Verovio's `handwrittenFont`
+  set: its time-signature digits are twice Leipzig's height, so without it
+  a 4/4 or 3/4 overlapped into one glyph.
+- **Rough lines** (`ScoreFonts.rough`, `VerovioEngraver.roughenLines`):
+  staff and ledger lines 1.8× thicker and gently wavy (~4% of a space),
+  stems and barlines 1.7×, round ends. Seeded by each line's coordinates,
+  so an engrave is reproducible.
+- **Comic Neue** for words (SIL OFL, `assets/engine/fonts/`), written into
+  the SVG ahead of Times. Its lowercase is within 2% of Times' width,
+  which Verovio spaces lyrics by; lyrics are not yet checked on a device.
+- **A stringling for every open string** in the fingering row's underline
+  style (`openStringStringlingsProvider`, `_FingeringLanePainter`): the
+  "0" is drawn as the icon's peeker over its string's rule, and a rule
+  always reaches 1.3 head-widths past its stringlings. Wider than a digit,
+  so on very tight lines the row's first-come guard drops a neighbour more
+  often. The chips style is unchanged.
+
+The app's other score text (fingering digits, chord and name rows) stays
+in the UI font; the volta "1."/"2." follow the text font. Print keeps the
+standard look. Chosen from the "Cartoony score looks" canvas artifact
+(option 2b); Petaluma Script, the first text font, was replaced.
 
 ### Phase 7: Scanning engine
 

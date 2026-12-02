@@ -27,7 +27,7 @@ import 'staff_zoom.dart'
 /// Times metrics, so pick one about Times' width or lyrics run together.
 @immutable
 class ScoreFonts {
-  const ScoreFonts({this.music = 'Leipzig', this.text});
+  const ScoreFonts({this.music = 'Leipzig', this.text, this.rough = false});
 
   /// A music font Verovio bundles (Leipzig, Bravura, Gootville, Leland,
   /// Petaluma).
@@ -36,13 +36,17 @@ class ScoreFonts {
   /// A font family the app bundles, or null for Times.
   final String? text;
 
+  /// Lines drawn as if by hand ([VerovioEngraver.roughenLines]): staff and
+  /// ledger lines thicker and slightly wavy, stems and barlines heavier.
+  final bool rough;
+
   /// Verovio's own: Leipzig, with Times for text.
   static const standard = ScoreFonts();
 
-  /// Petaluma, Verovio's handwritten music font, with its companion text
-  /// font (both SIL OFL; Petaluma Script is bundled by the app).
+  /// Petaluma, Verovio's handwritten music font, with rough lines and
+  /// Comic Neue for words (both SIL OFL; Comic Neue is bundled by the app).
   static const handwritten =
-      ScoreFonts(music: 'Petaluma', text: 'Petaluma Script');
+      ScoreFonts(music: 'Petaluma', text: 'Comic Neue', rough: true);
 
   /// Whether Verovio must treat [music] as a handwritten font
   /// (`handwrittenFont`). Petaluma's time-signature digits are about twice
@@ -53,17 +57,22 @@ class ScoreFonts {
 
   /// The cache key's term: empty for [standard], so its entries outlive this.
   /// `2`: since [handwrittenMusic], so engraves with overlapped digits miss.
-  String get keyTerm => this == standard ? '' : 'f2$music:${text ?? ''}|';
+  String get keyTerm =>
+      this == standard ? '' : 'f2$music:${text ?? ''}${rough ? ':r' : ''}|';
 
   @override
   bool operator ==(Object other) =>
-      other is ScoreFonts && other.music == music && other.text == text;
+      other is ScoreFonts &&
+      other.music == music &&
+      other.text == text &&
+      other.rough == rough;
 
   @override
-  int get hashCode => Object.hash(music, text);
+  int get hashCode => Object.hash(music, text, rough);
 
   @override
-  String toString() => 'ScoreFonts($music, ${text ?? 'Times'})';
+  String toString() =>
+      'ScoreFonts($music, ${text ?? 'Times'}${rough ? ', rough' : ''})';
 }
 
 /// Native staff engraving via the Verovio toolkit (FFI worker isolate).
@@ -519,6 +528,7 @@ class VerovioEngraver {
       tabMode: tabMode,
       stripRepeatClefs: stripRepeatClefs,
       textFont: fonts.text,
+      rough: fonts.rough,
     );
     if (timingLogging) {
       debugPrint('[timing] engrave spawn=${spawnMs}ms vrv=${vrvMs}ms '
@@ -592,6 +602,7 @@ class VerovioEngraver {
     bool tabMode = false,
     bool stripRepeatClefs = true,
     String? textFont,
+    bool rough = false,
   }) {
     // `svgBoundingBoxes` makes Verovio emit a `<g class="note bounding-box">`
     // beside every `<g class="note">`, and the hit map types an element by its
@@ -748,6 +759,7 @@ class VerovioEngraver {
       processedSvg = _swapTabFingerings(processedSvg, tabFingerLabels);
     }
     processedSvg = resolveTextFont(processedSvg, textFont: textFont);
+    if (rough) processedSvg = roughenLines(processedSvg);
     processedSvg = flattenForRenderer(processedSvg);
 
     return EngravedScore(
@@ -1180,6 +1192,65 @@ class VerovioEngraver {
   static String resolveTextFont(String svg, {String? textFont}) =>
       svg.replaceAll('font-family="Times, serif"',
           'font-family="${textFont == null ? '' : '$textFont, '}Times New Roman, Times, serif"');
+
+  /// Every straight line Verovio draws, `<path d="M x1 y1 L x2 y2"
+  /// stroke-width="w"/>`: staff and ledger lines (horizontal), stems and
+  /// barlines (vertical), hairpins (neither).
+  static final _straightLine = RegExp(
+      r'<path d="M(-?[\d.]+) (-?[\d.]+) L(-?[\d.]+) (-?[\d.]+)" '
+      r'stroke-width="([\d.]+)"\s*/>');
+
+  /// The Handwritten look's lines ([ScoreFonts.rough]): horizontal ones
+  /// (staff and ledger lines) 1.8× thicker and gently wavy, vertical ones
+  /// (stems, barlines) 1.7× thicker, all with round ends. The wave is a few
+  /// percent of a staff space, so everything placed off Verovio's geometry
+  /// (the highlight, the selection, the rows above) still lines up. It is
+  /// seeded by the line's own coordinates, so an engrave always comes out the
+  /// same, and the disk cache holds what a fresh engrave would draw.
+  static String roughenLines(String svg) =>
+      svg.replaceAllMapped(_straightLine, (m) {
+        final x1 = double.parse(m[1]!), y1 = double.parse(m[2]!);
+        final x2 = double.parse(m[3]!), y2 = double.parse(m[4]!);
+        final w = double.parse(m[5]!);
+        String r(double v) => v.toStringAsFixed(1);
+        if (y1 == y2 && x2 != x1) {
+          return '<path d="${_wavy(x1, x2, y1)}" fill="none" '
+              'stroke-width="${r(w * 1.8)}" stroke-linecap="round" />';
+        }
+        if (x1 == x2) {
+          return '<path d="M${r(x1)} ${r(y1)} L${r(x2)} ${r(y2)}" '
+              'stroke-width="${r(w * 1.7)}" stroke-linecap="round" />';
+        }
+        return m[0]!;
+      });
+
+  /// A horizontal line from [x1] to [x2] at [y] as a chain of quadratic
+  /// curves, wandering by about 7 units (4% of Verovio's 180-unit staff
+  /// space) on a slow wave plus a little noise.
+  static String _wavy(double x1, double x2, double y) {
+    final rnd = math.Random((x1 * 31 + y * 17 + x2).round());
+    const amp = 7.0;
+    final n = math.max(2, ((x2 - x1) / 260).round());
+    final phase = rnd.nextDouble() * 2 * math.pi;
+    final pts = [
+      for (var i = 0; i <= n; i++)
+        (
+          x: x1 + (x2 - x1) * i / n,
+          y: i == 0 || i == n
+              ? y
+              : y + amp * math.sin(phase + i * 0.9) +
+                  (rnd.nextDouble() * 2 - 1) * amp * 0.5,
+        ),
+    ];
+    String r(double v) => v.toStringAsFixed(1);
+    final b = StringBuffer('M${r(pts[0].x)} ${r(pts[0].y)}');
+    for (var i = 1; i < pts.length; i++) {
+      final a = pts[i - 1], c = pts[i];
+      b.write(' Q${r((a.x + c.x) / 2)} ${r(a.y + (c.y - a.y) * 1.4)} '
+          '${r(c.x)} ${r(c.y)}');
+    }
+    return b.toString();
+  }
 
   /// Cuts Verovio's `svgBoundingBoxes` groups back out. They are all one of two
   /// shallow shapes — empty, or a single `<rect/>` — and none nests a `<g>`

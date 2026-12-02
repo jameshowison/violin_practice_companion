@@ -14,10 +14,17 @@ enum AppSkin {
   /// shapes, colourful cards, friendlier words.
   playful,
 
-  /// Playful, with the score handwritten: Verovio's Petaluma music font and
-  /// its companion text font, Petaluma Script ([ScoreFonts.handwritten]).
+  /// Playful, with the score handwritten: Verovio's Petaluma music font,
+  /// rough lines and Comic Neue words ([ScoreFonts.handwritten]), and a
+  /// stringling for every open string in the fingering row
+  /// ([openStringStringlingsProvider]).
   handwritten,
 }
+
+/// Whether the fingering row draws each open string ("0") as a stringling
+/// peeking over its string's rule, as on the app icon: the Handwritten look.
+final openStringStringlingsProvider = Provider<bool>(
+    (ref) => ref.watch(appSkinProvider) == AppSkin.handwritten);
 
 /// The fonts the score is engraved in, by the look: only Handwritten
 /// changes them. Everything that engraves a score for the screen watches

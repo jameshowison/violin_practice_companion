@@ -89,7 +89,7 @@ void main() {
       }
     }
     expect(names, containsAll(['Stringlings', 'homr', 'OpenSheetMusicDisplay',
-        'abcjs', 'GeneralUser GS', 'Nunito', 'Petaluma Script', 'Verovio',
+        'abcjs', 'GeneralUser GS', 'Nunito', 'Comic Neue', 'Verovio',
         'ONNX Runtime',
         'iOS libraries (CocoaPods)', 'Android libraries']));
     // The GPL travels with the app's own entry, not just a link to it.

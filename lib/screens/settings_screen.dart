@@ -78,7 +78,8 @@ class SettingsScreen extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(
               'Changes the look; the screens and controls stay the same. '
-              'Handwritten is Playful with the music written by hand.',
+              'Handwritten is Playful with the music written by hand, and a '
+              'stringling on every open string.',
               style: theme.textTheme.bodySmall
                   ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
             ),

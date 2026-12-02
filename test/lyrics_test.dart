@@ -277,7 +277,7 @@ void main() {
     expect(
       VerovioEngraver.resolveTextFont('<text font-family="Times, serif">',
           textFont: ScoreFonts.handwritten.text),
-      '<text font-family="Petaluma Script, Times New Roman, Times, serif">',
+      '<text font-family="Comic Neue, Times New Roman, Times, serif">',
     );
   });
 

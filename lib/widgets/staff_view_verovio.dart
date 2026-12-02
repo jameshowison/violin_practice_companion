@@ -15,7 +15,10 @@ import '../services/midi_generator.dart';
 import '../services/playback_service_base.dart' show PlaybackState;
 import '../services/providers.dart';
 import '../services/wind_fingering.dart' show NoteLaneDash;
-import '../theme/app_skin.dart' show scoreFontsProvider;
+import '../theme/app_skin.dart'
+    show openStringStringlingsProvider, scoreFontsProvider;
+import '../ui/splash/stringlings_art.g.dart'
+    show kStringlingsEyeWhite, kStringlingsPupil;
 import 'package:score_view/score_view.dart';
 import 'chord_swatch.dart';
 import 'measure_drag_select.dart';
@@ -1599,6 +1602,8 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
                               strings: ref
                                   .watch(instrumentProfileProvider)
                                   .strings,
+                              stringlings:
+                                  ref.watch(openStringStringlingsProvider),
                             ),
                           ),
                         ),
@@ -2257,11 +2262,18 @@ class _FingeringLanePainter extends CustomPainter {
     this.monochromeRules = false,
     this.withNameRow = false,
     this.strings = const ['G', 'D', 'A', 'E'],
+    this.stringlings = false,
   });
 
   final EngravedScore score;
   final double scale;
   final List<FingeringAnnotation> annotations;
+
+  /// The Handwritten look: in [StringColourStyle.underline], each open string
+  /// ("0") is a stringling peeking over its string's rule instead of a digit,
+  /// as on the app icon, and a rule always reaches past its stringlings so
+  /// the colour still names the string. See [_paintStringling].
+  final bool stringlings;
 
   /// The instrument's open strings, lowest first: the order the underline
   /// stagger climbs in.
@@ -2405,12 +2417,21 @@ class _FingeringLanePainter extends CustomPainter {
         final bottom = channel.bottom - _lift(run.string, channelH);
         // A hairline off each end, so two runs that meet at a string change read
         // as two rules rather than one that changes colour mid-stroke.
-        final rect = Rect.fromLTRB(
+        var rect = Rect.fromLTRB(
           e.left * scale + _runGap,
           bottom - h,
           e.right * scale - _runGap,
           bottom,
         );
+        // Past any stringling on this stretch of the run, on both sides.
+        if (stringlings) {
+          final reach = _stringlingSize(channel).reach;
+          for (final cx in _openStringXs(e.line, run.string)) {
+            if (cx < e.left - 1 || cx > e.right + 1) continue;
+            rect = Rect.fromLTRB(math.min(rect.left, cx * scale - reach),
+                rect.top, math.max(rect.right, cx * scale + reach), rect.bottom);
+          }
+        }
         if (rect.width <= 0) continue;
         // Rounded only at the run's true ends; a wrap onto the next system is
         // square-cut so it reads as "carries on". Same convention as the chord
@@ -2473,6 +2494,15 @@ class _FingeringLanePainter extends CustomPainter {
     var prevRight = double.negativeInfinity;
     for (final item in items) {
       final baseline = floor - _lift(item.a.string, channel.height);
+      if (stringlings && _isOpenString(item.a)) {
+        final size = _stringlingSize(channel);
+        final left = item.cx * scale - size.rx;
+        if (left < prevRight + gap) continue;
+        prevRight = item.cx * scale + size.rx;
+        final ruleBottom = channel.bottom - _lift(item.a.string, channel.height);
+        _paintStringling(canvas, item.cx * scale, ruleBottom - size.ruleH, size);
+        continue;
+      }
       final tp = TextPainter(
         text: TextSpan(
           text: item.a.label,
@@ -2493,6 +2523,76 @@ class _FingeringLanePainter extends CustomPainter {
       if (left < prevRight + gap) continue;
       prevRight = left + tp.width;
       tp.paint(canvas, Offset(left, baseline - tp.height));
+    }
+  }
+
+  static bool _isOpenString(FingeringAnnotation a) =>
+      a.label == '0' && a.string != null;
+
+  /// The x (viewBox) of each open-string stringling on system [line] played
+  /// on [string].
+  Iterable<double> _openStringXs(int line, String string) sync* {
+    for (final a in annotations) {
+      if (!_isOpenString(a) || a.string != string) continue;
+      if (score.lineOfMeasure(a.measureIndex) != line) continue;
+      final note = score.noteAt(a.measureIndex, a.noteIndex);
+      if (note != null) yield note.rect.center.dx;
+    }
+  }
+
+  /// A stringling's head for [channel], in screen pixels: as much of it shows
+  /// above the rule as a digit would stand there, in the proportions of the
+  /// icon's peekers (`StringlingPeekers`, 140 × 122 over a rule 40 thick).
+  /// [reach] is how far its rule must run past its centre on each side: the
+  /// head and the fingers, plus a margin.
+  ({double rx, double ry, double ruleH, double reach}) _stringlingSize(
+      Rect channel) {
+    final textH = annotationFontSizeIn(
+      staffSpacePx: score.staffSpaceViewBox * scale,
+      laneHeightPx: channel.height,
+      laneTypeShare: underlineTextFraction,
+    );
+    final ruleH = channel.height * underlineRuleFraction;
+    // Showing = 1.45 ry − ruleH / 2 (the head's centre sits 0.45 ry above the
+    // rule's middle), and it should be a little more than a digit.
+    final ry = (textH * 1.1 + ruleH / 2) / 1.45;
+    final rx = ry * 140 / 122;
+    return (rx: rx, ry: ry, ruleH: ruleH, reach: rx * 1.3);
+  }
+
+  /// One stringling peeking over the rule whose top edge is at [ruleTop]:
+  /// the head, cut off by the rule, then three fingers of each hand curled
+  /// over it. Drawn after the rules, so the clip stands in for "behind".
+  void _paintStringling(Canvas canvas, double cx, double ruleTop,
+      ({double rx, double ry, double ruleH, double reach}) s) {
+    final ink = Paint()..color = kStringlingsPupil;
+    final cy = ruleTop + s.ruleH / 2 - s.ry * 0.45;
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(cx - s.rx * 2, cy - s.ry * 2, cx + s.rx * 2, ruleTop));
+    canvas.drawOval(
+        Rect.fromCenter(center: Offset(cx, cy), width: 2 * s.rx, height: 2 * s.ry),
+        ink);
+    final ey = cy - s.ry * 0.22, dx = s.rx * 0.34;
+    final ew = s.rx * 0.22, eh = s.ry * 0.3, pr = s.rx * 0.12;
+    final white = Paint()..color = kStringlingsEyeWhite;
+    for (final sx in [cx - dx, cx + dx]) {
+      final eye = Rect.fromCenter(center: Offset(sx, ey), width: 2 * ew, height: 2 * eh);
+      canvas.save();
+      canvas.clipPath(Path()..addOval(eye));
+      canvas.drawOval(eye, white);
+      canvas.drawCircle(Offset(sx + s.rx * 0.03, ey + eh * 0.42), pr, ink);
+      canvas.restore();
+    }
+    canvas.restore();
+    final fw = math.max(s.rx * 0.12, 0.8);
+    for (final hx in [cx - s.rx * 0.78, cx + s.rx * 0.78]) {
+      for (final j in [-1, 0, 1]) {
+        final x = hx + j * fw * 1.15 - fw / 2, y = ruleTop - fw * 0.55;
+        canvas.drawRRect(
+            RRect.fromLTRBR(x, y, x + fw, y + s.ruleH * 0.75 + fw * 0.55,
+                Radius.circular(fw / 2)),
+            ink);
+      }
     }
   }
 
@@ -2611,7 +2711,8 @@ class _FingeringLanePainter extends CustomPainter {
       old.annotations != annotations ||
       old.stringRuns != stringRuns ||
       old.style != style ||
-      old.strings != strings;
+      old.strings != strings ||
+      old.stringlings != stringlings;
 }
 
 /// Drawn in the lane ABOVE each system: one labelled colored bar per chord run,

@@ -173,13 +173,15 @@ flutter:
         - asset: assets/engine/fonts/Nunito-Black.ttf
           weight: 900
     # The Handwritten look's score text, beside Verovio's Petaluma music
-    # font: Steinberg's companion text font (SIL OFL 1.1,
-    # assets/engine/fonts/OFL-Petaluma.txt), from
-    # github.com/steinbergmedia/petaluma. Named in the engraved SVG
-    # (ScoreFonts.handwritten), so the family must match it.
-    - family: Petaluma Script
+    # font: Comic Neue (SIL OFL 1.1, assets/engine/fonts/OFL-ComicNeue.txt),
+    # from github.com/google/fonts. Named in the engraved SVG
+    # (ScoreFonts.handwritten), so the family must match it. Its lowercase
+    # is within 2% of Times' width, which Verovio spaces lyrics by.
+    - family: Comic Neue
       fonts:
-        - asset: assets/engine/fonts/PetalumaScript.otf
+        - asset: assets/engine/fonts/ComicNeue-Regular.ttf
+        - asset: assets/engine/fonts/ComicNeue-Bold.ttf
+          weight: 700
 
   assets:
     # The app's machinery, shared by every piece.
@@ -189,7 +191,7 @@ flutter:
     # The font licence, read by LicenseRegistry; the .ttf files are under
     # the fonts: block above and need no assets line.
     - assets/engine/fonts/OFL.txt
-    - assets/engine/fonts/OFL-Petaluma.txt
+    - assets/engine/fonts/OFL-ComicNeue.txt
     # The briefing sent with a piece to a chat app (lib/services/agent_briefing.dart).
     - assets/engine/agent_briefing.md
     # Licences for the bundled JS, soundfont and homr models — the parts no pub

@@ -70,6 +70,10 @@ void main() {
     expect(c.read(scoreFontsProvider), ScoreFonts.standard);
     c.read(appSkinProvider.notifier).state = AppSkin.handwritten;
     expect(c.read(scoreFontsProvider), ScoreFonts.handwritten);
+    expect(c.read(openStringStringlingsProvider), isTrue);
+    c.read(appSkinProvider.notifier).state = AppSkin.playful;
+    expect(c.read(openStringStringlingsProvider), isFalse);
+    c.read(appSkinProvider.notifier).state = AppSkin.handwritten;
     expect(ScoreFonts.handwritten.music, 'Petaluma');
     expect(themeFor(AppSkin.handwritten).colorScheme.primary,
         playfulTheme().colorScheme.primary);
@@ -80,7 +84,7 @@ void main() {
   test('the score text font is bundled under the name the SVG uses', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     expect(pubspec, contains('- family: ${ScoreFonts.handwritten.text}\n'));
-    expect(File('assets/engine/fonts/PetalumaScript.otf').existsSync(), isTrue);
+    expect(File('assets/engine/fonts/ComicNeue-Regular.ttf').existsSync(), isTrue);
   });
 
   test('card text keeps 4.5:1 contrast on every card colour', () {
