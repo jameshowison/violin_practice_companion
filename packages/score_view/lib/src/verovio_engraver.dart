@@ -44,8 +44,16 @@ class ScoreFonts {
   static const handwritten =
       ScoreFonts(music: 'Petaluma', text: 'Petaluma Script');
 
+  /// Whether Verovio must treat [music] as a handwritten font
+  /// (`handwrittenFont`). Petaluma's time-signature digits are about twice
+  /// Leipzig's height (its "4" is 981 units to Leipzig's 501), so placed the
+  /// usual way, two spaces apart, a 4/4 or 3/4 overlaps into one glyph; as a
+  /// handwritten font each digit sits on the top or bottom line instead.
+  bool get handwrittenMusic => music == 'Petaluma';
+
   /// The cache key's term: empty for [standard], so its entries outlive this.
-  String get keyTerm => this == standard ? '' : 'f$music:${text ?? ''}|';
+  /// `2`: since [handwrittenMusic], so engraves with overlapped digits miss.
+  String get keyTerm => this == standard ? '' : 'f2$music:${text ?? ''}|';
 
   @override
   bool operator ==(Object other) =>
@@ -424,6 +432,7 @@ class VerovioEngraver {
       'measureMinWidth': tight ? 1 : 15,
       // Sent every time, like the rest: options are cumulative.
       'font': fonts.music,
+      'handwrittenFont': [if (fonts.handwrittenMusic) fonts.music],
     };
     await svc.setOptionsJson(jsonEncode(options));
     final tOpts = sw.elapsedMilliseconds;

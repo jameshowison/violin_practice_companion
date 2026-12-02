@@ -1068,8 +1068,12 @@ still spaces text with Times metrics; Petaluma Script's widths are close
 (lowercase ~5% wider), so lyrics are not yet checked on a device. The
 app's own score text (fingering chips, chord and name rows) stays in the
 UI font; the volta "1."/"2." follow the text font. Print keeps the standard
-fonts. Verovio's `handwrittenFont` option is left at its default: headless,
-it only moved the time signature's digits.
+fonts. Verovio's `handwrittenFont` option is set for Petaluma: its
+time-signature digits are twice Leipzig's height, so without it a 4/4 or
+3/4 overlapped into one glyph (found while mocking the cartoony looks).
+The more cartoony looks are mocked in the "Cartoony score looks" canvas
+artifact; option 2 (roughened Petaluma) with stringlings on the fingering
+row is the one being explored.
 
 ### Phase 7: Scanning engine
 
