@@ -12,6 +12,7 @@ import 'package:pdfx/pdfx.dart';
 
 import 'package:musicxml_tools/musicxml_tools.dart';
 import 'bundled_asset_path.dart';
+import 'lyric_reader.dart';
 import 'omr_service_base.dart';
 import 'storage_cleanup_io.dart';
 import 'title_recognizer.dart';
@@ -73,7 +74,8 @@ class OmrService implements OmrServiceBase {
     final read = await TitleRecognizer().recognise(original: pages[0], cropped: croppedPages[0]);
     final title = (read == null || read.isEmpty) ? _defaultTitle(DateTime.now()) : read;
 
-    final musicXml = await OmrOrchestrator(models: _models).recogniseMultiPage(
+    final recognised =
+        await OmrOrchestrator(models: _models).recogniseMultiPageWithStaves(
       croppedPages,
       title: title,
       onProgress: (pageIndex, stage) => onProgress?.call(switch (stage) {
@@ -90,8 +92,13 @@ class OmrService implements OmrServiceBase {
     // against those meters, drop the triplets it made out of fingerings
     // (TupletRepair).
     final repaired = TupletRepair.repair(BarRestRepair.fit(
-        MeterRepair.repair(BarRestRepair.mark(musicXml))));
-    return OmrScanResult(musicXml: repaired, title: title);
+        MeterRepair.repair(BarRestRepair.mark(recognised.musicXml))));
+
+    // The words under the staves homr read, one line per printed system,
+    // for the lyrics editor to open on. Never fails the scan.
+    onProgress?.call(OmrScanStage.readingLyrics);
+    final lyrics = await LyricReader.read(croppedPages, recognised.staves);
+    return OmrScanResult(musicXml: repaired, title: title, lyrics: lyrics);
   }
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

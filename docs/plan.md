@@ -817,9 +817,29 @@ Phase 3 comes after Phase 2 so that chords transpose with the notes.
 
 ### Phase 4: Lyrics, editing and scanning together
 
-**Status (2026-12-01):** the editor (4.1) is built, tested, and checked on
+**Status (2026-12-02):** the editor (4.1) is built, tested, and checked on
 `dev-iphone-se` and `dev-android` (09ba511). The scan half (4.2–4.7) is
-planned below, after a first measurement (9faa465).
+built (homr_flutter 0.6.0) and measured on `dev-iphone-se`; its live
+check on `dev-android` and the phone-photo and low-end timings are still
+owed (4.7).
+
+**Measured (2026-12-02)** with `integration_test/lyric_scan_eval_test.dart`
+(homr's staves, the bands read under them, the verses laid; counts only,
+`LYRIC_EVAL_DETAIL=true` adds a word-free line per band). Verse 1, in
+order against the keys: Barbara Allen and Wagoner's Lad 100%, Frog 97%,
+Gundagai 77%; 275/337 (82%) over the keyed pages. Single Girl and
+Sourwood (64%, 63%) lose a whole system because homr finds 2 of their 3
+staves, and a missed staff's words are left out. Lines marked short:
+6 of 7 really lacked a word in Gundagai, and every line that lacked one
+was marked; Barbara Allen has one false mark (a melisma no slur marks).
+Reading the bands takes 0.2–1.1 s a page on the simulator. The first
+rules read 58%; three fixes from the per-band diagnostics made the
+difference: OCR returns one printed line in pieces at slightly different
+heights (rows are pieces that overlap vertically), stems and low notes
+read as text just under the staff (nothing within 0.15 staff heights
+counts), and chord names over the next staff or stanzas after the music
+were taken as later verses (verses must be stacked within a row's height
+of each other).
 
 **The approach for scans (decided 2026-12-01):** the scan only has to get
 the words into the editor's text box, one line per system. The player
@@ -865,28 +885,30 @@ words. Lyrics scanning targets one staff per system; grand staff is OMR
 future work (Later). The Ballgame page in the restricted checkout
 (`omr_eval/lyrics/`) is the example to keep for then.
 
-4.2 **Staff positions from homr_flutter.** `recognise()` returns MusicXML
+4.2 **Staff positions from homr_flutter (done, 0.6.0).** `recognise()` returns MusicXML
 only; the staves it found (lines, crop regions) stay inside the
 orchestrator. Return each staff's top and bottom (normalised to the page)
 with the MusicXML, so OCR lines are matched to the staves homr actually
 read, with no second staff search in the app. A package change: tag and
 bump the pin (CLAUDE.md, "homr_flutter dependency").
 
-4.3 **Lyric lines per system and verse.** Read the bands between staves
+4.3 **Lyric lines per system and verse (done, `lib/services/lyric_reader.dart`).** Read the bands between staves
 with `TextReader` (by region, not the whole page). A line is lyrics when
 a staff is the first thing above it, as in the spike; lines stacked close
-under one system and spanning it are verses 1, 2, …. Text with staff
+under one system are verses 1, 2, …. A page counts as having lyrics only
+when at least half its systems have a row of words
+(`LyricOcrCleanup.looksSung`), so an instrumental scan opens no editor. Text with staff
 lines through it is noteheads misread and is dropped. Plain stanzas
 printed after the music are left out (later: offer them as extra verses).
 
-4.4 **Clean up the OCR's habits** before the text reaches the box:
+4.4 **Clean up the OCR's habits (done, `LyricOcrCleanup`)** before the text reaches the box:
 - spaced hyphens ("pea - nuts") joined into `pea-nuts`; today `LyricText`
   drops a lone `-`, splitting the word;
 - a printed extender line becomes a `_` hold;
 - the spike's repairs: a bullet read as a hyphen, a verse number ("1.")
   kept on the first syllable, look-alike glyphs.
 
-4.5 **Line breaks are system breaks.** The scan fills the box with one
+4.5 **Line breaks are system breaks (done, `LyricAligner.alignBySystem`).** The scan fills the box with one
 line of text per system. While the number of lines matches the piece's
 systems, the aligner starts each line on its system's first note
 (`LyricSlot.systemStart`), so a missing or extra word moves only its own
@@ -894,14 +916,18 @@ line (the spike: 96% per system against 56% as one stream). A soft rule:
 once lines are joined or deleted and the counts differ, it falls back to
 the plain layout. Typed lyrics are unaffected: they have no system map.
 
-4.6 **Point at the gaps.** A line with fewer syllables than its system
+4.6 **Point at the gaps (done, `LyricAligner.shortfalls`; "Line 2 · 3 short" over the system's bars).** A line with fewer syllables than its system
 has notes, beyond what its slurs and ties explain, is marked ("2 short")
 in the editor, since OCR drops one-letter words ("I", "a") silently.
 Later, if needed: the spike's "?" placeholders found from ink gaps.
 
-4.7 **Wire it into the scan flow.** After `scan()` in
+4.7 **Wire it into the scan flow (built; device checks owed).** After `scan()` in
 `lib/screens/scan_screen.dart`, with the page crops in hand: read the
-lyrics, write them as a suggestion, and open the editor on verse 1. No
+lyrics, write them as a suggestion, and open the editor on verse 1.
+Built: every verse that fits is written into the score
+(`ScannedLyrics.writeInto`), and the editor opens on verse 1 with the
+text as read, so OCR's extra text is in the box to delete. An existing
+verse reopens one line per system. No
 lyrics found: the scan comes out as it does today. Then measure phone
 photos (`lyrics_eval/print_for_photos.pdf` printed and photographed),
 and the time on `dev-android-low` and PaperT. Parity: the same Dart path

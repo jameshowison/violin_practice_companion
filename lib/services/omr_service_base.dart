@@ -18,6 +18,7 @@ enum OmrScanStage {
   detecting,
   recognising,
   assembling,
+  readingLyrics,
 }
 
 /// One page as it went into recognition: the image as acquired, and the
@@ -31,10 +32,16 @@ class ScanSourcePage {
 
 /// A recognised piece: its MusicXML, and the title read off the first page
 /// (or a dated default when none could be read — see `title_recognizer.dart`).
+///
+/// [lyrics] are the verses read under the staves, verse 1 first, each as
+/// the lyrics editor's text with one line per printed system (plan.md §8,
+/// Phase 4); empty when the page has none. They are not in [musicXml].
 class OmrScanResult {
   final String musicXml;
   final String title;
-  const OmrScanResult({required this.musicXml, required this.title});
+  final List<String> lyrics;
+  const OmrScanResult(
+      {required this.musicXml, required this.title, this.lyrics = const []});
 }
 
 /// Scans one or more pages of printed sheet music and recognises them as a

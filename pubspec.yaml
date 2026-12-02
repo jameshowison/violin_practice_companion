@@ -53,7 +53,7 @@ dependencies:
     git:
       url: https://github.com/jameshowison/homr_flutter.git
       path: packages/homr_flutter
-      ref: v0.5.1
+      ref: v0.6.0
   flutter_doc_scanner: ^0.0.20
   image_cropper: ^12.0.0
   # Alternative scan sources (imported solely in omr_service_io.dart).

@@ -744,7 +744,7 @@ homr_flutter:
   git:
     url: https://github.com/jameshowison/homr_flutter.git
     path: packages/homr_flutter
-    ref: v0.4.0
+    ref: v0.6.0
 ```
 
 A fresh clone needs nothing next to it: `flutter pub get` fetches the tag.

@@ -25,10 +25,22 @@ Future<void> showLyricsEditor(BuildContext context, WidgetRef ref) async {
 /// Works on the source score, so the note indices are the source's; the
 /// note names shown are the view's (another key, another clef) where it
 /// has the same notes.
+///
+/// A verse's text has one line per printed system when the score records
+/// its systems (a scan does). While the line count matches, each line is
+/// laid on its own system, so a word missing from one line moves only that
+/// line, and a line that looks short for its notes is marked
+/// ([LyricAligner.alignBySystem], [LyricAligner.shortfalls]).
 class LyricsEditorScreen extends ConsumerStatefulWidget {
   final String sourceXml;
 
-  const LyricsEditorScreen({super.key, required this.sourceXml});
+  /// Text to open verse 1 on in place of what the score has: the words a
+  /// scan read off the page, OCR's extra text and all, for the player to
+  /// tidy (plan.md §8, Phase 4.7).
+  final String? initialText;
+
+  const LyricsEditorScreen(
+      {super.key, required this.sourceXml, this.initialText});
 
   @override
   ConsumerState<LyricsEditorScreen> createState() => _LyricsEditorScreenState();
@@ -38,6 +50,9 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
   late final ParsedPiece _source;
   late final List<LyricSlot> _slots;
   late final int _verseCount;
+
+  /// The first slot of each printed system ([LyricAligner.systemStarts]).
+  late final List<int> _systemStarts;
   final _text = TextEditingController();
 
   /// Note names as the player sees them, by slot key.
@@ -45,6 +60,14 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
 
   int _verse = 1;
   List<LyricToken> _tokens = const [];
+
+  /// [_tokens] line by line, as typed.
+  List<List<LyricToken>> _lines = const [];
+
+  /// Whether the lines are laid each on its own system, and if so how many
+  /// tokens each looks short by.
+  bool _bySystem = false;
+  List<int> _short = const [];
   Map<int, int> _pins = {};
   List<int>? _at;
 
@@ -59,6 +82,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
     _source = MusicXmlParser().parse(widget.sourceXml);
     _slots = LyricAligner.slots(_source);
     _verseCount = _source.verseCount;
+    _systemStarts = LyricAligner.systemStarts(_slots);
     final view = ref.read(parsedPieceProvider).valueOrNull;
     final viewSlots = view == null ? null : LyricAligner.slots(view);
     final same = viewSlots != null && viewSlots.length == _slots.length;
@@ -66,8 +90,13 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
       for (var j = 0; j < _slots.length; j++)
         _slots[j].key: _pitchName((same ? viewSlots[j] : _slots[j]).note.pitch),
     };
-    final shown = ref.read(lyricVerseProvider);
-    _load(shown != null && shown <= _verseCount ? shown : 1);
+    final initial = widget.initialText;
+    if (initial != null) {
+      _loadText(1, initial);
+    } else {
+      final shown = ref.read(lyricVerseProvider);
+      _load(shown != null && shown <= _verseCount ? shown : 1);
+    }
   }
 
   @override
@@ -85,16 +114,58 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
     _verse = verse;
     _tokens = e.tokens;
     _pins = e.pins;
-    _text.text = LyricText.format([
-      for (final t in e.tokens) Lyric(t.text, syllabic: t.syllabic),
-    ]);
+    // One line per printed system, so editing it keeps to the systems.
+    final perSystem = [for (final _ in _systemStarts) <Lyric>[]];
+    var system = 0;
+    for (var k = 0; k < e.tokens.length; k++) {
+      final slot = e.pins[k]!;
+      while (system + 1 < _systemStarts.length &&
+          _systemStarts[system + 1] <= slot) {
+        system++;
+      }
+      perSystem[system].add(Lyric(e.tokens[k].text, syllabic: e.tokens[k].syllabic));
+    }
+    _text.text = e.tokens.isEmpty || _systemStarts.length < 2
+        ? LyricText.format([
+            for (final t in e.tokens) Lyric(t.text, syllabic: t.syllabic),
+          ])
+        : LyricText.formatLines(perSystem);
+    _lines = LyricText.parseLines(_text.text);
     _selected = null;
     _dirty = false;
     _relay();
   }
 
+  /// Verse [verse] as [text] would lay it, with nothing pinned: changed
+  /// from what the score has unless the score already has exactly that.
+  void _loadText(int verse, String text) {
+    _verse = verse;
+    _text.text = text;
+    _lines = LyricText.parseLines(text);
+    _tokens = [for (final l in _lines) ...l];
+    _pins = {};
+    _selected = null;
+    _relay();
+    final at = _at;
+    final written = at != null &&
+        _mapEquals(LyricAligner.lyricsAt(_tokens, at, _slots), {
+          for (final s in _slots) s.key: ?s.note.lyrics[verse],
+        });
+    _dirty = !written;
+  }
+
+  static bool _mapEquals<K, V>(Map<K, V> a, Map<K, V> b) =>
+      a.length == b.length &&
+      a.entries.every((e) => b.containsKey(e.key) && b[e.key] == e.value);
+
   void _relay() {
-    _at = LyricAligner.alignRelaxed(_tokens, _slots, _pins);
+    final bySystem =
+        LyricAligner.alignBySystem(_lines, _slots, pins: _pins);
+    _bySystem = bySystem != null;
+    _at = bySystem ?? LyricAligner.alignRelaxed(_tokens, _slots, _pins);
+    _short = _bySystem
+        ? LyricAligner.shortfalls(_lines, _slots) ?? const []
+        : const [];
   }
 
   void _onText(String text) {
@@ -110,10 +181,12 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
           selection: TextSelection.collapsed(offset: split.length));
       text = split;
     }
-    final next = LyricText.parse(text);
+    final lines = LyricText.parseLines(text);
+    final next = [for (final l in lines) ...l];
     setState(() {
       _pins = LyricAligner.carryPins(_pins, _tokens, next);
       _tokens = next;
+      _lines = lines;
       _selected = null;
       _dirty = true;
       _relay();
@@ -226,9 +299,12 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final syllables = _tokens.where((t) => t.isSyllable).length;
+    final shortLines = _short.where((n) => n > 0).length;
     final status = _at == null
         ? 'More words than notes: ${_tokens.length} for ${_slots.length}.'
-        : '$syllables syllables on ${_slots.length} notes';
+        : '$syllables syllables on ${_slots.length} notes'
+            '${_bySystem ? ', line by line' : ''}'
+            '${shortLines == 0 ? '' : ' · $shortLines ${shortLines == 1 ? 'line looks' : 'lines look'} short'}';
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {
@@ -287,7 +363,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
                   controller: _text,
                   onChanged: _onText,
                   minLines: 2,
-                  maxLines: 5,
+                  maxLines: 6,
                   textCapitalization: TextCapitalization.sentences,
                   decoration: const InputDecoration(
                     border: OutlineInputBorder(),
@@ -307,7 +383,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
                       child: Text(status,
                           key: const ValueKey('lyrics_status'),
                           style: theme.textTheme.bodySmall?.copyWith(
-                              color: _at == null
+                              color: _at == null || shortLines > 0
                                   ? theme.colorScheme.error
                                   : theme.colorScheme.onSurfaceVariant)),
                     ),
@@ -352,15 +428,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
         if (k + 1 < at.length) held.add(j);
       }
     }
-    return SingleChildScrollView(
-      key: const ValueKey('lyrics_notes'),
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-      child: Wrap(
-        spacing: 6,
-        runSpacing: 8,
-        children: [
-          for (final MapEntry(key: bar, value: js) in bars.entries)
-            Container(
+    Widget barBox(int bar, List<int> js) => Container(
               padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
               decoration: BoxDecoration(
                 border: Border.all(color: theme.colorScheme.outlineVariant),
@@ -382,7 +450,58 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
                   ),
                 ],
               ),
+            );
+    Widget wrap(Iterable<MapEntry<int, List<int>>> entries) => Wrap(
+          spacing: 6,
+          runSpacing: 8,
+          children: [for (final e in entries) barBox(e.key, e.value)],
+        );
+    if (!_bySystem) {
+      return SingleChildScrollView(
+        key: const ValueKey('lyrics_notes'),
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+        child: wrap(bars.entries),
+      );
+    }
+    // Line by line: each system's bars under its line's number, marked
+    // where the line looks short for its notes.
+    int systemOf(int slot) {
+      var l = 0;
+      while (l + 1 < _systemStarts.length && _systemStarts[l + 1] <= slot) {
+        l++;
+      }
+      return l;
+    }
+
+    final bySystem = <int, List<MapEntry<int, List<int>>>>{};
+    for (final e in bars.entries) {
+      (bySystem[systemOf(e.value.first)] ??= []).add(e);
+    }
+    return SingleChildScrollView(
+      key: const ValueKey('lyrics_notes'),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final MapEntry(key: l, value: entries) in bySystem.entries) ...[
+            Padding(
+              padding: EdgeInsets.only(top: l == 0 ? 0 : 10, bottom: 4),
+              child: Text.rich(
+                key: ValueKey('lyrics_line_$l'),
+                TextSpan(children: [
+                  TextSpan(text: 'Line ${l + 1}'),
+                  if (l < _short.length && _short[l] > 0)
+                    TextSpan(
+                      text: ' · ${_short[l]} short',
+                      style: TextStyle(color: theme.colorScheme.error),
+                    ),
+                ]),
+                style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant),
+              ),
             ),
+            wrap(entries),
+          ],
         ],
       ),
     );

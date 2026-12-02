@@ -114,7 +114,7 @@ sleep 2   # until uCrop has loaded the image (CLAUDE.md, "Android emulator")
 ui_tap "Crop" || fail "no Crop button"
 
 step "recognition"
-STAGES='Starting…|Capturing page…|Crop to music…|Reading title…|Detecting staves…|Detecting symbols…|Recognising notes…|Assembling MusicXML…|Scan failed'
+STAGES='Starting…|Capturing page…|Crop to music…|Reading title…|Detecting staves…|Detecting symbols…|Recognising notes…|Assembling MusicXML…|Reading lyrics…|Scan failed'
 t0=$(date +%s); last=""; last_t=$t0; peak_kb=0; timeline=()
 while true; do
   now=$(date +%s)

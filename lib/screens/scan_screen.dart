@@ -2,8 +2,10 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:musicxml_tools/musicxml_tools.dart' show ScannedLyrics;
 import '../services/omr_service.dart';
 import '../services/providers.dart';
+import 'lyrics_editor_screen.dart';
 import 'piece_detail_screen.dart';
 
 class ScanScreen extends ConsumerStatefulWidget {
@@ -58,7 +60,17 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         return;
       }
 
-      final piece = await ref.read(pieceRepositoryProvider).savePiece(result.title, result.musicXml);
+      // Lyrics read off the page go into the score as far as they fit, and
+      // the editor opens on verse 1 to tidy them (plan.md §8, Phase 4.7).
+      var musicXml = result.musicXml;
+      if (result.lyrics.isNotEmpty) {
+        try {
+          musicXml = ScannedLyrics.writeInto(musicXml, result.lyrics).xml;
+        } catch (e) {
+          debugPrint('[lyrics] could not lay the scan\'s lyrics: $e');
+        }
+      }
+      final piece = await ref.read(pieceRepositoryProvider).savePiece(result.title, musicXml);
       // Best-effort: losing the diagnostics must never lose the piece.
       if (sources != null) {
         try {
@@ -72,9 +84,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       if (!mounted) return;
       ref.read(selectedPieceProvider.notifier).state = piece;
       ref.read(measureSelectionProvider.notifier).state = null;
-      Navigator.of(context).pushReplacement(
+      final navigator = Navigator.of(context);
+      navigator.pushReplacement(
         MaterialPageRoute(builder: (_) => const PieceDetailScreen()),
       );
+      if (result.lyrics.isNotEmpty) {
+        navigator.push(MaterialPageRoute<void>(
+          builder: (_) => LyricsEditorScreen(
+              sourceXml: musicXml, initialText: result.lyrics.first),
+        ));
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _scanning = false);
@@ -110,6 +129,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         OmrScanStage.detecting => 'Detecting symbols…',
         OmrScanStage.recognising => 'Recognising notes…',
         OmrScanStage.assembling => 'Assembling MusicXML…',
+        OmrScanStage.readingLyrics => 'Reading lyrics…',
       };
 
   @override

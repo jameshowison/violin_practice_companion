@@ -51,11 +51,31 @@ class LyricToken {
 /// `*` leaves a note unsung. Line breaks are spaces.
 class LyricText {
   /// [text]'s tokens, in order.
-  static List<LyricToken> parse(String text) {
-    final out = <LyricToken>[];
+  static List<LyricToken> parse(String text) => [
+        for (final line in parseLines(text)) ...line,
+      ];
+
+  /// [text]'s tokens line by line: one list per line of [text], empty lines
+  /// included. A scan writes one line per printed system (plan.md §8, Phase
+  /// 4.5), which [LyricAligner.alignBySystem] keeps to. A word broken
+  /// across a line end ("beau-" then "ty") stays one word.
+  static List<List<LyricToken>> parseLines(String text) {
+    final lines = <List<LyricToken>>[];
+    var joinNext = false;
+    for (final line in text.split('\n')) {
+      final out = <LyricToken>[];
+      lines.add(out);
+      joinNext = _parseLine(line, out, joinNext);
+    }
+    return lines;
+  }
+
+  /// Adds [line]'s tokens to [out]; returns whether its last syllable's word
+  /// goes on past it. [joined]: the word before it went on.
+  static bool _parseLine(String line, List<LyricToken> out, bool joined) {
     // Split on plain spaces only: a no-break space joins two words into one
     // syllable, as ABC's `~` does.
-    for (final raw in text.split(RegExp(r'[ \t\r\n]+'))) {
+    for (final raw in line.split(RegExp(r'[ \t\r]+'))) {
       if (raw.isEmpty) continue;
       // Holds and skips may be typed against a word: "game_" or "*the".
       final parts = RegExp(r'[_*]|[^_*]+').allMatches(raw).map((m) => m[0]!);
@@ -68,8 +88,9 @@ class LyricText {
         final syll = [
           for (final s in p.split(RegExp(r'-+'))) if (s.isNotEmpty) s,
         ];
+        if (syll.isEmpty) continue;
         // A hyphen at either end joins this piece to its neighbour's word.
-        final joinedBefore = p.startsWith('-');
+        final joinedBefore = p.startsWith('-') || joined;
         final joinedAfter = p.endsWith('-');
         for (var i = 0; i < syll.length; i++) {
           final starts = i > 0 || joinedBefore;
@@ -79,9 +100,10 @@ class LyricText {
                   ? (goesOn ? 'middle' : 'end')
                   : (goesOn ? 'begin' : 'single')));
         }
+        joined = joinedAfter;
       }
     }
-    return out;
+    return joined;
   }
 
   /// [text] with every word that has no hyphen split by [Syllabifier], so
@@ -92,13 +114,29 @@ class LyricText {
 
   /// The text of [syllables], one per sung note in order: the inverse of
   /// [parse] for syllables alone.
-  static String format(Iterable<Lyric> syllables) {
+  static String format(Iterable<Lyric> syllables) => formatLines([syllables]);
+
+  /// [format] of each system's syllables, one line per system: a word that
+  /// runs on into the next system ends its line with `-`.
+  static String formatLines(Iterable<Iterable<Lyric>> systems) {
     final b = StringBuffer();
     Lyric? prev;
-    for (final s in syllables) {
-      if (prev != null) b.write(prev.wordGoesOn || s.continuesWord ? '-' : ' ');
-      b.write(s.text);
-      prev = s;
+    var firstLine = true;
+    for (final line in systems) {
+      if (!firstLine) {
+        if (prev != null && prev.wordGoesOn) b.write('-');
+        b.write('\n');
+      }
+      firstLine = false;
+      var lineStart = true;
+      for (final s in line) {
+        if (!lineStart) {
+          b.write(prev!.wordGoesOn || s.continuesWord ? '-' : ' ');
+        }
+        b.write(s.text);
+        prev = s;
+        lineStart = false;
+      }
     }
     return b.toString();
   }
@@ -155,6 +193,7 @@ class LyricAligner {
     final out = <LyricSlot>[];
     final meters = piece.meters;
     var slurOpen = false;
+    var systemPending = false;
     for (var mi = 0; mi < piece.measures.length; mi++) {
       final m = piece.measures[mi];
       final meter = meters[mi];
@@ -166,7 +205,8 @@ class LyricAligner {
         if (!n.isChord) total += n.units;
       }
       var onset = total < meter.units - 0.5 ? meter.units - total : 0.0;
-      var first = true;
+      // A line that opens on a bar of rest starts at its first note.
+      if (m.systemStart) systemPending = true;
       for (var i = 0; i < m.notes.length; i++) {
         final n = m.notes[i];
         if (n.isChord) continue;
@@ -182,10 +222,10 @@ class LyricAligner {
             note: n,
             quarters: n.units / 8,
             inSlur: slurOpen,
-            systemStart: first && m.systemStart,
+            systemStart: systemPending,
             onBeat: r < 0.01 || beat - r < 0.01,
           ));
-          first = false;
+          systemPending = false;
         }
         onset += n.units;
         if (starts) {
@@ -269,6 +309,77 @@ class LyricAligner {
       j--;
     }
     return out;
+  }
+
+  /// The index of each system's first slot, in order: 0, then every slot
+  /// that starts a printed line ([LyricSlot.systemStart]). Empty for no
+  /// slots.
+  static List<int> systemStarts(List<LyricSlot> slots) => [
+        if (slots.isNotEmpty) 0,
+        for (var j = 1; j < slots.length; j++)
+          if (slots[j].systemStart) j,
+      ];
+
+  /// [lines] (one per printed system, from [LyricText.parseLines]) laid
+  /// each on its own system's notes, so a word missing or extra in one line
+  /// moves only that line's syllables (plan.md §8, Phase 4.5). The slot
+  /// index of each token of the lines in turn, as [align] gives them.
+  ///
+  /// Null when it doesn't apply, for [alignRelaxed] over the whole text to
+  /// take over: the piece has one system, the line count differs from the
+  /// system count (lines joined or deleted, or typed lyrics), a line has
+  /// more tokens than its system has notes, or a pin (keyed by token index
+  /// over all the lines) is on another line's system.
+  static List<int>? alignBySystem(
+      List<List<LyricToken>> lines, List<LyricSlot> slots,
+      {Map<int, int> pins = const {}}) {
+    final starts = systemStarts(slots);
+    if (starts.length < 2 || lines.length != starts.length) return null;
+    final out = <int>[];
+    var offset = 0;
+    for (var l = 0; l < lines.length; l++) {
+      final from = starts[l];
+      final to = l + 1 < starts.length ? starts[l + 1] : slots.length;
+      final line = lines[l];
+      final local = <int, int>{};
+      for (final e in pins.entries) {
+        if (e.key < offset || e.key >= offset + line.length) continue;
+        if (e.value < from || e.value >= to) return null;
+        local[e.key - offset] = e.value - from;
+      }
+      final r = alignRelaxed(line, slots.sublist(from, to), local);
+      if (r == null) return null;
+      out.addAll(r.map((j) => j + from));
+      offset += line.length;
+    }
+    return out;
+  }
+
+  /// For each of [lines] (one per system, as [alignBySystem] takes them),
+  /// how many tokens it lacks: its system's notes, less those a slur
+  /// carries on to, less its tokens. Ties are no slots, so they need no
+  /// allowance. OCR drops one-letter words ("I", "a") silently, so a
+  /// positive count points at where a word went missing (Phase 4.6). An
+  /// empty line, a system sung to nothing, counts 0. Null when the line
+  /// and system counts differ.
+  static List<int>? shortfalls(
+      List<List<LyricToken>> lines, List<LyricSlot> slots) {
+    final starts = systemStarts(slots);
+    if (lines.length != starts.length) return null;
+    return [
+      for (var l = 0; l < lines.length; l++)
+        if (lines[l].isEmpty)
+          0
+        else
+          math.max(
+              0,
+              slots
+                      .sublist(starts[l],
+                          l + 1 < starts.length ? starts[l + 1] : slots.length)
+                      .where((s) => !s.inSlur)
+                      .length -
+                  lines[l].length),
+    ];
   }
 
   /// [align], loosening [pins] when they can't all be kept (after an edit
