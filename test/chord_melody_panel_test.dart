@@ -74,23 +74,50 @@ void main() {
       expect(tester.getTopLeft(panel).dx,
           greaterThan(tester.getTopRight(find.byKey(const ValueKey('score'))).dx - 1));
       expect(_text(tester, 'chord_melody_note'), 'A');
-      expect(find.byKey(const ValueKey('chord_melody_spot')), findsOneWidget);
+      // Bar 1's long note (the half note on beat 3) is its chord spot.
+      expect(find.byKey(const ValueKey('chord_melody_option')), findsOneWidget);
       expect(find.text('SUGGESTED · EASIEST'), findsOneWidget);
       // The footer's pill: degree first, in the degree's colour.
       expect(tester.widget<ChordNamePill>(find.byKey(const ValueKey('chord_melody_chord'))).chord, 'D');
       expect(find.text('I (D)'), findsWidgets);
       expect(find.byKey(const ValueKey('chord_melody_next')), findsOneWidget);
-      expect(find.textContaining('bar 2'), findsOneWidget);
+      expect(find.textContaining('Next chord · bar 1'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }
 
-  testWidgets('a note off the beat is a chord option', (tester) async {
+  testWidgets("the bar's notes as chips: a tap goes to that note", (tester) async {
     final c = await _pump(tester);
-    c.read(fingeringFocusProvider.notifier).state = (measure: 1, note: 1);
+    expect(find.byKey(const ValueKey('chord_melody_chips')), findsOneWidget);
+    expect(find.text('F♯▲'), findsOneWidget, reason: 'the long note is marked');
+    await tester.tap(find.byKey(const ValueKey('chord_melody_chip_1_2')));
     await tester.pump();
+    expect(c.read(fingeringFocusProvider), (measure: 1, note: 2));
     expect(_text(tester, 'chord_melody_note'), 'F♯');
-    expect(find.byKey(const ValueKey('chord_melody_option')), findsOneWidget);
+    expect(find.byKey(const ValueKey('chord_melody_spot')), findsOneWidget);
+  });
+
+  testWidgets('the badge makes a note a chord spot, alongside the others, and back',
+      (tester) async {
+    final c = await _pump(tester);
+    await tester.tap(find.byKey(const ValueKey('chord_melody_option')));
+    await tester.pump();
+    expect(c.read(chordMelodySpotPrefProvider), {chordMelodyPrefKey(1, 0): true});
+    expect(c.read(chordMelodySpotsProvider), containsAll([(1, 0), (1, 2)]));
+    expect(find.text('A▲'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('chord_melody_spot')));
+    await tester.pump();
+    expect(c.read(chordMelodySpotPrefProvider), isEmpty,
+        reason: 'back to the default is no choice at all');
+
+    // Taking the long note's spot away is a choice too.
+    c.read(fingeringFocusProvider.notifier).state = (measure: 1, note: 2);
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('chord_melody_spot')));
+    await tester.pump();
+    expect(c.read(chordMelodySpotPrefProvider), {chordMelodyPrefKey(1, 2): false});
+    expect(c.read(chordMelodySpotsProvider), isNot(contains((1, 2))));
   });
 
   testWidgets('picking another shape keeps it for that note, and back again',

@@ -76,7 +76,10 @@ class ChordMelodyPanel extends ConsumerWidget {
                   }
                 }
                 return _PanelBody(
-                    current: order[i], spot: isSpot(order[i]), next: next);
+                    current: order[i],
+                    spot: isSpot(order[i]),
+                    next: next,
+                    stopped: playing == null);
               },
             ),
     );
@@ -88,7 +91,12 @@ class _PanelBody extends ConsumerWidget {
   final bool spot;
   final PlayedNote? next;
 
-  const _PanelBody({required this.current, required this.spot, this.next});
+  /// Nothing is playing: the panel is for looking things up, so it offers
+  /// the bar's notes as chips ([_NoteChips]).
+  final bool stopped;
+
+  const _PanelBody(
+      {required this.current, required this.spot, this.next, this.stopped = true});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -124,6 +132,10 @@ class _PanelBody extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (stopped) ...[
+            _NoteChips(measure: current.measureNumber, current: current.noteIndex),
+            const SizedBox(height: 6),
+          ],
           // ── top: the shape to play ──
           Row(
             children: [
@@ -133,7 +145,12 @@ class _PanelBody extends ConsumerWidget {
                     style: theme.textTheme.headlineSmall
                         ?.copyWith(fontWeight: FontWeight.w800, height: 1.0)),
               ),
-              _Badge(spot: spot),
+              _Badge(
+                  spot: spot,
+                  onTap: () {
+                    appSelectionHaptic();
+                    toggleChordMelodySpot(ref, at.$1, at.$2);
+                  }),
             ],
           ),
           const SizedBox(height: 4),
@@ -192,8 +209,9 @@ class _PanelBody extends ConsumerWidget {
                 padding: const EdgeInsets.only(top: 5, bottom: 3),
                 child: Row(children: [
                   Expanded(
-                      child: Text('OTHER SHAPES (${vs.length - 1})', style: label)),
-                  Text(showOthers ? 'Hide ▾' : 'Show ▸', style: label),
+                      child: Text('OTHER SHAPES (${vs.length - 1})',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: label)),
+                  Text(showOthers ? 'Hide ▾' : 'Show ▸', maxLines: 1, style: label),
                 ]),
               ),
             ),
@@ -235,14 +253,28 @@ class _PanelBody extends ConsumerWidget {
   }
 }
 
+/// "Chord here" on a chord spot, "+ Chord" elsewhere: a switch that makes
+/// the note a spot, or takes the spot away.
 class _Badge extends StatelessWidget {
   final bool spot;
-  const _Badge({required this.spot});
+  final VoidCallback onTap;
+  const _Badge({required this.spot, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    return Semantics(
+      button: true,
+      toggled: spot,
+      label: 'Chord here',
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: _badgeBox(theme, scheme)));
+  }
+
+  Widget _badgeBox(ThemeData theme, ColorScheme scheme) {
     return Container(
       key: ValueKey(spot ? 'chord_melody_spot' : 'chord_melody_option'),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -251,7 +283,7 @@ class _Badge extends StatelessWidget {
         border: spot ? null : Border.all(color: scheme.outlineVariant),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Text(spot ? 'CHORD HERE' : 'CHORD OPTION',
+      child: Text(spot ? 'CHORD HERE ✓' : '+ CHORD HERE',
           style: theme.textTheme.labelSmall?.copyWith(
               fontSize: 9,
               fontWeight: FontWeight.w700,
@@ -352,6 +384,8 @@ class _NextSpot extends ConsumerWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(n == null ? 'Last chord' : 'Next chord · bar ${n.measureNumber}',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall?.copyWith(color: muted)),
               if (v?.chord case final c?) ...[
                 const SizedBox(height: 2),
@@ -398,6 +432,104 @@ class ChordNamePill extends ConsumerWidget {
       degree: a?.degreeIndex,
       minor: a?.minorQuality ?? false,
       height: height,
+    );
+  }
+}
+
+/// The current bar's notes as chips, while stopped: tap one to look at its
+/// shapes (and see it outlined on the score). A chord spot is marked ▲; the
+/// note the panel is on is ringed. A bar can have any number of spots.
+class _NoteChips extends ConsumerWidget {
+  final int measure;
+  final int current;
+
+  const _NoteChips({required this.measure, required this.current});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final parsed = ref.watch(parsedPieceProvider).valueOrNull;
+    if (parsed == null) return const SizedBox.shrink();
+    final notes = chordMelodyBarNotes(parsed, measure);
+    final spots = ref.watch(chordMelodySpotsProvider);
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Column(
+      key: const ValueKey('chord_melody_chips'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text('BAR $measure',
+            style: theme.textTheme.labelSmall?.copyWith(
+                color: scheme.onSurfaceVariant, letterSpacing: 0.6, fontSize: 9)),
+        const SizedBox(height: 3),
+        // One row, scrolling sideways in a bar of quick notes, so the
+        // shapes below never move down.
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+          spacing: 3,
+          children: [
+            for (final (:index, :note) in notes)
+              _NoteChip(
+                key: ValueKey('chord_melody_chip_${measure}_$index'),
+                name: noteNameOf(note.pitch),
+                spot: spots.contains((measure, index)),
+                selected: index == current,
+                onTap: () {
+                  appSelectionHaptic();
+                  ref.read(fingeringFocusProvider.notifier).state =
+                      (measure: measure, note: index);
+                },
+              ),
+          ],
+        ),
+        ),
+      ],
+    );
+  }
+}
+
+class _NoteChip extends StatelessWidget {
+  final String name;
+  final bool spot;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NoteChip({
+    super.key,
+    required this.name,
+    required this.spot,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: spot ? '$name, chord here' : name,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          constraints: const BoxConstraints(minWidth: 30, minHeight: 30),
+          alignment: Alignment.center,
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          decoration: BoxDecoration(
+            color: spot ? scheme.tertiaryContainer : scheme.surface,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+                color: selected ? scheme.tertiary : scheme.outlineVariant,
+                width: selected ? 2 : 1),
+          ),
+          child: Text(spot ? '$name▲' : name,
+              style: theme.textTheme.labelMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: spot ? scheme.onTertiaryContainer : scheme.onSurface)),
+        ),
+      ),
     );
   }
 }

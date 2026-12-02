@@ -180,6 +180,12 @@ class StaffViewVerovio extends ConsumerStatefulWidget {
   /// scrolling inside a fixed one.
   final ValueChanged<double>? onContentHeight;
 
+  /// A note to outline while nothing is playing (a model measure number and
+  /// note index): the chord-melody panel's note, so a note picked from the
+  /// panel's chips is plainly the same one on the score. Under the playing
+  /// highlight, which wins while the player runs.
+  final ({int measure, int note})? focusNote;
+
   const StaffViewVerovio({
     super.key,
     required this.musicXml,
@@ -213,6 +219,7 @@ class StaffViewVerovio extends ConsumerStatefulWidget {
     this.tabFingerLabels,
     this.zoomable = true,
     this.onContentHeight,
+    this.focusNote,
     this.onPageTap,
     this.litMeasures,
   });
@@ -1569,6 +1576,8 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
                               highlight: widget.highlightNotifier,
                               primary: theme.colorScheme.primary,
                               flagColor: theme.colorScheme.error,
+                              focusNote: widget.focusNote,
+                              focusColor: theme.colorScheme.tertiary,
                             ),
                           ),
                         ),
@@ -3671,7 +3680,12 @@ class _OverlayPainter extends CustomPainter {
     required this.highlight,
     required this.primary,
     required this.flagColor,
+    this.focusNote,
+    required this.focusColor,
   }) : super(repaint: repaint);
+
+  final ({int measure, int note})? focusNote;
+  final Color focusColor;
 
   final EngravedScore score;
   final double scale;
@@ -3730,6 +3744,25 @@ class _OverlayPainter extends CustomPainter {
 
     // Current-note highlight + playback cursor.
     final ev = highlight.value;
+    // The panel's note, outlined, while nothing plays.
+    final focus = focusNote;
+    if (ev == null && focus != null) {
+      final at = measureMap.locate(focus.measure, focus.note);
+      final anchor = at == null ? null : score.noteAt(at.index, at.note);
+      if (at != null && anchor != null) {
+        final pad = (_bandPx(at.index) * 0.045).clamp(3.0, 11.0);
+        final r = _scaled(anchor.rect).inflate(pad);
+        canvas.drawRRect(RRect.fromRectAndRadius(r, Radius.circular(pad)),
+            Paint()..color = focusColor.withValues(alpha: 0.18));
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(r, Radius.circular(pad)),
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = (pad * 0.6).clamp(1.5, 4.0)
+            ..color = focusColor,
+        );
+      }
+    }
     if (ev != null) {
       final at = measureMap.locatePlayed(
           ev.measureNumber, ev.noteIndex, ev.performanceIndex);
@@ -3849,6 +3882,8 @@ class _OverlayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OverlayPainter old) =>
+      old.focusNote != focusNote ||
+      old.focusColor != focusColor ||
       old.score != score ||
       old.scale != scale ||
       old.selection != selection ||

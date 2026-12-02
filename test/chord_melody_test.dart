@@ -145,16 +145,24 @@ void main() {
   });
 
   group('chordMelodySpots', () {
-    test("each bar's beat 1, the top note of a stack", () {
+    test("a bar's long notes are its spots, the top note of a stack", () {
       final p = _piece([
+        // A long note on beat 3: the spot, not the downbeat.
         _note('A', 5) + _note('F', 5, alter: 1) + _note('F', 5, alter: 1, type: 'half', duration: 2),
         _note('D', 5, type: 'whole', duration: 4) +
             _note('F', 5, alter: 1, type: 'whole', duration: 4, chord: true),
+        // Two long notes: two spots.
+        _note('G', 5, type: 'half', duration: 2) + _note('E', 5, type: 'half', duration: 2),
       ]);
-      expect(chordMelodySpots(p), {(1, 0), (2, 1)});
+      expect(chordMelodySpots(p), {(1, 2), (2, 1), (3, 0), (3, 1)});
     });
 
-    test('no spot on a pickup, a rest on beat 1, or a note tied over', () {
+    test('a bar with no long note falls back to its downbeat', () {
+      final p = _piece([_note('A', 5) + _note('F', 5, alter: 1) + _note('E', 5) + _note('D', 5)]);
+      expect(chordMelodySpots(p), {(1, 0)});
+    });
+
+    test('a short note tied into a long one is long; the tied-over note is never a spot', () {
       final p = _piece([
         _note('A', 4),
         _rest + _note('D', 5) + _note('E', 5) +
@@ -162,7 +170,24 @@ void main() {
         _note('F', 5, alter: 1, extra: '<tie type="stop"/>', type: 'whole', duration: 4),
         _note('G', 5, type: 'whole', duration: 4),
       ], pickup: true);
-      expect(chordMelodySpots(p), {(3, 0)});
+      // Bar 0 is a pickup; bar 2 is all tied over, so it has none.
+      expect(chordMelodySpots(p), {(1, 3), (3, 0)});
+    });
+
+    test("the player's choices add and take away spots", () {
+      final p = _piece([_note('A', 5) + _note('F', 5, alter: 1) + _note('F', 5, alter: 1, type: 'half', duration: 2)]);
+      expect(chordMelodySpots(p, overrides: {(1, 0): true, (1, 2): false}), {(1, 0)});
+      expect(chordMelodySpots(p, overrides: {(1, 1): true}), {(1, 1), (1, 2)});
+    });
+
+    test("the bar's notes for the chips: stack tops, no rests or tied-over notes", () {
+      final p = _piece([
+        _rest + _note('D', 5) + _note('F', 5, alter: 1, chord: true) +
+            _note('E', 5, extra: '<tie type="start"/>', type: 'half', duration: 2),
+        _note('E', 5, extra: '<tie type="stop"/>') + _note('G', 5, type: 'half', duration: 2) + _rest,
+      ]);
+      expect([for (final n in chordMelodyBarNotes(p, 1)) n.index], [2, 3]);
+      expect([for (final n in chordMelodyBarNotes(p, 2)) n.index], [1]);
     });
   });
 

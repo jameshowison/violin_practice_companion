@@ -185,15 +185,72 @@ class ChordMelodyVoicer {
   }
 }
 
-/// The chord-melody spots of [parsed]: each bar's downbeat, as (measure
-/// number, note index of the top note). A bar whose beat 1 is a rest or a
-/// tied-over note has none, and so does a pickup (bar 0).
-Set<(int, int)> chordMelodySpots(ParsedPiece parsed) => {
-      for (final m in parsed.measures)
-        if (m.number != 0 && m.notes.isNotEmpty)
-          if (stackVoiceIndex(m.notes, 0) case final k?)
-            if (!m.notes[k].isRest && !m.notes[k].tieStop) (m.number, k),
-    };
+/// A note this long (32nd-note units, ties included) is a chord spot by
+/// default: a half note.
+const chordMelodyLongUnits = 16;
+
+/// The chord-melody spots of [parsed], as (measure number, note index of
+/// the top note): where the panel says "Chord here".
+///
+/// By default, each bar's long notes ([chordMelodyLongUnits] or more, a
+/// tied note counting the notes it is tied to), and for a bar with none,
+/// its downbeat. A rest or a tied-over note is never a spot, and a pickup
+/// (bar 0) has none by default. [overrides] (the player's own choices,
+/// true to add a spot and false to take one away) are applied last.
+Set<(int, int)> chordMelodySpots(ParsedPiece parsed,
+    {Map<(int, int), bool> overrides = const {}}) {
+  // The struck top notes in document order, for following ties across bars.
+  final struck = <({int measure, int index, NoteEvent note})>[];
+  for (final m in parsed.measures) {
+    for (var j = 0; j < m.notes.length; j++) {
+      final k = stackVoiceIndex(m.notes, j);
+      if (k == null || m.notes[k].isRest) continue;
+      struck.add((measure: m.number, index: k, note: m.notes[k]));
+    }
+  }
+  final out = <(int, int)>{};
+  final barsWithLong = <int>{};
+  for (var i = 0; i < struck.length; i++) {
+    final s = struck[i];
+    if (s.note.tieStop || s.measure == 0) continue;
+    var units = s.note.units;
+    for (var j = i;
+        j + 1 < struck.length &&
+            struck[j].note.tieStart &&
+            struck[j + 1].note.tieStop &&
+            struck[j + 1].note.midiNumber == s.note.midiNumber;
+        j++) {
+      units += struck[j + 1].note.units;
+    }
+    if (units >= chordMelodyLongUnits) {
+      out.add((s.measure, s.index));
+      barsWithLong.add(s.measure);
+    }
+  }
+  for (final m in parsed.measures) {
+    if (m.number == 0 || m.notes.isEmpty || barsWithLong.contains(m.number)) {
+      continue;
+    }
+    if (stackVoiceIndex(m.notes, 0) case final k?) {
+      if (!m.notes[k].isRest && !m.notes[k].tieStop) out.add((m.number, k));
+    }
+  }
+  overrides.forEach((at, on) => on ? out.add(at) : out.remove(at));
+  return out;
+}
+
+/// The notes of bar [measure] a chord can go under, in order: each stack's
+/// top note, leaving out rests and tied-over notes. The panel's note chips.
+List<({int index, NoteEvent note})> chordMelodyBarNotes(
+    ParsedPiece parsed, int measure) {
+  final m = parsed.measures.where((m) => m.number == measure).firstOrNull;
+  if (m == null) return const [];
+  return [
+    for (var j = 0; j < m.notes.length; j++)
+      if (stackVoiceIndex(m.notes, j) case final k?)
+        if (!m.notes[k].isRest && !m.notes[k].tieStop) (index: k, note: m.notes[k]),
+  ];
+}
 
 /// The chord sounding at note [noteIndex] of bar [measure]: the latest
 /// `chordSymbol` at or before it in document order, else the latest of

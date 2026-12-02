@@ -2534,6 +2534,7 @@ class _NotationView extends ConsumerWidget {
         musicXml: xml,
         highlightNotifier: service.currentHighlightNotifier,
         selection: selection,
+        focusNote: chordMelodyFocusNote(context, ref),
         onMeasureTapped: (m, note) => _selectMeasure(ref, m, note: note),
         // In practice mode the score's taps are the mode's, and the loop
         // chosen before it stays put: no ranges, no end handles.
@@ -2679,6 +2680,7 @@ class _NotationView extends ConsumerWidget {
                   musicXml: tab.musicXml,
                   highlightNotifier: service.currentHighlightNotifier,
                   selection: selection,
+                  focusNote: chordMelodyFocusNote(context, ref),
                   onMeasureTapped: (m, note) =>
                       _selectMeasure(ref, m, note: note),
                   onMeasureRange: onRange,
@@ -2766,4 +2768,17 @@ ExerciseRecipe? _selectedExercise(WidgetRef ref) {
   final id = ref.watch(selectedPieceProvider)?.id;
   if (id == null) return null;
   return ref.watch(allPieceMetaProvider).valueOrNull?[id]?.exercise;
+}
+
+/// The note the chord-melody panel is on, for the staff to outline: the
+/// tapped note (or the one picked from the panel's chips), while the panel
+/// is showing. Null otherwise, so no other instrument's score changes.
+({int measure, int note})? chordMelodyFocusNote(
+    BuildContext context, WidgetRef ref) {
+  if (!ref.watch(instrumentFeaturesProvider).chordMelody) return null;
+  if (!FingeringPanelSlot.showsPanel(
+      BoxConstraints.loose(MediaQuery.sizeOf(context)), chordMelodyPanelWidth)) {
+    return null;
+  }
+  return ref.watch(fingeringFocusProvider);
 }
