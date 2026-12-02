@@ -819,9 +819,15 @@ Phase 3 comes after Phase 2 so that chords transpose with the notes.
 
 **Status (2026-12-02):** the editor (4.1) is built, tested, and checked on
 `dev-iphone-se` and `dev-android` (09ba511). The scan half (4.2–4.7) is
-built (homr_flutter 0.6.0) and measured on `dev-iphone-se`; its live
-check on `dev-android` and the phone-photo and low-end timings are still
-owed (4.7).
+built (homr_flutter 0.6.0) and measured on `dev-iphone-se`, and the
+scan flow runs end to end on `dev-android` (`android_scan_flow.sh`, a
+profile build): Wagoner's Lad scanned in 38 s, reading the lyrics took
+1.2 s, and the editor opened on verse 1, "22 syllables on 22 notes, line
+by line", with no line marked short. It also read a one-syllable "verse
+2" of stray text, for the player to delete. The phone-photo and low-end
+timings are still owed (4.7). The emulator itself can stall: one launched
+from an agent's sandbox, starved of memory, sat on "Detecting staves…"
+for 15 min, while a fresh boot (`-no-snapshot-load`) took 23 s.
 
 **Measured (2026-12-02)** with `integration_test/lyric_scan_eval_test.dart`
 (homr's staves, the bands read under them, the verses laid; counts only,
@@ -921,7 +927,7 @@ has notes, beyond what its slurs and ties explain, is marked ("2 short")
 in the editor, since OCR drops one-letter words ("I", "a") silently.
 Later, if needed: the spike's "?" placeholders found from ink gaps.
 
-4.7 **Wire it into the scan flow (built; device checks owed).** After `scan()` in
+4.7 **Wire it into the scan flow (built; checked on `dev-android`; photo and low-end timings owed).** After `scan()` in
 `lib/screens/scan_screen.dart`, with the page crops in hand: read the
 lyrics, write them as a suggestion, and open the editor on verse 1.
 Built: every verse that fits is written into the score
