@@ -2,6 +2,16 @@ import 'package:test/test.dart';
 import 'package:score_sync/score_sync.dart';
 
 void main() {
+  test('a floor of 1 counts one bar of 2/4: an exercise', () {
+    final plan = countInPlan(
+        beatsPerMeasure: 2, beatType: 4, minBeats: 2, floor: 1)!;
+    expect(plan.labels, [1, 2]);
+    expect(plan.totalUnits, 16);
+    // The usual floor stretches it to two bars.
+    expect(countInPlan(beatsPerMeasure: 2, beatType: 4, minBeats: 2)!.labels,
+        [1, 2, 1, 2]);
+  });
+
   group('barCounting', () {
     test('x/4 and x/2 count their denominator', () {
       expect(barCounting(4, 4), (unit: 8, perBar: 4));

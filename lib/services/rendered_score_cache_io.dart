@@ -8,7 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'package:musicxml_tools/musicxml_tools.dart';
-import 'package:score_sync/score_sync.dart' show ScoreAudioAnchor;
+import 'package:score_sync/score_sync.dart' show ScoreAudioAnchor, countInMinBeats;
 import 'media_tools.dart';
 import 'midi_generator.dart';
 import 'score_renderer.dart';
@@ -67,6 +67,10 @@ class RenderedScoreCache {
   /// Bars of woodblock before the score.
   static const introBars = 3;
 
+  /// An exercise's: one bar, counted (plan.md §8, Phase 5), so the count is
+  /// the whole pre-roll and no "Intro" plays before it.
+  static const exerciseIntroBars = 1;
+
   final _inFlight = <String, Future<RenderedScoreFile?>>{};
   Future<Directory?>? _dir;
   Future<_Sound>? _sound;
@@ -103,11 +107,14 @@ class RenderedScoreCache {
 
   /// [piece]'s schedule [data], generated at [bpm], as a file — from the
   /// cache, or rendered now. Null if it can't be made.
-  Future<RenderedScoreFile?> obtain(
-      ParsedPiece piece, MidiData data, int bpm) async {
+  /// [singleBarCount]: an exercise's pre-roll, [exerciseIntroBars] counted
+  /// bars, instead of [introBars].
+  Future<RenderedScoreFile?> obtain(ParsedPiece piece, MidiData data, int bpm,
+      {bool singleBarCount = false}) async {
     final sound = await _loadSound();
-    final key = _keyFor(piece, data, bpm, sound);
-    return _inFlight[key] ??= _obtain(key, piece, data, bpm, sound)
+    final bars = singleBarCount ? exerciseIntroBars : introBars;
+    final key = _keyFor(piece, data, bpm, sound, bars);
+    return _inFlight[key] ??= _obtain(key, piece, data, bpm, sound, bars)
         .whenComplete(() {
       // A block, not an arrow: the arrow would return the removed future —
       // this one — and whenComplete would wait on itself forever.
@@ -116,7 +123,7 @@ class RenderedScoreCache {
   }
 
   Future<RenderedScoreFile?> _obtain(String key, ParsedPiece piece,
-      MidiData data, int bpm, _Sound sound) async {
+      MidiData data, int bpm, _Sound sound, int bars) async {
     final dir = await _open();
     if (dir == null) return null;
     final sidecar = File('${dir.path}/$key.json');
@@ -125,7 +132,7 @@ class RenderedScoreCache {
 
     try {
       final sw = Stopwatch()..start();
-      final rendered = await _renderInIsolate(sound, piece, data, bpm);
+      final rendered = await _renderInIsolate(sound, piece, data, bpm, bars);
       final renderMs = sw.elapsedMilliseconds;
       final wav = File('${dir.path}/$key.wav');
       await wav.writeAsBytes(rendered.wav, flush: true);
@@ -235,10 +242,10 @@ class RenderedScoreCache {
   }
 
   static String _keyFor(
-      ParsedPiece piece, MidiData data, int bpm, _Sound sound) {
+      ParsedPiece piece, MidiData data, int bpm, _Sound sound, int bars) {
     final h = _Fnv64()
       ..addInt(rendererVersion)
-      ..addInt(introBars)
+      ..addInt(bars)
       ..addInt(bpm)
       ..addInt(sound.bank)
       ..addInt(sound.program)
@@ -269,14 +276,18 @@ class RenderedScoreCache {
 /// Off the UI isolate: a 2-minute piece is a few hundred ms of CPU on a
 /// phone. A top-level function, so the closure carries only its arguments.
 Future<({Uint8List wav, double preroll, List<List<double>> anchors, double seconds})>
-    _renderInIsolate(_Sound sound, ParsedPiece piece, MidiData data, int bpm) =>
+    _renderInIsolate(
+            _Sound sound, ParsedPiece piece, MidiData data, int bpm, int bars) =>
         Isolate.run(() {
           final r = ScoreRenderer(sound.soundFont,
                   bank: sound.bank,
                   program: sound.program,
                   velocity: sound.velocity)
               .render(piece, data, bpm,
-                  introBars: RenderedScoreCache.introBars);
+                  introBars: bars,
+                  countFloor: bars == RenderedScoreCache.exerciseIntroBars
+                      ? 1
+                      : countInMinBeats);
           return (
             wav: encodeWav(r),
             preroll: r.prerollSeconds,
@@ -331,7 +342,8 @@ String renderedScoreKey(ParsedPiece piece, MidiData data, int bpm,
         {int bank = 0,
         int program = 40,
         int velocity = 90,
-        int soundFontBytes = 0}) =>
+        int soundFontBytes = 0,
+        int introBars = RenderedScoreCache.introBars}) =>
     RenderedScoreCache._keyFor(
         piece,
         data,
@@ -340,4 +352,5 @@ String renderedScoreKey(ParsedPiece piece, MidiData data, int bpm,
             soundFont: ByteData(soundFontBytes),
             bank: bank,
             program: program,
-            velocity: velocity));
+            velocity: velocity),
+        introBars);

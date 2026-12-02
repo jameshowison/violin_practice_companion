@@ -218,7 +218,12 @@ void main() {
     test('tab counts apply all filters', () {
       final r = run(const PieceFilter(tab: PieceTab.all).toggleKey('D major'));
 
-      expect(r.tabCounts, {PieceTab.recent: 1, PieceTab.books: 1, PieceTab.all: 3});
+      expect(r.tabCounts, {
+        PieceTab.recent: 1,
+        PieceTab.books: 1,
+        PieceTab.all: 3,
+        PieceTab.exercises: 0,
+      });
     });
   });
 

@@ -79,8 +79,10 @@ class ScoreRenderer {
   /// Renders [data] (generated from [piece] at [bpm]) with [introBars] bars
   /// of woodblock count in front, less the opening pickup, as [countInPlan]
   /// counts it. [introBars] 0 gives no count and no pre-roll.
+  /// [countFloor] is [countInPlan]'s floor: 1 lets one bar of 2/4 count
+  /// (an exercise's single bar).
   ScoreRender render(ParsedPiece piece, MidiData data, int bpm,
-      {int introBars = 3}) {
+      {int introBars = 3, int countFloor = countInMinBeats}) {
     final synth = Synthesizer.loadByteData(
       soundFont,
       SynthesizerSettings(
@@ -109,6 +111,7 @@ class ScoreRenderer {
         beatType: meter.beatType,
         minBeats: introBars * perBar,
         pickupUnits: pickup,
+        floor: countFloor,
       );
       if (plan != null) {
         final unitSec = countInUnitSeconds(bpm);

@@ -109,7 +109,7 @@ fi
 
 mkdir -p "$LIB"
 python3 - "$DOCS" "$PLIST" "$LIB" "$DRY" "${FOLDERS[@]}" <<'PY'
-import json, os, plistlib, shutil, sys
+import json, os, plistlib, re, shutil, sys
 import xml.etree.ElementTree as ET
 
 docs, plist, lib, dry, *folders = sys.argv[1:]
@@ -130,6 +130,28 @@ def file_fp(rel, path):
 
 def value_fp(v):
     return "j" + fnv1a(canonical_json(v).encode("utf-8"))
+
+# Exercises are app content, not library content: each device makes its own,
+# and they regenerate from their recipes. Every key of one is left out, both
+# ways. Mirrors devLibraryExerciseIds / devLibraryKeyBelongsTo in
+# lib/services/dev_library_io.dart (pinned by test/dev_library_test.dart).
+EXERCISE_MARKER = b'name="stringlings-exercise"'
+def exercise_ids(root):
+    d = os.path.join(root, "scanned_pieces")
+    if not os.path.isdir(d):
+        return set()
+    out = set()
+    for n in os.listdir(d):
+        if n.endswith(".musicxml"):
+            try:
+                if EXERCISE_MARKER in open(os.path.join(d, n), "rb").read():
+                    out.add(n[:-len(".musicxml")])
+            except OSError:
+                pass
+    return out
+
+def belongs_to(key, ids):
+    return bool(ids) and any(p in ids for p in re.split(r"[:/.]", key))
 
 def files(root):
     out = {}
@@ -223,8 +245,12 @@ lib_values = state_values(state)
 L = {**files(lib), **{k: value_fp(v) for k, v in lib_values.items()}}
 D = {**files(docs), **{k: value_fp(v) for k, v in dev_values.items()}}
 
-taken, conflicts = [], []
+exercises = exercise_ids(lib) | exercise_ids(docs)
+taken, conflicts, skipped = [], [], 0
 for key in sorted(set(L) | set(D) | set(base)):
+    if belongs_to(key, exercises):
+        skipped += 1
+        continue
     l, d, b = L.get(key), D.get(key), base.get(key)
     if key == "pieceLibrary" and b is None and l is not None:
         b = d  # a never-synced device's blob is only its first-launch seed
@@ -294,5 +320,6 @@ if not dry:
     json.dump(state, open(state_path, "w"), indent=2, ensure_ascii=False)
     open(state_path, "a").write("\n")
 print(f"pull: {len(taken)} taken from the device, {len(conflicts)} conflicts"
+      f"{f', {skipped} exercise keys left out' if skipped else ''}"
       f"{' (dry run, nothing written)' if dry else ''}")
 PY

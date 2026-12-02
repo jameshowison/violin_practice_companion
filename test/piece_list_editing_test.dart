@@ -5,6 +5,8 @@ import 'package:flutter/cupertino.dart' show CupertinoContextMenuAction;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicxml_tools/musicxml_tools.dart'
+    show ExerciseKind, ExerciseRecipe;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:violin_practice_companion/models/piece.dart';
 import 'package:violin_practice_companion/models/piece_library.dart';
@@ -61,7 +63,8 @@ late List<String> deleted;
 Future<void> pumpList(WidgetTester tester,
     {TargetPlatform platform = TargetPlatform.android,
     ThemeData? theme,
-    PieceLibrary library = baseLibrary}) async {
+    PieceLibrary library = baseLibrary,
+    Map<String, PieceMeta>? metas}) async {
   tester.view.physicalSize = const Size(375, 667);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -76,7 +79,7 @@ Future<void> pumpList(WidgetTester tester,
       piecesProvider.overrideWith((ref) async => pieces),
       libraryProvider.overrideWith(() => _Library(library)),
       allPieceMetaProvider.overrideWith((ref) async =>
-          {for (final p in pieces) p.id: meta('D major')}),
+          metas ?? {for (final p in pieces) p.id: meta('D major')}),
       recordedPiecesProvider.overrideWith((ref) async => <String>{}),
     ],
     child: Builder(builder: (context) {
@@ -95,6 +98,41 @@ Finder row(String id) => find.byKey(ValueKey('piece_row_$id'));
 PieceLibrary lib() => container.read(libraryProvider).value!;
 
 void main() {
+  testWidgets('an exercise\'s menu opens with Change exercise; a tune\'s has none',
+      (tester) async {
+    await pumpList(tester, metas: {
+      'tw': meta('D major'),
+      'lr': meta('A major'),
+      'sj': const PieceMeta(
+          keyShort: 'A',
+          keyName: 'A major',
+          signature: '',
+          exercise: ExerciseRecipe(
+              kind: ExerciseKind.oneNote, note: 69, instrument: 'violin')),
+    });
+    await tester.tap(find.byKey(const ValueKey('piece_tab_exercises')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('change_exercise_hint')), findsOneWidget);
+
+    await tester.longPress(row('sj'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('piece_menu_change_exercise')),
+        findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('piece_menu_change_exercise')));
+    await tester.pumpAndSettle();
+    expect(find.text('Change exercise'), findsOneWidget);
+    expect(find.text('Open A: One note each'), findsOneWidget);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('piece_tab_all')));
+    await tester.pumpAndSettle();
+    await tester.longPress(row('lr'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('piece_menu_change_exercise')),
+        findsNothing);
+  });
+
   testWidgets('Android: press and hold a user piece, delete, then Undo',
       (tester) async {
     await pumpList(tester);

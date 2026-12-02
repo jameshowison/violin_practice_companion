@@ -27,12 +27,19 @@ class PieceMeta {
   /// when neither says.
   final String? composer;
 
+  /// The recipe an exercise was generated from (plan.md §8, Phase 5); null
+  /// for a tune. Exercises are listed on their own tab.
+  final ExerciseRecipe? exercise;
+
+  bool get isExercise => exercise != null;
+
   const PieceMeta({
     required this.keyShort,
     required this.keyName,
     required this.signature,
     this.time,
     this.composer,
+    this.exercise,
   });
 
   /// Everything defaults rather than throws: a score with no `<key>` is C major
@@ -65,6 +72,7 @@ class PieceMeta {
           : (fallbackComposer?.trim().isEmpty ?? true)
               ? null
               : fallbackComposer!.trim(),
+      exercise: ExerciseRecipe.fromScore(head),
     );
   }
 
@@ -75,10 +83,12 @@ class PieceMeta {
       other.keyName == keyName &&
       other.signature == signature &&
       other.time == time &&
-      other.composer == composer;
+      other.composer == composer &&
+      other.exercise == exercise;
 
   @override
-  int get hashCode => Object.hash(keyShort, keyName, signature, time, composer);
+  int get hashCode =>
+      Object.hash(keyShort, keyName, signature, time, composer, exercise);
 }
 
 /// What a Playful card's key chip says: the signature and the key, the mode

@@ -23,6 +23,21 @@ void main() {
     return math.sqrt(sum / n);
   }
 
+  test('an exercise in 2/4 counts one bar, the whole pre-roll', () {
+    final exercise = MusicXmlParser().parse(ExerciseGenerator.generate(
+        const ExerciseRecipe(
+            kind: ExerciseKind.oneNote, note: 69, rhythm: 'runPony',
+            instrument: 'violin'),
+        const ExerciseInstrument(
+            id: 'violin', clefSign: 'G', clefLine: 2,
+            lowestMidi: 55, highestMidi: 83)));
+    const bpm = 100;
+    final data = MidiGenerator.forTest().generate(exercise, bpm);
+    final r = renderer.render(exercise, data, bpm, introBars: 1, countFloor: 1);
+    expect(r.clickSamples.length, 2);
+    expect(r.prerollSeconds, closeTo(2 * 0.6, 1e-9));
+  });
+
   test('woodblock pre-roll, exact anchors, notes where the anchors say', () {
     const bpm = 100;
     final data = MidiGenerator.forTest().generate(piece, bpm);

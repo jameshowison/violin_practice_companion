@@ -396,4 +396,87 @@ void main() {
     expect(canonicalJson({'b': 1, 'a': [true, null, 'é', 0.5]}),
         '{"a":[true,null,"é",0.5],"b":1}');
   });
+
+  group('exercises stay out of the library', () {
+    const exercise = 'scanned_pieces/scale_1.musicxml';
+    final exerciseXml = '<score-partwise><identification><miscellaneous>'
+        '<miscellaneous-field name="stringlings-exercise">{}</miscellaneous-field>'
+        '</miscellaneous></identification></score-partwise>';
+
+    test('a device\'s exercise is neither deleted nor recorded', () async {
+      await write(docs, exercise, exerciseXml);
+      await write(docs, 'section_overrides/scale_1.sections.json', '{}');
+      await stageLibrary(files: {score: xml('Tune')}, titles: {'tune_1': 'Tune'});
+      final report = await ingest();
+      expect(report.conflicts, isEmpty);
+      expect(read(exercise), exerciseXml);
+      expect(read('section_overrides/scale_1.sections.json'), '{}');
+      expect(read(score), xml('Tune'));
+      expect(report.skipped, greaterThan(0));
+      final base = jsonDecode((await SharedPreferences.getInstance())
+          .getString('devLibrary.base')!) as Map;
+      expect(base.keys.where((k) => (k as String).contains('scale_1')), isEmpty);
+    });
+
+    test('an exercise that reached the library is not applied', () async {
+      await stageLibrary(
+          files: {exercise: exerciseXml}, titles: {'scale_1': 'D major scale'});
+      await ingest();
+      expect(read(exercise), isNull);
+      expect(await indexTitles(), isEmpty);
+    });
+
+    test('keys belong to a piece by any part of them', () {
+      const ids = {'scale_1'};
+      for (final key in [
+        'file:scanned_pieces/scale_1.musicxml',
+        'file:media/scale_1/m1/source.mp3',
+        'file:instrument_layers/scale_1.violin.json',
+        'title:scale_1',
+        'media:scale_1/m1',
+        'display:fretStyle.scale_1',
+        'alignment:media:scale_1:m1',
+      ]) {
+        expect(devLibraryKeyBelongsTo(key, ids), isTrue, reason: key);
+      }
+      expect(devLibraryKeyBelongsTo('title:scale_12', ids), isFalse);
+      expect(devLibraryKeyBelongsTo('pieceLibrary', ids), isFalse);
+      expect(devLibraryKeyBelongsTo('title:scale_1', const {}), isFalse);
+    });
+
+    test('the Python pull script finds and skips the same keys', () async {
+      // Runs exercise_ids / belongs_to straight out of the script, so the
+      // two halves can't drift apart.
+      final script = File('scripts/pull_dev_library.sh').readAsStringSync();
+      final start = script.indexOf('EXERCISE_MARKER =');
+      final end = script.indexOf('\n\n', script.indexOf('def belongs_to'));
+      expect(start, greaterThan(0));
+      await write(docs, exercise, exerciseXml);
+      await write(docs, score, xml('Tune'));
+      final keys = [
+        'file:media/scale_1/m1/source.mp3',
+        'alignment:media:scale_1:m1',
+        'title:tune_1',
+        'pieceLibrary',
+      ];
+      final code = 'import os, re, json, sys\n'
+          '${script.substring(start, end)}\n'
+          'ids = exercise_ids(sys.argv[1])\n'
+          'print(json.dumps({"ids": sorted(ids), "skip": '
+          '[belongs_to(k, ids) for k in json.loads(sys.argv[2])]}))\n';
+      final ProcessResult r;
+      try {
+        r = await Process.run('python3', ['-c', code, docs.path, jsonEncode(keys)]);
+      } on ProcessException {
+        markTestSkipped('no python3');
+        return;
+      }
+      expect(r.exitCode, 0, reason: '${r.stderr}');
+      final out = jsonDecode(r.stdout as String) as Map;
+      expect(out['ids'], (await devLibraryExerciseIds(docs)).toList());
+      expect(out['skip'],
+          [for (final k in keys) devLibraryKeyBelongsTo(k, {'scale_1'})]);
+      expect(out['skip'], [true, true, false, false]);
+    });
+  });
 }

@@ -85,15 +85,19 @@ typedef CountInPlan = ({List<int> labels, int totalUnits, int unit});
 /// three counted beats after the pickup takes another one, which is what keeps
 /// 2/4, and 4/4 with a half-bar anacrusis, countable.
 ///
+/// [floor] replaces [countInMinBeats] where a caller knows better: an
+/// exercise counts exactly one bar, two beats in 2/4 (floor 1).
+///
 /// Capped at eight bars, which only bites on nonsense inputs.
 CountInPlan? countInPlan({
   required int beatsPerMeasure,
   required int beatType,
   int minBeats = countInMinBeats,
   int pickupUnits = 0,
+  int floor = countInMinBeats,
 }) {
   if (minBeats <= 0) return null;
-  final target = minBeats < countInMinBeats ? countInMinBeats : minBeats;
+  final target = minBeats < floor ? floor : minBeats;
   final (unit: unit, perBar: perBar) =
       barCounting(beatsPerMeasure, beatType);
   final barUnits = unit * perBar;
@@ -105,7 +109,7 @@ CountInPlan? countInPlan({
   var bars = (target + perBar - 1) ~/ perBar;
   if (bars < 1) bars = 1;
   var totalUnits = bars * barUnits - pickup;
-  while (bars < 8 && (totalUnits + unit - 1) ~/ unit < countInMinBeats) {
+  while (bars < 8 && (totalUnits + unit - 1) ~/ unit < floor) {
     bars++;
     totalUnits = bars * barUnits - pickup;
   }

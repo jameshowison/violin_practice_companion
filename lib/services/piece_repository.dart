@@ -146,10 +146,12 @@ class PieceRepository {
   /// Applied wherever XML enters or leaves the repository — read it, save it or
   /// edit it and you get the repaired form — which is what keeps a single
   /// convention in force everywhere downstream.
+  ///
+  /// Slurs that look like ties are NOT changed here: that is the player's
+  /// call, asked on the piece screen ([MusicXmlNormalizer.slurTieCount]).
   static String repair(String musicXml) => MusicXmlBeamer.rebeam(
       MusicXmlConsistency.repair(MusicXmlNormalizer.drawAccidentals(
-          MusicXmlNormalizer.slursToTies(
-              MusicXmlNormalizer.toSoundingPitch(musicXml)))));
+          MusicXmlNormalizer.toSoundingPitch(musicXml))));
 
   /// A piece's MusicXML, repaired: key-signature accidentals resolved into the
   /// sounding pitch, scanned slurs that are really ties made ties, a sign
@@ -220,13 +222,18 @@ class PieceRepository {
   /// writes it to the piece's override sidecar so the section minimap appears.
   /// Detection is best-effort — a failure or a structureless tune just yields a
   /// piece with empty `sections` (no minimap), exactly as before.
-  Future<Piece> savePiece(String title, String musicXml) async {
+  ///
+  /// [detectSections] false saves no sections: an exercise is one
+  /// pattern throughout, which detection would cut into A, B, C.
+  Future<Piece> savePiece(String title, String musicXml,
+      {bool detectSections = true}) async {
     // Repair before storing, not on the way back out: the ABC converter leaves
     // key-signature accidentals implicit (see [MusicXmlNormalizer]), and
     // section detection below compares notes by MIDI number, so a drawing-led
     // tune would be sectioned on the wrong pitches.
     final repaired = repair(musicXml);
     final piece = await _storage.saveScannedPiece(title, repaired);
+    if (!detectSections) return piece;
     try {
       final parsed = MusicXmlParser().parse(repaired);
       final sections = SectionDetector.detect(parsed.measures);
@@ -286,6 +293,10 @@ class PieceRepository {
     final filePath = await createEditableFixtureFile(piece.id, repaired);
     return piece.backedByFile(filePath);
   }
+
+  /// A stored piece's own title ([PieceStorage.setScannedTitle]).
+  Future<void> setStoredTitle(String id, String title) =>
+      _storage.setScannedTitle(id, title);
 
   /// Permanently removes a user-added piece and every artifact keyed to its id:
   /// its MusicXML, its index row, its section-override

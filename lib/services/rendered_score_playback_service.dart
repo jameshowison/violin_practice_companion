@@ -53,6 +53,7 @@ class RenderedScorePlaybackService extends MediaPlaybackService {
 
   ParsedPiece? _piece;
   double? _performance;
+  bool _singleBarCount = false;
   int _target = 0;
   int _request = 0;
 
@@ -67,8 +68,12 @@ class RenderedScorePlaybackService extends MediaPlaybackService {
     required ParsedPiece piece,
     required double performanceBpm,
     required int bpm,
+    bool singleBarCount = false,
   }) async {
-    final same = identical(piece, _piece) && performanceBpm == _performance;
+    final same = identical(piece, _piece) &&
+        performanceBpm == _performance &&
+        singleBarCount == _singleBarCount;
+    _singleBarCount = singleBarCount;
     _piece = piece;
     _performance = performanceBpm;
     _target = bpm;
@@ -87,7 +92,8 @@ class RenderedScorePlaybackService extends MediaPlaybackService {
     try {
       await generator.init();
       final file =
-          await _cache.obtain(piece, generator.generate(piece, render), render);
+          await _cache.obtain(piece, generator.generate(piece, render), render,
+              singleBarCount: singleBarCount);
       if (request != _request) return;
       if (file == null) {
         debugPrint('[rendered] no render at $render bpm; nothing to play');
@@ -111,7 +117,8 @@ class RenderedScorePlaybackService extends MediaPlaybackService {
       unawaited(() async {
         for (final r in renders) {
           if (r == render || request != _request) continue;
-          await _cache.obtain(piece, generator.generate(piece, r), r);
+          await _cache.obtain(piece, generator.generate(piece, r), r,
+              singleBarCount: singleBarCount);
         }
       }());
     }
@@ -128,7 +135,11 @@ class RenderedScorePlaybackService extends MediaPlaybackService {
   void setTempo(int bpm) {
     final piece = _piece, performance = _performance;
     if (piece == null || performance == null) return;
-    unawaited(configure(piece: piece, performanceBpm: performance, bpm: bpm));
+    unawaited(configure(
+        piece: piece,
+        performanceBpm: performance,
+        bpm: bpm,
+        singleBarCount: _singleBarCount));
   }
 
   @override

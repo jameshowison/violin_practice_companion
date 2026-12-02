@@ -117,6 +117,17 @@ class PieceStorage {
     return pieces;
   }
 
+  /// Sets stored piece [id]'s own title in the index, the one the score
+  /// was saved with (not a library rename, which lives in the library blob
+  /// and travels with the dev library). No-op for an unknown id.
+  Future<void> setScannedTitle(String id, String title) async {
+    final pieces = await loadScannedPieces();
+    if (!pieces.any((p) => p.id == id)) return;
+    await _writeIndexIfChanged([
+      for (final p in pieces) p.id == id ? p.copyWith(title: title) : p,
+    ]);
+  }
+
   Future<Piece> saveScannedPiece(String title, String musicXml) async {
     final dir = await _scannedPiecesDir();
     final id = scannedPieceId(title,

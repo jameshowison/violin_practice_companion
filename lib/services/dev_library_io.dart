@@ -40,6 +40,39 @@ const Set<String> devLibrarySyncedDisplay = {'fretStyle'};
 /// two languages print some doubles differently (`1e-05` vs `0.00001`).
 const String devLibraryAlignmentPrefix = 'mediaAlignment.';
 
+/// What marks an exercise's score: its recipe field
+/// (`ExerciseRecipe.miscellaneousField`).
+const String devLibraryExerciseMarker = 'name="stringlings-exercise"';
+
+/// The ids of the exercises among [root]'s `scanned_pieces/` (plan.md §8,
+/// Phase 5). Exercises are app content, not library content: each device
+/// makes its own (for its own player's instrument), and they regenerate from
+/// their recipes, so the dev library carries none of them. Mirrored by
+/// `exercise_ids` in `scripts/pull_dev_library.sh`.
+Future<Set<String>> devLibraryExerciseIds(Directory root) async {
+  final dir = Directory('${root.path}/scanned_pieces');
+  if (!await dir.exists()) return {};
+  final ids = <String>{};
+  await for (final f in dir.list()) {
+    if (f is! File || !f.path.endsWith('.musicxml')) continue;
+    try {
+      if ((await f.readAsString()).contains(devLibraryExerciseMarker)) {
+        final name = f.path.split('/').last;
+        ids.add(name.substring(0, name.length - '.musicxml'.length));
+      }
+    } catch (_) {}
+  }
+  return ids;
+}
+
+/// Whether sync key [key] (`file:media/<id>/…`, `title:<id>`,
+/// `display:fretStyle.<id>`, `alignment:media:<id>:<mediaId>`, …) belongs to
+/// one of [pieceIds]: one of its parts, split on `:`, `/` and `.`, is the
+/// id. Ids are `slug_timestamp`, so no other part is ever one. Mirrored by
+/// `belongs_to` in `scripts/pull_dev_library.sh`.
+bool devLibraryKeyBelongsTo(String key, Set<String> pieceIds) =>
+    pieceIds.isNotEmpty && key.split(RegExp(r'[:/.]')).any(pieceIds.contains);
+
 /// The push half of the dev-library sync: merges a library staged in
 /// `Documents/dev_library/` into this device's own Documents and prefs.
 ///
@@ -122,12 +155,22 @@ class DevLibraryIngester {
     final dev = await _snapshot(docs, await _deviceValues(docs, prefs));
     LaunchTiming.mark('  ingest: device snapshot (${dev.fps.length} keys)');
     final base = _decodeBase(prefs.getString(_baseKey));
+    // Exercises on either side are left out entirely: never written, never
+    // deleted, never in the base ([devLibraryExerciseIds]).
+    final exercises = {
+      ...await devLibraryExerciseIds(docs),
+      ...await devLibraryExerciseIds(stage),
+    };
 
     final report = DevLibraryReport();
     final nextBase = <String, String>{};
     final apply = <String>[];
 
     for (final key in {...lib.fps.keys, ...dev.fps.keys, ...base.keys}) {
+      if (devLibraryKeyBelongsTo(key, exercises)) {
+        report.skipped++;
+        continue;
+      }
       final l = lib.fps[key], d = dev.fps[key];
       var b = base[key];
       // A fresh device's library blob is just the first-launch seed: when the
@@ -499,10 +542,14 @@ String canonicalJson(Object? v) {
 /// can be confirmed from the log without looking at the screen.
 class DevLibraryReport {
   int written = 0, deleted = 0, kept = 0;
+
+  /// Keys left out because they belong to an exercise.
+  int skipped = 0;
   final List<String> conflicts = [];
 
   @override
   String toString() => '$written written, $deleted deleted, '
       '$kept local changes awaiting pull'
+      '${skipped == 0 ? '' : ', $skipped exercise keys left out'}'
       '${conflicts.isEmpty ? '' : '; CONFLICTS (kept this device\'s): ${conflicts.join(', ')}'}';
 }

@@ -345,6 +345,14 @@ class MeasureDraft {
 
 final measureDraftProvider = StateProvider<MeasureDraft?>((_) => null);
 
+/// The selected piece's exercise recipe, null for a tune (plan.md §8,
+/// Phase 5). Read from the score itself, so it is right the moment the score
+/// is: an exercise counts one bar in, with no intro.
+final selectedExerciseProvider = Provider<ExerciseRecipe?>((ref) {
+  final xml = ref.watch(pieceMusicXmlProvider).valueOrNull;
+  return xml == null ? null : ExerciseRecipe.fromScore(xml);
+});
+
 /// The selected piece's MusicXML as every view should see it: the file, with
 /// any [measureDraftProvider] edit applied. Everything that engraves or parses
 /// the piece reads this rather than [PieceRepository.loadMusicXml] directly.
@@ -1739,10 +1747,13 @@ final renderedScoreServiceProvider =
       piece: piece,
       performanceBpm: ref.read(performanceTempoProvider).bpm,
       bpm: ref.read(tempoBpmProvider),
+      singleBarCount: ref.read(selectedExerciseProvider) != null,
     ));
   }
 
   ref.listen(parsedPieceProvider, (_, _) => configure());
+  ref.listen(selectedExerciseProvider.select((r) => r != null),
+      (_, _) => configure());
   ref.listen(performanceTempoProvider, (_, _) => configure());
   ref.listen(tempoBpmProvider, (_, _) => configure());
   configure();
@@ -2030,10 +2041,17 @@ final resolvedCountInProvider = Provider<CountInPlan?>((ref) {
       break;
     }
   }
+  // An exercise counts exactly one bar (when the count-in is on), however
+  // short: two beats in 2/4.
+  final exercise = ref.watch(selectedExerciseProvider) != null;
+  final setting = ref.watch(countInProvider);
   return countInPlan(
     beatsPerMeasure: beatsPerMeasure,
     beatType: beatType,
-    minBeats: ref.watch(countInProvider),
+    minBeats: exercise && setting > 0
+        ? barCounting(beatsPerMeasure, beatType).perBar
+        : setting,
+    floor: exercise ? 1 : countInMinBeats,
     pickupUnits: pickupUnitsOf(
       startMeasure,
       beatsPerMeasure: beatsPerMeasure,

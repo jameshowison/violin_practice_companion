@@ -177,34 +177,92 @@ class MusicXmlNormalizer {
     return changed ? doc.toXmlString() : musicXml;
   }
 
-  /// Returns [musicXml] with every slur that is really a tie written as one:
+  /// Returns [musicXml] with every slur that looks like a tie written as one:
   /// `<tie>` (held, not struck again) plus the `<tied>` arc.
   ///
   /// The OMR model has one token for both. homr's training data maps MusicXML
   /// `<tied>` and kern `[`/`]` to `slurStart`/`slurStop`, so a scan has no
   /// ties at all: Verovio draws the arc, but [MidiGenerator] strikes the held
   /// note again. A slur from one note to the very next in its voice, at the
-  /// same pitch, is a tie, unless either note carries an articulation. A
-  /// slur over repeated notes with tenuto or staccato marks is portato
-  /// (Minuet 2, bar 2), and stays a slur.
+  /// same pitch, is taken for a tie, unless either note carries an
+  /// articulation. A slur over repeated notes with tenuto or staccato marks
+  /// is portato (Minuet 2, bar 2), and stays a slur.
+  ///
+  /// It is not run on its own any more: a slur over two notes of one pitch
+  /// can be meant (a bow's pulse, an exercise), so the app asks first
+  /// ([slurTieCount], and the piece screen's "Ties or slurs?"), and a score
+  /// the player chose to keep as written is marked ([keepSlurs]).
   ///
   /// A file that already has a `<tie>` or `<tied>` anywhere can tell the two
   /// apart, so it is never second-guessed. Grace and chord notes are left
-  /// alone. Returned unchanged, character for character, when nothing
-  /// converts. Run it before [drawAccidentals], so a sharp tied over a
-  /// barline is not marked again.
-  static String slursToTies(String musicXml) {
+  /// alone. A converted note that continues a tie loses its `<accidental>`:
+  /// a held note shows no sign. Returned unchanged, character for character,
+  /// when nothing converts.
+  static String slursToTies(String musicXml) =>
+      _slursAsTies(musicXml, convert: true).xml;
+
+  /// How many slurs [slursToTies] would turn into ties: 0 when there are
+  /// none, the file has ties of its own, or the player kept them as slurs
+  /// ([slursKept]).
+  static int slurTieCount(String musicXml) =>
+      slursKept(musicXml) ? 0 : _slursAsTies(musicXml, convert: false).count;
+
+  /// The `<miscellaneous-field>` that says the player kept this score's
+  /// same-pitch slurs as slurs.
+  static const slursKeptField = 'stringlings-slurs-kept';
+
+  /// Whether [musicXml] carries [slursKeptField].
+  static bool slursKept(String musicXml) =>
+      musicXml.contains('name="$slursKeptField"');
+
+  /// [musicXml] marked with [slursKeptField], so it is not asked about
+  /// again; unchanged when already marked or unparseable.
+  static String keepSlurs(String musicXml) {
+    if (slursKept(musicXml)) return musicXml;
     final XmlDocument doc;
     try {
       doc = XmlDocument.parse(musicXml);
     } on XmlException {
       return musicXml;
     }
+    final root = doc.rootElement;
+    XmlElement el(String name, [List<XmlNode> children = const []]) =>
+        XmlElement(XmlName.parts(name), [], children);
+    final field = XmlElement(XmlName.parts('miscellaneous-field'),
+        [XmlAttribute(XmlName.parts('name'), slursKeptField)], [XmlText('yes')]);
+    var ident = root.findElements('identification').firstOrNull;
+    if (ident == null) {
+      ident = el('identification');
+      // After work, movement-number, movement-title; before defaults etc.
+      const before = {
+        'defaults', 'credit', 'part-list',
+      };
+      final at = root.children.indexWhere(
+          (c) => c is XmlElement && before.contains(c.name.local));
+      root.children.insert(at < 0 ? 0 : at, ident);
+    }
+    final misc = ident.findElements('miscellaneous').firstOrNull;
+    if (misc != null) {
+      misc.children.add(field);
+    } else {
+      ident.children.add(el('miscellaneous', [field]));
+    }
+    return doc.toXmlString();
+  }
+
+  static ({String xml, int count}) _slursAsTies(String musicXml,
+      {required bool convert}) {
+    final XmlDocument doc;
+    try {
+      doc = XmlDocument.parse(musicXml);
+    } on XmlException {
+      return (xml: musicXml, count: 0);
+    }
     if (doc.findAllElements('tie').isNotEmpty ||
         doc.findAllElements('tied').isNotEmpty) {
-      return musicXml;
+      return (xml: musicXml, count: 0);
     }
-    var changed = false;
+    var count = 0;
     for (final part in doc.findAllElements('part')) {
       // Per staff and voice: the last note (or rest), and the note whose
       // slur is still open.
@@ -229,15 +287,21 @@ class MusicXmlNormalizer {
               _samePitch(start, note) &&
               !_hasArticulation(start) &&
               !_hasArticulation(note)) {
-            _tie(start, startSlur, 'start');
-            _tie(note, stop, 'stop');
-            changed = true;
+            count++;
+            if (convert) {
+              _tie(start, startSlur, 'start');
+              _tie(note, stop, 'stop');
+              note.findElements('accidental').toList().forEach((a) => a.remove());
+            }
           }
         }
         if (_slur(note, 'start') != null) open[key] = note;
       }
     }
-    return changed ? doc.toXmlString() : musicXml;
+    return (
+      xml: convert && count > 0 ? doc.toXmlString() : musicXml,
+      count: count
+    );
   }
 
   static XmlElement? _slur(XmlElement note, String type) => note

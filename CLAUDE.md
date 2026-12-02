@@ -380,6 +380,10 @@ description in the README, "Dev library". What an agent needs to know:
   The plugins' own scratch copies (picker, cropper, scanner) are deleted once
   read, and `StorageCleanup` sweeps leftovers over a day old at launch, so
   don't expect to find any in `tmp/`.
+- **Exercises never sync** (plan.md Phase 5): every key of a piece whose
+  score carries the exercise recipe is left out both ways, by the same rule
+  in the Dart and Python halves (`test/dev_library_test.dart` runs the
+  Python's against the Dart's). The pull prints "N exercise keys left out".
 - A device's first sync uploads everything on it; on `dev-ipad`, which holds
   its own copies of tunes under other ids, that means duplicates.
 

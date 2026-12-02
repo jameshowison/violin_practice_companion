@@ -77,6 +77,8 @@ class PieceFilterPanel extends ConsumerWidget {
                       (PieceTab.recent, skin.recentsLabel, Icons.schedule),
                       (PieceTab.books, skin.booksLabel, Icons.menu_book_outlined),
                       (PieceTab.all, skin.allLabel, Icons.library_music_outlined),
+                      (PieceTab.exercises, skin.exercisesLabel,
+                          Icons.fitness_center),
                     ])
                       _ViewTile(
                         key: ValueKey('filter_view_${tab.name}'),

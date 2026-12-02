@@ -10,6 +10,9 @@ import 'package:flutter/services.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../build_info.dart';
 import 'lyrics_editor_screen.dart';
+import 'exercise_builder_screen.dart';
+import '../widgets/slur_tie_prompt.dart';
+import '../services/piece_list_providers.dart' show allPieceMetaProvider;
 import '../models/section_run_groups.dart';
 import 'package:score_sync/score_sync.dart';
 import 'package:score_view/score_view.dart';
@@ -148,6 +151,15 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
     Future.microtask(() {
       if (mounted) PracticeMode.exit(ref);
     });
+    // "Ties or slurs?" once the score is in, if it has slurs that look like
+    // ties (a scan's ties). After the frame, so a dialog can open.
+    ref.listenManual<AsyncValue<String?>>(pieceMusicXmlProvider, (_, next) {
+      final xml = next.valueOrNull;
+      if (xml == null) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) maybeAskSlursOrTies(context, ref, xml);
+      });
+    }, fireImmediately: true);
   }
 
   /// Practice mode's black step: the screen at minimum brightness, the phone
@@ -678,6 +690,20 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                           showLyricsEditor(context, ref);
                         },
                       ),
+                    if (_selectedExercise(ref) case final recipe?)
+                      ListTile(
+                        key: const ValueKey('change_exercise_drawer_tile'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: const Icon(Icons.fitness_center),
+                        title: const Text('Change exercise…'),
+                        onTap: () {
+                          Navigator.of(context).pop(); // the drawer
+                          showExerciseBuilder(context,
+                              piece: ref.read(selectedPieceProvider),
+                              recipe: recipe);
+                        },
+                      ),
                   ],
                   if (displayMode == DisplayMode.staffFingering) ...[
                     const Divider(),
@@ -1024,9 +1050,15 @@ class _CountInSlider extends ConsumerWidget {
     final plan = ref.watch(resolvedCountInProvider);
     final counted = plan?.labels.length ?? 0;
     final position = _stops.indexOf(minBeats);
+    // An exercise counts one bar whatever the setting (resolvedCountInProvider).
+    final exercise = ref.watch(selectedExerciseProvider) != null;
     final readout = plan == null
         ? 'Off'
-        : (counted == minBeats ? '$counted beats' : '$counted beats (min $minBeats)');
+        : exercise
+            ? '$counted beats (one bar)'
+            : (counted == minBeats
+                ? '$counted beats'
+                : '$counted beats (min $minBeats)');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2722,3 +2754,9 @@ class _CountInOverBar extends StatelessWidget implements PreferredSizeWidget {
 // that. The minimap column is narrow but tall enough to hold them without
 // touching either the title or the score.
 
+/// The selected piece's exercise recipe, or null when it is a tune.
+ExerciseRecipe? _selectedExercise(WidgetRef ref) {
+  final id = ref.watch(selectedPieceProvider)?.id;
+  if (id == null) return null;
+  return ref.watch(allPieceMetaProvider).valueOrNull?[id]?.exercise;
+}

@@ -355,4 +355,15 @@ void main() {
       expect(originalOf(piece.id).existsSync(), isFalse);
     });
   });
+
+  test('a stored title can be set, keeping the order; an unknown id is ignored',
+      () async {
+    final a = await storage.saveScannedPiece('A', scoreXml('A'));
+    final b = await storage.saveScannedPiece('B', scoreXml('B'));
+    await storage.setScannedTitle(a.id, 'A again');
+    await storage.setScannedTitle('nope_1', 'X');
+    final pieces = await storage.loadScannedPieces();
+    expect([for (final p in pieces) p.id], [a.id, b.id]);
+    expect([for (final p in pieces) p.title], ['A again', 'B']);
+  });
 }

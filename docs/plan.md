@@ -946,20 +946,95 @@ This also opens §1.1's "Lyrics" lead-in signal.
 
 ### Phase 5: Exercises, generated per instrument
 
+**Status (2026-12-02): built.** Checked on `dev-iphone-se` and `dev-android`.
+
 These are ordinary pieces built from a recipe (key, range, pattern), so
 fingerings, tab, playback, loops and the tuner come free on every
 instrument.
 
-- **Scales and arpeggios:** major and minor, one or two octaves, inside the
-  instrument's range from `InstrumentProfile`.
-- **Rhythms:** a rhythm pattern applied to an open string, a note or a
-  scale:
-  - the Twinkle variation rhythms ("run pony run pony", …)
-  - fiddle rhythms (train, hoedown/shuffle)
-  - mandolin picking and strum patterns, with down/up marks
-- They appear in an "Exercises" area of the library, separate from the
-  tunes. They are generated, so there is no copyright or catalog entry
-  beyond a source of "generated".
+- **The generator** (`ExerciseGenerator`, `ExerciseRecipe`, `ExerciseRhythm`
+  in `musicxml_tools`) writes the MusicXML. A scale or arpeggio starts on
+  the lowest tonic whose octaves fit the instrument's WRITTEN range (and,
+  for a wind, its chart), goes up and back down (a melodic minor comes
+  down natural), and ends on a long tonic. "One note" is four bars of the
+  rhythm on an open string, or on a natural for a wind. The score is in
+  the instrument's clef and at sounding pitch, like every score, so the
+  recorder's is chosen written and stored an octave up. Beams are written
+  by the beat, because the generic beamer joins a whole 2/4 bar.
+- **Scales and arpeggios:** major, and minor in three forms (natural by
+  default; harmonic and melodic in the builder). The tonics run to six
+  sharps and five flats, the major and minor lists matched as relatives,
+  so switching mode keeps the signature.
+- **Rhythms**, named by the words a child says while playing, one syllable
+  to a note, so the words are the rhythm; the note values come second:
+  - Twinkle rhythms: "Mis-sis-sip-pi hot dog", "Run po-ny, run po-ny",
+    "Ap-ple, ap-ple", "Walk, walk" (the plain "One note each" too).
+  - Fiddle rhythms, bowed strings only: "Shuf-fle a-long" (long,
+    short-short) and "Chug-ga chug-ga" (train, off-beats accented).
+  - Mandolin only: picking ("Down-up, down-up", sixteenths) and strums on
+    one note ("Strum, strum-ming", the island strum).
+- **Marks:** bowed strings change direction at every stroke (a slurred
+  note continues one), shown for the first pattern, or the first two when
+  a pattern has an odd number of strokes so that both starting directions
+  show. The mandolin's pick is down on its grid (eighths, or sixteenths
+  where the rhythm has them) and up between, on every note for picking and
+  strums. Winds have no marks. The shuffle slurs two eighths of one pitch
+  (one bow, two pulses); the score is marked as keeping its slurs, so
+  "Ties or slurs?" (below) never asks about an exercise.
+- **Lyrics:** a rhythm's words are its verse 1, a syllable on each note of
+  every pattern (`Run` `po-` `ny`), the closing tonic silent; a plain
+  scale has none.
+- **Tempo and count-in:** a rhythm exercise is written at 55 bpm
+  (`ExerciseGenerator.rhythmTempo`, a `<sound tempo>`), so 110% is the
+  ~60 bpm that 60% of the usual 100 was; a plain scale keeps the default.
+  An exercise counts exactly one bar, two beats in 2/4 (`countInPlan`'s
+  `floor`), and its rendered score has one bar of woodblock before it
+  (`RenderedScoreCache.exerciseIntroBars`), so there is no "Intro…"
+  before the count. The drawer's readout says "(one bar)".
+- **Where they live:** an Exercises tab (the phone's fourth segment, the
+  sidebar's fourth view). All Pieces and its search leave exercises out;
+  Recents and books show them. An exercise is recognised by its recipe,
+  carried in the score as `<miscellaneous-field
+  name="stringlings-exercise">` (read into `PieceMeta.exercise`), so it
+  stays an exercise through a share or a dev-library sync.
+- **Making one:** Add a piece ▸ Make an exercise, or New exercise on the
+  tab (`lib/screens/exercise_builder_screen.dart`). An empty tab offers "Add
+  a few to start" (`starterRecipes`: two one-octave scales in the
+  instrument's easiest keys and, for strings, two rhythms on the
+  second-highest open string) or "Make your own". "Change exercise…" in the
+  piece's drawer reopens the builder on its recipe and rebuilds it (its
+  notes and any edits are replaced). Exercises skip section detection.
+- **Generator upgrades:** the recipe records the generator's version
+  (`ExerciseRecipe.currentGenerator`, `gen` in the JSON; 2 since lyrics,
+  slurs and the slow tempo). When the list loads, every exercise made by an
+  older one is rebuilt from its recipe for the instrument it was made for
+  (`upgradeExercises`), on every device; their edits are replaced. Bump
+  `currentGenerator` whenever a recipe would come out differently.
+- No copyright or catalog entry: they are generated on the device, never
+  bundled.
+- **Not in the dev library** (decided 2026-12-02): exercises are app
+  content, not library content. The sync leaves out every key of a piece
+  whose score carries the recipe (`devLibraryExerciseIds`,
+  `devLibraryKeyBelongsTo`; `exercise_ids`/`belongs_to` in
+  `pull_dev_library.sh`, run against the same files by
+  `test/dev_library_test.dart`), so each device keeps its own and none is
+  deleted by a sync. A rebuild sets the piece's own stored title, not a
+  library rename, which would travel.
+
+**Ties or slurs? (2026-12-02).** `PieceRepository.repair` used to turn
+every slur between two notes of one pitch into a tie
+(`MusicXmlNormalizer.slursToTies`), silently, on every save and load. That
+is right for a scan, which reads every tie as a slur, but wrong where the
+slur is meant. Now nothing is changed on its own: when a piece opens with
+such slurs (`slurTieCount`), the piece screen asks "Ties or slurs?"
+(`lib/widgets/slur_tie_prompt.dart`): "Make them ties" converts them (a
+held note drops its accidental), "Keep slurs" marks the score
+(`keepSlurs`, a `stringlings-slurs-kept` miscellaneous field) so it isn't
+asked again, and dismissing it asks again next launch. No bundled piece
+has such slurs (`test/slur_tie_candidates_test.dart`). Pieces scanned
+before this were already converted. A new scan now opens with the
+question, and `android_scan_flow.sh --reference` may count its unanswered
+slurs as differences.
 
 ### Phase 6: New views, an instrument and a look
 

@@ -45,6 +45,12 @@ notation that works for your family:
   the score so tapping any measure jumps the video to the right moment. If the
   recording has talking or tuning before the tune, you can say where the music
   starts and ends and it will be matched against just that
+- Make exercises for your instrument: scales and arpeggios (major and minor,
+  one or two octaves, in the range the instrument has) or one note, with a
+  rhythm on every note ("Run po-ny, run po-ny", a fiddle shuffle, mandolin
+  picking and strums with ⊓/V marks), its words written under the notes.
+  They are ordinary pieces, kept on their own Exercises tab, so they play
+  (slowly, with one bar counted in), loop and show fingerings like any tune
 
 <p align="center">
   <img src="docs/images/ipad-lightly-row.png" width="700"
@@ -574,6 +580,11 @@ What syncs: everything a user makes, with the same ids on every device — the
 arrived, before repairs and edits) and `instrument_layers/` (open-string and 4th-finger choices, per
 instrument) folders of the app's Documents, plus the prefs-held titles,
 media rows and library (collections, hidden pieces, renames) in `state.json`.
+Exercises are the exception: they are app content, made on each device for
+its player's instrument and regenerated from their recipes, so every key of
+one (its score, sections, media, title, settings) is left out both ways, and
+a device's own exercises are never deleted by a sync. The pull says how many
+keys it left out.
 Cached recording alignments travel too (`alignments` in `state.json`): each
 device otherwise keeps whatever alignment its build first computed, forever.
 

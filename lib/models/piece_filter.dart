@@ -13,9 +13,11 @@ import 'piece_library_view.dart' show matchesSearch;
 import 'piece_meta.dart';
 import '../services/piece_activity_store.dart' show PieceActivity;
 
-/// The list's three views. [books] is the shelf of ordered keywords until
-/// one is picked, then that book in its own order; [all] is every piece.
-enum PieceTab { recent, books, all }
+/// The list's views. [books] is the shelf of ordered keywords until one is
+/// picked, then that book in its own order; [all] is every tune;
+/// [exercises] the generated exercises (plan.md §8, Phase 5), which [all]
+/// leaves out. Recents and a book show whatever is in them.
+enum PieceTab { recent, books, all, exercises }
 
 /// How a selected book is ordered on the Books and All tabs (Recents always
 /// sorts by last opened).
@@ -223,8 +225,12 @@ PieceListResult filterPieces({
     }
   }
 
-  bool inTab(Piece p, PieceTab tab) =>
-      tab != PieceTab.recent || activity.containsKey(p.id);
+  bool inTab(Piece p, PieceTab tab) => switch (tab) {
+        PieceTab.recent => activity.containsKey(p.id),
+        PieceTab.books => true,
+        PieceTab.all => !(meta[p.id]?.isExercise ?? false),
+        PieceTab.exercises => meta[p.id]?.isExercise ?? false,
+      };
 
   bool matchesQuery(Piece p) {
     if (query.trim().isEmpty) return true;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:musicxml_tools/musicxml_tools.dart' show ExerciseRecipe;
 import '../build_info.dart';
 import '../models/app_edition.dart';
 import '../models/piece.dart';
@@ -21,6 +22,9 @@ import '../widgets/piece_row.dart';
 import '../widgets/search_token_field.dart';
 import '../widgets/share_piece_sheet.dart';
 import 'abc_import_screen.dart';
+import 'exercise_builder_screen.dart';
+import '../services/exercises.dart' show upgradeExercises;
+import '../models/piece_meta.dart';
 import 'piece_detail_screen.dart';
 import 'scan_screen.dart';
 import 'settings_screen.dart';
@@ -71,9 +75,19 @@ class PieceListScreen extends ConsumerWidget {
           label: 'Import a MusicXML file',
           icon: Icons.file_open,
         ),
+        AppSheetAction(
+          key: ValueKey('new_exercise_fab'),
+          value: 'exercise',
+          label: 'Make an exercise',
+          icon: Icons.fitness_center,
+        ),
       ],
     );
     if (!context.mounted || choice == null) return;
+    if (choice == 'exercise') {
+      await showExerciseBuilder(context);
+      return;
+    }
     if (choice == 'musicxml') {
       final file = await pickMusicXmlFile();
       if (file == null || !context.mounted) return;
@@ -309,7 +323,7 @@ SliverGridDelegate _cardGrid(BuildContext context) {
 }
 
 /// What press and hold on a piece offers.
-enum _PieceMenu { rename, keywords, share, select, hide, delete }
+enum _PieceMenu { changeExercise, rename, keywords, share, select, hide, delete }
 
 class _PieceListBody extends ConsumerStatefulWidget {
   const _PieceListBody({required this.wide});
@@ -321,6 +335,34 @@ class _PieceListBody extends ConsumerStatefulWidget {
 }
 
 class _PieceListBodyState extends ConsumerState<_PieceListBody> {
+  /// Exercises made by an older generator are rebuilt once their recipes
+  /// are read ([upgradeExercises]); once a session, since a rebuilt one is
+  /// current.
+  static bool _upgrading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual<AsyncValue<Map<String, PieceMeta>>>(allPieceMetaProvider,
+        (_, next) async {
+      // Not while reloading: a reload still carries the old recipes, and
+      // would rebuild what was just rebuilt.
+      if (next.isLoading) return;
+      final meta = next.valueOrNull;
+      final pieces = ref.read(piecesProvider).valueOrNull;
+      if (meta == null || pieces == null || _upgrading) return;
+      if (!meta.values.any((m) => m.exercise?.outdated ?? false)) return;
+      _upgrading = true;
+      try {
+        final n = await upgradeExercises(
+            ref.read(pieceRepositoryProvider), pieces, meta);
+        if (n > 0 && mounted) ref.invalidate(piecesProvider);
+      } finally {
+        _upgrading = false;
+      }
+    }, fireImmediately: true);
+  }
+
   /// Rearranging the selected book.
   bool _editing = false;
 
@@ -345,7 +387,19 @@ class _PieceListBodyState extends ConsumerState<_PieceListBody> {
     setState(() => sel.contains(piece.id) ? sel.remove(piece.id) : sel.add(piece.id));
   }
 
+  /// [piece]'s exercise recipe, null for a tune or while the list's
+  /// metadata loads.
+  ExerciseRecipe? _exerciseOf(Piece piece) =>
+      ref.read(allPieceMetaProvider).valueOrNull?[piece.id]?.exercise;
+
   List<AppSheetAction<_PieceMenu>> _menuFor(Piece piece) => [
+        // First for an exercise: what a press on one is most likely for.
+        if (_exerciseOf(piece) != null)
+          const AppSheetAction(
+              key: ValueKey('piece_menu_change_exercise'),
+              value: _PieceMenu.changeExercise,
+              label: 'Change exercise…',
+              icon: Icons.fitness_center),
         const AppSheetAction(
             key: ValueKey('piece_menu_rename'),
             value: _PieceMenu.rename,
@@ -388,6 +442,11 @@ class _PieceListBodyState extends ConsumerState<_PieceListBody> {
   void _onMenu(Piece piece, _PieceMenu choice) {
     final a = _actions;
     switch (choice) {
+      case _PieceMenu.changeExercise:
+        final recipe = _exerciseOf(piece);
+        if (recipe != null) {
+          showExerciseBuilder(context, piece: piece, recipe: recipe);
+        }
       case _PieceMenu.rename:
         a.rename(piece);
       case _PieceMenu.keywords:
@@ -642,19 +701,24 @@ class _PieceListBodyState extends ConsumerState<_PieceListBody> {
             child: SegmentedButton<PieceTab>(
               key: const ValueKey('piece_tab_switch'),
               showSelectedIcon: false,
+              // Four segments are ~86pt each on an SE: tight padding, and a
+              // label that shrinks to one line rather than wrapping a word.
+              style: const ButtonStyle(
+                  padding: WidgetStatePropertyAll(
+                      EdgeInsets.symmetric(horizontal: 4))),
               segments: [
                 ButtonSegment(
                     value: PieceTab.recent,
-                    label: Text(skin.recentsTab,
-                        key: const ValueKey('piece_tab_recent'))),
+                    label: _OneLine(skin.recentsTab, key: const ValueKey('piece_tab_recent'))),
                 ButtonSegment(
                     value: PieceTab.books,
-                    label: Text(skin.booksTab,
-                        key: const ValueKey('piece_tab_books'))),
+                    label: _OneLine(skin.booksTab, key: const ValueKey('piece_tab_books'))),
                 ButtonSegment(
                     value: PieceTab.all,
-                    label: Text(skin.allTab,
-                        key: const ValueKey('piece_tab_all'))),
+                    label: _OneLine(skin.allTab, key: const ValueKey('piece_tab_all'))),
+                ButtonSegment(
+                    value: PieceTab.exercises,
+                    label: _OneLine(skin.exercisesTab, key: const ValueKey('piece_tab_exercises'))),
               ],
               selected: {filter.tab},
               onSelectionChanged: (s) {
@@ -667,6 +731,29 @@ class _PieceListBodyState extends ConsumerState<_PieceListBody> {
             ),
           ),
         if (book != null) _bookStrip(result, filter, book, editing),
+        if (filter.tab == PieceTab.exercises && result.rows.isNotEmpty)
+          Padding(
+            padding: EdgeInsets.fromLTRB(_gutter, 8, _gutter, 0),
+            child: Row(
+              children: [
+                FilledButton.tonalIcon(
+                  key: const ValueKey('new_exercise_button'),
+                  onPressed: () => showExerciseBuilder(context),
+                  icon: const Icon(Icons.add),
+                  label: const Text('New exercise'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Press and hold one to change it.',
+                    key: const ValueKey('change_exercise_hint'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant),
+                  ),
+                ),
+              ],
+            ),
+          ),
         Expanded(
             child: editing
                 ? _editList(book)
@@ -925,6 +1012,23 @@ class _PieceListBodyState extends ConsumerState<_PieceListBody> {
               ref.read(pieceSearchProvider.notifier).state = '';
               _update((f) => f.cleared());
             },
+          ),
+        );
+      }
+      if (filter.tab == PieceTab.exercises) {
+        return _EmptyState(
+          icon: Icons.fitness_center,
+          message: 'Scales, arpeggios and rhythms, made for the '
+              '${ref.watch(instrumentProfileProvider).displayName.toLowerCase()}.',
+          action: (
+            key: 'starter_exercises_button',
+            label: 'Add a few to start',
+            onPressed: () => makeStarterExercises(ref),
+          ),
+          secondAction: (
+            key: 'empty_new_exercise_button',
+            label: 'Make your own',
+            onPressed: () => showExerciseBuilder(context),
           ),
         );
       }
@@ -1238,14 +1342,28 @@ class _BookCard extends StatelessWidget {
   }
 }
 
+/// A segment's label on one line, scaled down where it doesn't fit.
+class _OneLine extends StatelessWidget {
+  const _OneLine(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+      fit: BoxFit.scaleDown, child: Text(text, maxLines: 1, softWrap: false));
+}
+
 class _EmptyState extends StatelessWidget {
   const _EmptyState({
     required this.message,
     this.action,
+    this.secondAction,
+    this.icon = Icons.music_note,
   });
 
   final String message;
+  final IconData icon;
   final ({String key, String label, VoidCallback onPressed})? action;
+  final ({String key, String label, VoidCallback onPressed})? secondAction;
 
   @override
   Widget build(BuildContext context) {
@@ -1256,7 +1374,7 @@ class _EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.music_note, size: 48, color: theme.hintColor),
+            Icon(icon, size: 48, color: theme.hintColor),
             const SizedBox(height: 12),
             Text(
               message,
@@ -1267,6 +1385,14 @@ class _EmptyState extends StatelessWidget {
             if (action case final a?) ...[
               const SizedBox(height: 16),
               FilledButton.tonal(
+                key: ValueKey(a.key),
+                onPressed: a.onPressed,
+                child: Text(a.label),
+              ),
+            ],
+            if (secondAction case final a?) ...[
+              const SizedBox(height: 8),
+              TextButton(
                 key: ValueKey(a.key),
                 onPressed: a.onPressed,
                 child: Text(a.label),
