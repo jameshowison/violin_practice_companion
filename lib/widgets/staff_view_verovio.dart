@@ -2252,6 +2252,46 @@ Rect? fingeringChannelOn(
 /// finger, which is why the G/D/A/E letter can be dropped from the label — but
 /// that choice is made upstream in [fingeringAnnotations]; this painter draws
 /// whatever label it is handed, verbatim.
+/// The size of each open-string stringling on one line of the fingering row,
+/// as a share of its full size ([fullRx], its head's half-width), keyed by
+/// its index in [xs] (the labels' centres, sorted, in pixels). Labels that
+/// aren't open strings are digits [halfDigits] wide on each side.
+///
+/// A stringling takes only the room its neighbours leave: up to a digit's
+/// edge, less twice [gap] (a head needs more air than a digit), or half way
+/// to another stringling, less half a [gap]. Under [minScale] it is left out,
+/// to be drawn as the "0" it stands for, and the fit runs again, since a
+/// digit leaves its neighbours more room than a stringling.
+@visibleForTesting
+Map<int, double> fitStringlingScales({
+  required List<double> xs,
+  required List<double> halfDigits,
+  required List<bool> open,
+  required double fullRx,
+  required double gap,
+  required double minScale,
+}) {
+  var isStringling = [...open];
+  var out = <int, double>{};
+  for (var pass = 0; pass < 2; pass++) {
+    out = {};
+    for (var i = 0; i < xs.length; i++) {
+      if (!isStringling[i]) continue;
+      double roomTo(int j) {
+        final d = (xs[i] - xs[j]).abs();
+        return isStringling[j] ? (d - gap) / 2 : d - halfDigits[j] - 2 * gap;
+      }
+      var room = fullRx;
+      if (i > 0) room = math.min(room, roomTo(i - 1));
+      if (i + 1 < xs.length) room = math.min(room, roomTo(i + 1));
+      final k = room / fullRx;
+      if (k >= minScale) out[i] = math.min(1.0, k);
+    }
+    isStringling = [for (var i = 0; i < xs.length; i++) out.containsKey(i)];
+  }
+  return out;
+}
+
 class _FingeringLanePainter extends CustomPainter {
   _FingeringLanePainter({
     required this.score,
@@ -2333,18 +2373,31 @@ class _FingeringLanePainter extends CustomPainter {
       if (note == null) continue;
       (byLine[line] ??= []).add((cx: note.rect.center.dx, a: a));
     }
+    for (final items in byLine.values) {
+      items.sort((p, q) => p.cx.compareTo(q.cx));
+    }
+
+    // Each stringling's size, fitted to the room its neighbours leave, before
+    // anything is drawn: the rules reach past them by their fitted size.
+    final fit = <(int, int), double>{};
+    if (stringlings && style == StringColourStyle.underline) {
+      for (final entry in byLine.entries) {
+        final channel = _channelFor(entry.key, size.width);
+        if (channel != null) fit.addAll(_fitStringlings(entry.value, channel));
+      }
+    }
 
     if (style == StringColourStyle.underline) {
-      _paintStringRuns(canvas, size.width);
+      _paintStringRuns(canvas, size.width, fit);
     }
 
     for (final entry in byLine.entries) {
       final channel = _channelFor(entry.key, size.width);
       if (channel == null)
         continue; // nothing engraved here — skip, don't clash
-      final items = entry.value..sort((p, q) => p.cx.compareTo(q.cx));
+      final items = entry.value;
       if (style == StringColourStyle.underline) {
-        _paintNumbers(canvas, items, channel);
+        _paintNumbers(canvas, items, channel, fit);
       } else {
         // The grey strip is the chips' background, so it takes the chips' own
         // band — sized from the type (see [_paintChips]), not the whole channel.
@@ -2387,7 +2440,8 @@ class _FingeringLanePainter extends CustomPainter {
   /// Drawn from [stringRuns] rather than from [annotations], so it spans notes
   /// whose number the density filter dropped — the rule answers "which string am
   /// I on?" continuously, which is most of its value at the lower densities.
-  void _paintStringRuns(Canvas canvas, double width) {
+  void _paintStringRuns(
+      Canvas canvas, double width, Map<(int, int), double> fit) {
     for (final run in stringRuns) {
       final weight = monochromeRules
           ? underlineGreyWeightByString[run.string]
@@ -2426,10 +2480,11 @@ class _FingeringLanePainter extends CustomPainter {
         // Past any stringling on this stretch of the run, on both sides.
         if (stringlings) {
           final reach = _stringlingSize(channel).reach;
-          for (final cx in _openStringXs(e.line, run.string)) {
+          for (final (:cx, :k) in _openStringXs(e.line, run.string, fit)) {
             if (cx < e.left - 1 || cx > e.right + 1) continue;
-            rect = Rect.fromLTRB(math.min(rect.left, cx * scale - reach),
-                rect.top, math.max(rect.right, cx * scale + reach), rect.bottom);
+            final r = reach * k;
+            rect = Rect.fromLTRB(math.min(rect.left, cx * scale - r),
+                rect.top, math.max(rect.right, cx * scale + r), rect.bottom);
           }
         }
         if (rect.width <= 0) continue;
@@ -2473,6 +2528,7 @@ class _FingeringLanePainter extends CustomPainter {
     Canvas canvas,
     List<({double cx, FingeringAnnotation a})> items,
     Rect channel,
+    Map<(int, int), double> fit,
   ) {
     // Same want as the chips, but this style's ceiling is its own stack budget
     // (rule + gap + four stagger steps + digits), not the whole channel — so the
@@ -2494,8 +2550,15 @@ class _FingeringLanePainter extends CustomPainter {
     var prevRight = double.negativeInfinity;
     for (final item in items) {
       final baseline = floor - _lift(item.a.string, channel.height);
-      if (stringlings && _isOpenString(item.a)) {
-        final size = _stringlingSize(channel);
+      final k = fit[(item.a.measureIndex, item.a.noteIndex)];
+      if (k != null) {
+        final full = _stringlingSize(channel);
+        final size = (
+          rx: full.rx * k,
+          ry: full.ry * k,
+          ruleH: full.ruleH,
+          reach: full.reach * k,
+        );
         final left = item.cx * scale - size.rx;
         if (left < prevRight + gap) continue;
         prevRight = item.cx * scale + size.rx;
@@ -2529,15 +2592,69 @@ class _FingeringLanePainter extends CustomPainter {
   static bool _isOpenString(FingeringAnnotation a) =>
       a.label == '0' && a.string != null;
 
-  /// The x (viewBox) of each open-string stringling on system [line] played
-  /// on [string].
-  Iterable<double> _openStringXs(int line, String string) sync* {
+  /// The x (viewBox) and fitted size of each stringling on system [line]
+  /// played on [string] (see [_fitStringlings]).
+  Iterable<({double cx, double k})> _openStringXs(
+      int line, String string, Map<(int, int), double> fit) sync* {
     for (final a in annotations) {
       if (!_isOpenString(a) || a.string != string) continue;
-      if (score.lineOfMeasure(a.measureIndex) != line) continue;
+      final k = fit[(a.measureIndex, a.noteIndex)];
+      if (k == null || score.lineOfMeasure(a.measureIndex) != line) continue;
       final note = score.noteAt(a.measureIndex, a.noteIndex);
-      if (note != null) yield note.rect.center.dx;
+      if (note != null) yield (cx: note.rect.center.dx, k: k);
     }
+  }
+
+  /// The smallest a stringling may shrink to before it gives way to a plain
+  /// "0", as a share of its full size: smaller and the eyes stop reading.
+  static const _stringlingMinScale = 0.6;
+
+  /// For each open string on one line ([items], sorted by x), the size its
+  /// stringling is drawn at, as a share of [_stringlingSize]. A stringling is
+  /// several digits wide, so at full size it would push its neighbours'
+  /// numbers out (the first-come guard in [_paintNumbers] drops them). So it
+  /// takes only the room they leave: up to a digit's edge, or half way to
+  /// another stringling. Too little room for [_stringlingMinScale] and it is
+  /// left out of the map, to be drawn as the digit it stands for.
+  Map<(int, int), double> _fitStringlings(
+    List<({double cx, FingeringAnnotation a})> items,
+    Rect channel,
+  ) {
+    final full = _stringlingSize(channel).rx;
+    final textH = annotationFontSizeIn(
+      staffSpacePx: score.staffSpaceViewBox * scale,
+      laneHeightPx: channel.height,
+      laneTypeShare: underlineTextFraction,
+    );
+    if (full <= 0 || textH <= 0) return const {};
+    final gap = textH * _chipGapFraction;
+    final halfDigit = [
+      for (final item in items)
+        (TextPainter(
+              text: TextSpan(
+                text: item.a.label,
+                style: TextStyle(
+                    fontSize: textH, height: 1.0, fontWeight: FontWeight.w700),
+                children: _implied(item.a, fingeringInk),
+              ),
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+            )..layout())
+            .width /
+            2,
+    ];
+    final out = fitStringlingScales(
+      xs: [for (final item in items) item.cx * scale],
+      halfDigits: halfDigit,
+      open: [for (final item in items) _isOpenString(item.a)],
+      fullRx: full,
+      gap: gap,
+      minScale: _stringlingMinScale,
+    );
+    return {
+      for (final MapEntry(key: i, value: k) in out.entries)
+        (items[i].a.measureIndex, items[i].a.noteIndex): k,
+    };
   }
 
   /// A stringling's head for [channel], in screen pixels: as much of it shows

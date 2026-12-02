@@ -1077,9 +1077,11 @@ Petaluma's bars are wider):
 - **A stringling for every open string** in the fingering row's underline
   style (`openStringStringlingsProvider`, `_FingeringLanePainter`): the
   "0" is drawn as the icon's peeker over its string's rule, and a rule
-  always reaches 1.3 head-widths past its stringlings. Wider than a digit,
-  so on very tight lines the row's first-come guard drops a neighbour more
-  often. The chips style is unchanged.
+  always reaches 1.3 head-widths past its stringlings. A stringling is
+  several digits wide, so it takes only the room its neighbours leave
+  (`fitStringlingScales`): it shrinks to fit, down to 60%, and below that
+  is drawn as a plain "0", so it never pushes a neighbour's number out.
+  The chips style is unchanged.
 
 The app's other score text (fingering digits, chord and name rows) stays
 in the UI font; the volta "1."/"2." follow the text font. Print keeps the
