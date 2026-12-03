@@ -877,6 +877,12 @@ sure how the suggester decides. Work it out, then improve it.
     - The other 21 pages get none, including the three whose annotations
       look like chords (Sounds of Hanukkah, a two-part violin piece,
       Concerto).
+  - **Through the real scan flow** (2026-12-03, dev-iphone-se,
+    `scripts/sim_scan_files.sh`), two mandolin-arrangement PDFs from the
+    restricted checkout (`omr_eval/chords/`): Cripple Creek in A, 9 of 9,
+    and Billy in the Lowground, 15 of 15. Every mid-bar change landed on
+    the note it is printed over, the last bar's C included (printed over
+    the E eighth, not the C after it).
   - **Not yet:** chords printed below the staff, and a second staff per
     system (piano) where barlines span both.
 - **Why it matters beyond suggestions:** the chord-melody panel
