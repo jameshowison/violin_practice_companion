@@ -811,6 +811,9 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
                                               ? null
                                               : r.cents < 0,
                                             leftHanded: _leftHanded,
+                                            // One string of the pair: a light touch on the other,
+                                            // or it rings along and skews the reading.
+                                            damp: true,
                                           );
                                         },
                                       ),
