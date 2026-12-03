@@ -252,6 +252,21 @@ void main() {
       expect(m.reading, isNull);
     });
 
+    test('a target off the pitch: readings, in tune and all, from there', () {
+      start(mandolin, pin: 'A4');
+      m.targetCents = -2.5; // matched to a string 2.5 flat
+      sound(40, off(440, -2.5));
+      expect(m.reading!.cents, closeTo(0, 0.05));
+      m.targetCents = 0;
+      expect(m.reading, isNull, reason: 'a new target starts afresh');
+      sound(40, off(440, -2.5));
+      expect(m.reading!.cents, closeTo(-2.5, 0.05));
+      m.targetCents = -2.5;
+      sound(40, off(440, 2));
+      expect(m.reading!.cents, closeTo(4.5, 0.05));
+      expect(m.reading!.inTune, isFalse, reason: 'in tune alone, but 4.5 sharp of its partner');
+    });
+
     test('A = 442 moves the targets', () {
       start(InstrumentTuning.violin(a4: 442));
       sound(40, 440.0);

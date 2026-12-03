@@ -87,7 +87,8 @@ void main(List<String> args) {
   final verdicts = <(double, String, double?, UnisonVerdict?)>[];
   // As the screen: both strings of a course together, and what the last
   // pluck of them showed.
-  var together = false, held = false;
+  var together = false, held = false, wasHearing = false;
+  final stuck = StuckWatch();
   String? everyCourse;
   String? pairSays;
   var ev = 0;
@@ -116,6 +117,7 @@ void main(List<String> args) {
       }
       if (e.startsWith('picked ')) {
         together = e.endsWith(' both');
+        stuck.reset();
         unison.reset();
         held = false;
         pairSays = together ? unisonPrompt : null;
@@ -134,6 +136,14 @@ void main(List<String> args) {
         } else {
           model.pinned = name;
         }
+        // 'picked D4 inside match -2.50': the second string, tuned to the first.
+        final w = e.split(' ');
+        final m = w.indexOf('match');
+        model.targetCents = m > 0 ? double.parse(w[m + 1]) : 0;
+      }
+      if (e == 'sense' || e.startsWith('choose ') || e.startsWith('tuning ')) {
+        model.targetCents = 0;
+        stuck.reset();
       }
       if (e == 'sense') model.pinned = null;
       if (e.startsWith('choose ')) model.pinned = e.substring(7);
@@ -173,8 +183,11 @@ void main(List<String> args) {
       }
     }
     final hearing = together ? unison.waiting : !held && model.listening;
+    if (wasHearing && !hearing && !together && x != null && model.noteRead) stuck.add(x);
+    wasHearing = hearing;
+    final stuckSays = header['instrument'] == 'Mandolin' && stuck.stuck ? stuckStatus : null;
     replayed.add(_Row(t, model.lastDecision.name, x?.cents,
-        hearing ? 'Listening…' : pairSays ?? _status(x, fine), onset: model.lastOnset, live: x?.live ?? false, trend: x?.trend));
+        hearing ? 'Listening…' : pairSays ?? stuckSays ?? _status(x, fine), onset: model.lastOnset, live: x?.live ?? false, trend: x?.trend));
   }
 
   print('${header['instrument']} a4=${header['a4']} pinned=${pin.isEmpty ? 'none (Sense)' : pin} '

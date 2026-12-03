@@ -94,14 +94,32 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
   bool _cello = false;
   bool _leftHanded = false;
 
-  /// Which string of the picked mandolin course is being tuned: 0 the lower
-  /// of its two rules, 1 the upper, 2 both played together. A first tap on a
-  /// course picks the lower, the next the upper, the next both; then round
-  /// again.
+  /// Where the picked mandolin course is in its round: 0 the first string
+  /// (the lower of its two rules), 1 the second (the upper), matched to the
+  /// first, 2 the first again, to check it held while the second was
+  /// turned, 3 both played together. Each tap on the course goes on to the
+  /// next; then round again.
   int _line = 0;
 
   /// Both strings of the course, played together: listening for beats.
-  bool get _together => _mandolin && !_auto && _line == 2;
+  bool get _together => _mandolin && !_auto && _line == 3;
+
+  /// The climber's rule for [_line]: 0 the lower, 1 the upper, 2 both.
+  int get _ruleShown => switch (_line) { 3 => 2, 2 => 0, final l => l };
+
+  /// The first string's last settled readings in a row that were in tune
+  /// (cents, the newest last, up to [TunerModel.celebrateAfter]): the second
+  /// string is tuned to their mean. Empty when its last note was out of
+  /// tune, and then the second is tuned to the pitch itself. Two strings
+  /// each in tune alone can be 6 cents apart and beat.
+  final _firstInTune = <double>[];
+
+  /// What the second string of the pair is matched to, in cents from the
+  /// pitch; null while it is not.
+  double? _matching;
+
+  /// Turning seems to do nothing: the string may be caught in the nut.
+  final _stuck = StuckWatch();
   final _unison = UnisonMeter();
 
   /// With both strings together: what the last pluck showed, or the prompt
@@ -458,15 +476,16 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
     // which the model takes for fresh notes, don't keep it listening). Then
     // the verdict holds until the next pluck.
     final hearing = _together ? _unison.waiting : !_held && _model.listening;
+    final settled = _hearing.value && !hearing;
+    if (settled && !_together && _model.noteRead) _settledNote(_model.reading);
     _rec?.addFrame(
         f,
         _model,
         hearing
             ? 'Listening…'
-            : _pairSays.value ??
+            : _says ??
                 tunerStatus(_model.reading,
                     listening: true, playing: false, fineTuners: !_mandolin, hearing: hearing));
-    final settled = _hearing.value && !hearing;
     _hearing.value = hearing;
     // While listening the last pose holds; the settled reading lands at once.
     if (hearing || _held || (!changed && !settled)) return;
@@ -478,6 +497,26 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
     if (r != null) {
       final i = _model.tuning.strings.indexWhere((s) => s.midi == r.string.midi);
       if (i >= 0 && i != _rung) setState(() => _rung = i);
+    }
+  }
+
+  /// Said in place of the advice: the verdict on a pair, or that the string
+  /// may be stuck.
+  String? get _says => _pairSays.value ?? (_mandolin && _stuck.stuck ? stuckStatus : null);
+
+  /// A note on one string has settled with [r].
+  void _settledNote(TunerReading? r) {
+    if (r == null) return;
+    final was = _stuck.stuck;
+    _stuck.add(r);
+    if (_stuck.stuck && !was) _rec?.event('stuck ${r.string.name} ${r.cents.toStringAsFixed(1)}');
+    if (_mandolin && !_auto && _line == 0) {
+      if (!r.inTune) {
+        _firstInTune.clear();
+      } else {
+        _firstInTune.add(r.cents);
+        if (_firstInTune.length > TunerModel.celebrateAfter) _firstInTune.removeAt(0);
+      }
     }
   }
 
@@ -512,6 +551,7 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
     _reading.value = null;
     _hearing.value = false;
     _line = 0;
+    _unmatch();
     _unison.reset();
     _held = false;
     _pairPassed = false;
@@ -526,14 +566,22 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
   void _pick(int i) {
     final name = _model.tuning.strings[i].name;
     final again = _mandolin && !_auto && i == _rung && _model.pinned == name;
+    final first = _line == 0 && again && _firstInTune.isNotEmpty
+        ? _firstInTune.reduce((a, b) => a + b) / _firstInTune.length
+        : null;
     setState(() {
-      _line = again ? (_line + 1) % 3 : 0;
+      _line = again ? (_line + 1) % 4 : 0;
       _rung = i;
       if (!_auto) _model.pinned = name;
       // The pair's other string, or both: the same note, but nothing to
       // compare with.
       if (again) _model.newString();
+      if (_line == 0) _firstInTune.clear(); // a new round
+      // The second string: tuned to the first, if that was in tune.
+      _matching = _line == 1 ? first : null;
+      _model.targetCents = _matching ?? 0;
     });
+    _stuck.reset();
     _unison.reset();
     _held = false;
     _pairPassed = false;
@@ -544,8 +592,15 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
       _rec?.event('picked $name both');
     } else if (_mandolin && !_auto) {
       final which = _pairString(name[0], _line) == MandolinString.outer ? 'outside' : 'inside';
-      _say('${name[0]}: the $which string');
-      _rec?.event('picked $name $which');
+      final m = _matching;
+      if (m != null) {
+        final other = _pairString(name[0], 0) == MandolinString.outer ? 'outside' : 'inside';
+        _say('${name[0]}: the $which string, to match the $other');
+        _rec?.event('picked $name $which match ${m.toStringAsFixed(2)}');
+      } else {
+        _say('${name[0]}: the $which string${_line == 2 ? ' again' : ''}');
+        _rec?.event('picked $name $which${_line == 2 ? ' again' : ''}');
+      }
     } else {
       _rec?.event('picked $name');
     }
@@ -558,7 +613,23 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
   /// across the neck in the headstock picture, the G edge at the bottom: so
   /// the lower rule of G and D is the outside string, of A and E the inside.
   static MandolinString _pairString(String course, int line) =>
-      (line == 0) == (course == 'G' || course == 'D') ? MandolinString.outer : MandolinString.inner;
+      (line != 1) == (course == 'G' || course == 'D') ? MandolinString.outer : MandolinString.inner;
+
+  /// The picked rule's label: which string, matched or again, or both.
+  String get _pickedLabel {
+    if (_line == 3) return 'both';
+    final course = _model.tuning.strings[_rung].name[0];
+    String which(int line) => _pairString(course, line) == MandolinString.outer ? 'outside' : 'inside';
+    return pairLabel(which(_line), again: _line == 2, matching: _matching == null ? null : which(0));
+  }
+
+  /// Back to tuning to the pitch itself.
+  void _unmatch() {
+    _matching = null;
+    _model.targetCents = 0;
+    _firstInTune.clear();
+    _stuck.reset();
+  }
 
   void _setAuto(bool on) {
     if (on == _auto) return;
@@ -568,6 +639,7 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
       _model.pinned = on ? null : _model.tuning.strings[_rung].name;
     });
     _line = 0;
+    _unmatch();
     _unison.reset();
     _held = false;
     _pairPassed = false;
@@ -776,15 +848,8 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
                                         falls: _falls,
                                         stretches: _stretches,
                                         picked: _auto && !_droning ? null : _rung,
-                                        pickedLine: _mandolin && !_auto ? _line : null,
-                                        pickedLabel: !_mandolin || _auto
-                                            ? null
-                                            : _line == 2
-                                                ? 'both'
-                                                : _pairString(_model.tuning.strings[_rung].name[0], _line) ==
-                                                        MandolinString.outer
-                                                    ? 'outside'
-                                                    : 'inside',
+                                        pickedLine: _mandolin && !_auto ? _ruleShown : null,
+                                        pickedLabel: !_mandolin || _auto ? null : _pickedLabel,
                                         // One string of the pair: a light touch on the
                                         // other, or it rings along and can skew the reading.
                                         partnerNote: _mandolin && !_auto ? dampNote.replaceFirst(' dampen', '\ndampen') : null,
@@ -807,13 +872,14 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
                                           return MandolinHeadstock(
                                             key: const ValueKey('tuner_headstock'),
                                             course: course,
-                                          which: _mandolin && !_auto && _line < 2 && course == _model.tuning.strings[_rung].name[0]
+                                          which: _mandolin && !_auto && _line < 3 && course == _model.tuning.strings[_rung].name[0]
                                               ? _pairString(course!, _line)
                                               : null,
                                             tighten: r == null || r.inTune || (_listening && _hearing.value)
                                               ? null
                                               : r.cents < 0,
                                             leftHanded: _leftHanded,
+                                            nutPress: _listening && _stuck.stuck,
                                           );
                                         },
                                       ),
@@ -879,7 +945,7 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
                     note: _note,
                     listening: _listening,
                     hearing: _listening && _hearing.value,
-                    say: _listening ? _pairSays.value : null,
+                    say: _listening ? _says : null,
                     drone: _droning,
                     fineTuners: !_mandolin,
                     onDrag: _listening || _droning ? null : _dragTo,

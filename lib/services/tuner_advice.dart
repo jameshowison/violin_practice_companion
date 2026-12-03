@@ -1,4 +1,6 @@
 // Pure Dart, so tool/replay_tuner_session.dart says exactly what the screen does.
+import 'dart:math' as math;
+
 import 'package:pitch_tuner/pitch_tuner.dart';
 
 /// The tuner's status line for [r]: which way to turn and, from the
@@ -116,3 +118,72 @@ bool unisonPassed(UnisonVerdict? v, TunerReading? r) => v != null && v.together 
 /// 5 cents flat, each string just "In tune!" alone, was sent back three
 /// times (a short-ringing E never settles long enough to say "In tune!").
 bool _pairInTune(TunerReading? r) => r == null || r.cents.abs() <= TunerModel.outOfTuneCents;
+
+/// Said when turning the tuner seems to do nothing: the string can catch in
+/// its slot in the nut, so the tension doesn't reach the part that sounds,
+/// until it jumps all at once. Pushing on the strings between the nut and
+/// the tuners lets it through.
+const stuckStatus = 'Maybe stuck on the nut · push on the strings behind the nut';
+
+/// Watches the settled readings of one string for a run of notes that were
+/// each told to turn, yet stayed put: [stuckAfter] notes in a row, all
+/// between [stuckFrom] and [stuckWithin] cents out the same way, within
+/// [stuckSpread] cents of each other. Then
+/// [stuck] is true until a reading moves, comes into tune, or the string
+/// changes.
+///
+/// Fed one reading per note, as it settles ([add]), by the screen and the
+/// replay tool alike.
+class StuckWatch {
+  static const stuckAfter = 2;
+  static const stuckSpread = 1.5;
+
+  /// Only notes this far out count, and no further than [stuckWithin].
+  /// Nearer, a turn is small enough to be lost in a pluck's 1–2 cents of
+  /// wobble: four replayed sessions said "stuck" at +2.5 to +3.4, with the
+  /// player only fussing at the edge of in tune.
+  static const stuckFrom = TunerModel.outOfTuneCents;
+
+  /// Further out than this is no string caught in the nut: a misread (an
+  /// octave, a harmonic) or a string a long way off, still being brought up.
+  static const stuckWithin = 30.0;
+
+  final _run = <double>[];
+  int? _midi;
+
+  bool get stuck => _run.length >= stuckAfter;
+
+  void reset() {
+    _run.clear();
+    _midi = null;
+  }
+
+  /// One note's settled reading. Only a note with a reading of its own
+  /// ([TunerModel.noteRead]): one that never had one shows the last pose
+  /// again, which would look like a string that didn't move.
+  void add(TunerReading r) {
+    if (r.cents.abs() > stuckWithin || (!r.inTune && r.cents.abs() <= stuckFrom)) {
+      _run.clear();
+      return;
+    }
+    if (r.inTune || r.string.midi != _midi) {
+      _run.clear();
+      _midi = r.string.midi;
+      if (r.inTune) return;
+    }
+    if (_run.isNotEmpty && _run.first.sign != r.cents.sign) _run.clear();
+    _run.add(r.cents);
+    // From the newest back, the notes that sit within the spread.
+    while (_run.length > 1) {
+      final lo = _run.reduce(math.min), hi = _run.reduce(math.max);
+      if (hi - lo <= stuckSpread) break;
+      _run.removeAt(0);
+    }
+  }
+}
+
+/// The label of a mandolin pair's string being tuned: `'outside'`,
+/// `'inside'`, with `' again'` the second time round, or matched to
+/// [matching] (the first string, `'outside'` or `'inside'`) when it is.
+String pairLabel(String which, {bool again = false, String? matching}) =>
+    matching != null ? '$which · matching $matching' : again ? '$which again' : which;

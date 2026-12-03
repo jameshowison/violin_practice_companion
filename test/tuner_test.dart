@@ -470,11 +470,16 @@ void main() {
       expect(climber().pickedLine, 0);
       expect(climber().pickedLabel, 'inside');
       expect(head().which, MandolinString.inner);
-      // Its other string, then both: nothing to dampen.
+      // Its other string, the first again, then both: nothing to dampen.
       for (var i = 0; i < 2; i++) {
         await tester.tap(find.byKey(const ValueKey('tuner_string_A')));
         await tester.pump(const Duration(milliseconds: 600));
       }
+      expect(climber().pickedLine, 0, reason: 'the first string again, to check it held');
+      expect(climber().pickedLabel, 'inside again');
+      expect(head().which, MandolinString.inner);
+      await tester.tap(find.byKey(const ValueKey('tuner_string_A')));
+      await tester.pump(const Duration(milliseconds: 600));
       expect(climber().pickedLine, 2, reason: 'both strings: the climber draws no note, with no partner');
       await tester.pump(const Duration(seconds: 3));
     });
@@ -505,9 +510,9 @@ void main() {
         await tester.pump(const Duration(milliseconds: 600));
       }
 
-      await tapA(); // already A: this is its other string
-      await tapA();
-      if (climber().pickedLine != 2) await tapA();
+      for (var i = 0; i < 4 && climber().pickedLine != 2; i++) {
+        await tapA();
+      }
       expect(climber().pickedLine, 2);
       expect(climber().pickedLabel, 'both');
       expect(head().which, isNull, reason: 'both buttons, not one');
@@ -535,6 +540,92 @@ void main() {
       await pluckPair(tester, fake, 440, 0, second: 0); // the first string: the verdict gives way
       expect(status(tester), startsWith('In tune!'));
       expect(climber().inTuneRun, 0, reason: "on a mandolin one string's run is no party");
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('mandolin: the second string is tuned to the first, then the first is checked again',
+        (tester) async {
+      final fake = await pumpTuner(tester, mandolin: true);
+      await listen(tester);
+      StringlingClimber climber() => tester.widget(find.byKey(const ValueKey('tuner_climber')));
+      Future<void> tapA() async {
+        await tester.tap(find.byKey(const ValueKey('tuner_string_A')));
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+
+      await tester.tap(find.byKey(const ValueKey('tuner_string_E')));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tapA(); // A's first string, its inside one
+      expect(climber().pickedLabel, 'inside');
+      await tester.pump(const Duration(seconds: 3));
+      for (var i = 0; i < 3; i++) {
+        await pluckPair(tester, fake, off(440, -2.5), 0, second: 0);
+      }
+      expect(status(tester), startsWith('In tune!'), reason: '2.5 flat is in tune alone');
+
+      await tapA();
+      expect(climber().pickedLabel, 'outside · matching inside');
+      await tester.pump(const Duration(seconds: 3));
+      await pluckPair(tester, fake, off(440, 2), 0, second: 0);
+      expect(status(tester), startsWith('Sharp'),
+          reason: '2 sharp is in tune alone, but 4.5 sharp of the first string: they would beat');
+      await pluckPair(tester, fake, off(440, -2.5), 0, second: 0);
+      expect(status(tester), startsWith('In tune!'), reason: 'matched to the first string');
+
+      await tapA();
+      expect(climber().pickedLabel, 'inside again');
+      await tester.pump(const Duration(seconds: 3));
+      await pluckPair(tester, fake, off(440, 2), 0, second: 0);
+      expect(status(tester), startsWith('In tune!'), reason: 'the first string again: to the pitch itself');
+
+      await tapA();
+      expect(climber().pickedLabel, 'both');
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('mandolin: the second string is tuned to the pitch when the first was out of tune',
+        (tester) async {
+      final fake = await pumpTuner(tester, mandolin: true);
+      await listen(tester);
+      StringlingClimber climber() => tester.widget(find.byKey(const ValueKey('tuner_climber')));
+      Future<void> tapA() async {
+        await tester.tap(find.byKey(const ValueKey('tuner_string_A')));
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+
+      await tester.tap(find.byKey(const ValueKey('tuner_string_E')));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tapA();
+      await tester.pump(const Duration(seconds: 3));
+      await pluckPair(tester, fake, off(440, -12), 0, second: 0);
+      await tapA();
+      expect(climber().pickedLabel, 'outside', reason: 'nothing in tune to match');
+      await tester.pump(const Duration(seconds: 3));
+      await pluckPair(tester, fake, off(440, 2), 0, second: 0);
+      expect(status(tester), startsWith('In tune!'));
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets('mandolin: advice that changes nothing, pluck after pluck: maybe stuck on the nut',
+        (tester) async {
+      final fake = await pumpTuner(tester, mandolin: true);
+      await listen(tester);
+      MandolinHeadstock head() => tester.widget(find.byKey(const ValueKey('tuner_headstock')));
+      await tester.tap(find.byKey(const ValueKey('tuner_string_E')));
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.byKey(const ValueKey('tuner_string_A')));
+      await tester.pump(const Duration(seconds: 3));
+      for (var i = 0; i < StuckWatch.stuckAfter - 1; i++) {
+        await pluckPair(tester, fake, off(440, 9 + 0.3 * i), 0, second: 0);
+        expect(status(tester), startsWith('Sharp'));
+        expect(head().nutPress, isFalse);
+      }
+      await pluckPair(tester, fake, off(440, 9.2), 0, second: 0);
+      expect(status(tester), stuckStatus);
+      expect(head().nutPress, isTrue);
+      await pluckPair(tester, fake, off(440, 1), 0, second: 0); // it gave
+      expect(status(tester), startsWith('In tune!'));
+      expect(head().nutPress, isFalse);
       await tester.pump(const Duration(seconds: 3));
     });
 

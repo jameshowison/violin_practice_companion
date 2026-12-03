@@ -30,6 +30,7 @@ class MandolinHeadstock extends StatefulWidget {
     this.tighten,
     this.leftHanded = false,
     this.buttonOnly = false,
+    this.nutPress = false,
   });
 
   /// `'G'`, `'D'`, `'A'` or `'E'`; null lights nothing.
@@ -47,6 +48,10 @@ class MandolinHeadstock extends StatefulWidget {
 
   /// Just the button, close up, without the headstock round it.
   final bool buttonOnly;
+
+  /// The string seems stuck in the nut: a fingertip presses the lit
+  /// string(s) just behind it, between the nut and the tuners.
+  final bool nutPress;
 
   @override
   State<MandolinHeadstock> createState() => _MandolinHeadstockState();
@@ -95,7 +100,7 @@ class _MandolinHeadstockState extends State<MandolinHeadstock> with SingleTicker
             : 'To ${t ? 'tighten' : 'loosen'} $c, roll the top of its button toward '
                 '${mandolinRollsToEnd(c, tighten: t) ? 'the headstock end' : 'the body'}';
     return Semantics(
-      label: label,
+      label: widget.nutPress && c != null ? '$label. Push on the strings just behind the nut' : label,
       image: true,
       child: CustomPaint(
         painter: _HeadstockPainter(widget, still ? null : _t),
@@ -191,6 +196,12 @@ const _lit = Color(0xFFF2B705);
 const _tight = Color(0xFFD9480F);
 const _loose = Color(0xFF1C7ED6);
 const _label = Color(0xFF6A6180);
+const _skin = Color(0xFFF2C6A0);
+const _skinEdge = Color(0xFF9C6B4A);
+const _nail = Color(0xFFFBE3D3);
+
+/// How far past the nut, toward the end, a finger presses a stuck string.
+const _pressX = 0.35;
 
 /// Posts from the nut toward the end. The outside string of each pair has the
 /// post nearer the nut, so no string crosses another (and a player's G and E
@@ -374,6 +385,7 @@ class _HeadstockPainter extends CustomPainter {
     for (final s in solids.where((s) => s.layer <= 1)) {
       drawSolid(s);
     }
+    final pressAt = <_V>[]; // where a lit string runs just behind the nut
     if (full) {
       final string = Paint()..strokeCap = StrokeCap.round;
       for (var j = 0; j < _across.length; j++) {
@@ -390,11 +402,16 @@ class _HeadstockPainter extends CustomPainter {
           ..lineTo(at(_V(0, y0, 0.22)).dx, at(_V(0, y0, 0.22)).dy)
           ..lineTo(at(_V(_posts[i], 0.55 * sy, 0.3)).dx, at(_V(_posts[i], 0.55 * sy, 0.3)).dy);
         canvas.drawPath(path, string..style = PaintingStyle.stroke);
+        if (on) {
+          final nut = _V(0, y0, 0.22), post = _V(_posts[i], 0.55 * sy, 0.3);
+          pressAt.add(nut + (post - nut) * (_pressX / _posts[i]));
+        }
       }
     }
     for (final s in solids.where((s) => s.layer >= 2)) {
       drawSolid(s);
     }
+    if (w.nutPress && pressAt.isNotEmpty) _fingertip(canvas, at, _mean(pressAt), unit);
 
     // The arrows: over the top of the button, the way its top rolls.
     for (final (c, way, tighten) in arrows) {
@@ -440,6 +457,65 @@ class _HeadstockPainter extends CustomPainter {
     canvas.restore();
   }
 
+  /// A fingertip pressing down at [p] (on the strings): it comes in from
+  /// out of the face, nail up, with two little marks for the push.
+  void _fingertip(Canvas canvas, Offset Function(_V) at, _V p, double unit) {
+    final tip = at(p);
+    // Down onto the strings, leaning back toward the body.
+    final back = at(p + const _V(-0.5, 0.15, 1.1)) - tip;
+    final u = back / back.distance;
+    final perp = Offset(-u.dy, u.dx);
+    final width = math.max(22.0, unit * 0.5), length = math.max(70.0, unit * 1.6);
+    final end = tip + u * length;
+    final finger = Path()
+      ..moveTo((tip + perp * (width / 2)).dx, (tip + perp * (width / 2)).dy)
+      ..arcToPoint(tip - perp * (width / 2), radius: Radius.circular(width / 2), clockwise: false)
+      ..lineTo((end - perp * (width / 2)).dx, (end - perp * (width / 2)).dy)
+      ..lineTo((end + perp * (width / 2)).dx, (end + perp * (width / 2)).dy)
+      ..close();
+    // Its shadow on the strings, where it presses.
+    canvas.drawOval(Rect.fromCenter(center: tip + const Offset(2, 3), width: width * 1.3, height: width * 0.55),
+        Paint()..color = Colors.black.withValues(alpha: 0.28));
+    canvas.drawPath(finger, Paint()..color = _skin);
+    canvas.drawPath(
+        finger,
+        Paint()
+          ..color = _skinEdge
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 2);
+    // A knuckle crease, further back.
+    final crease = tip + u * (width * 2.3);
+    canvas.drawLine(crease + perp * (width * 0.3), crease - perp * (width * 0.3),
+        Paint()
+          ..color = _skinEdge
+          ..strokeWidth = 1.4
+          ..strokeCap = StrokeCap.round);
+    // The nail, toward the tip on its upper face.
+    final nailC = tip + u * (width * 0.95);
+    canvas.save();
+    canvas.translate(nailC.dx, nailC.dy);
+    canvas.rotate(math.atan2(u.dy, u.dx));
+    final nail = RRect.fromRectAndRadius(
+        Rect.fromCenter(center: Offset.zero, width: width * 0.95, height: width * 0.62), Radius.circular(width * 0.3));
+    canvas.drawRRect(nail, Paint()..color = _nail);
+    canvas.drawRRect(
+        nail,
+        Paint()
+          ..color = _skinEdge
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2);
+    canvas.restore();
+    // The push: short strokes either side of the tip.
+    final mark = Paint()
+      ..color = _tight
+      ..strokeWidth = 2.5
+      ..strokeCap = StrokeCap.round;
+    for (final side in [1.0, -1.0]) {
+      final o = tip + perp * (side * width * 0.85);
+      canvas.drawLine(o + u * 2, o - u * 9, mark);
+    }
+  }
+
   @override
   bool shouldRepaint(_HeadstockPainter old) =>
       old.w.course != w.course ||
@@ -447,5 +523,6 @@ class _HeadstockPainter extends CustomPainter {
       old.w.tighten != w.tighten ||
       old.w.leftHanded != w.leftHanded ||
       old.w.buttonOnly != w.buttonOnly ||
+      old.w.nutPress != w.nutPress ||
       old.t != t;
 }

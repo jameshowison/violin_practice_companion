@@ -273,6 +273,22 @@ class TunerModel {
     _clear();
   }
 
+  /// Where in tune is, in cents from the string's own pitch: 0 for the
+  /// tuning's pitch, or another string's reading to tune to it instead (a
+  /// mandolin pair's second string, matched to its first). Every reading,
+  /// in tune and trend included, is then measured from there.
+  double get targetCents => _targetCents;
+  set targetCents(double c) {
+    if (c == _targetCents) return;
+    _targetCents = c;
+    _clear();
+  }
+
+  double _targetCents = 0;
+
+  /// [s]'s pitch moved by [targetCents].
+  double _aim(TunedString s) => _targetCents == 0 ? s.hz : s.hz * math.pow(2, _targetCents / 1200);
+
   /// A note has begun and has not yet settled: a pluck's first
   /// [settleAfter], a bow until its level has held for 300 ms of readings
   /// (about 0.65 s in). Its reading so far is the sharp
@@ -286,6 +302,10 @@ class TunerModel {
     if (_history.isEmpty) return last != null || _now - start < attack + noteGap;
     return !_mayEnterInTune(_now) || _dwelling;
   }
+
+  /// The note now sounding has a reading of its own ([minNoteFrames]
+  /// accepted), not just the last note's pose held over.
+  bool get noteRead => _start != null && _noteFrames >= minNoteFrames;
 
   /// In tune, and holding there the [inTuneFor] it takes to say so: still
   /// listening, so a note that is in tune doesn't first say "Flat" for that
@@ -330,7 +350,7 @@ class TunerModel {
     if (quiet > holdFor) return null;
     if (_inTune && quiet > noteGap + inTuneHoldFor) return null;
     final hz = _hz(p);
-    final cents = centsBetween(hz, s.hz);
+    final cents = centsBetween(hz, _aim(s));
     final live = quiet <= noteGap;
     final inTune = live ? _inTune : cents.abs() <= (_inTune ? outOfTuneCents : inTuneCents);
     return TunerReading(s, cents, hz,
@@ -438,7 +458,7 @@ class TunerModel {
       _run = 0;
     }
     _string = r.string;
-    final cents = centsBetween(_hz(_pitch!), r.string.hz);
+    final cents = centsBetween(_hz(_pitch!), _aim(r.string));
     if (_settled == null && at - _start! >= settleAfter) _settled = cents;
     _updateWithinTrend(at, cents);
     _updateInTune(at, cents);
@@ -475,7 +495,7 @@ class TunerModel {
     // The note that ends, if it came to a reading, is the one to compare with.
     final s = _string, p = _pitch;
     if (s != null && p != null) {
-      _previous = (midi: s.midi, cents: _settled ?? centsBetween(_hz(p), s.hz));
+      _previous = (midi: s.midi, cents: _settled ?? centsBetween(_hz(p), _aim(s)));
     }
     // Settled, and not in tune before the next came: the run is over.
     if (_settledAt != null && !_counted) _run = 0;

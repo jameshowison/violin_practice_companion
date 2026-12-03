@@ -29,4 +29,37 @@ void main() {
     expect(unisonPassed(one, at(1, inTune: true)), isTrue);
     expect(unisonStatus(null, null), 'Let both strings ring a little longer');
   });
+
+  test('stuck: plucks told to turn that stay put, until one moves', () {
+    final a = InstrumentTuning.mandolin().strings.firstWhere((s) => s.name == 'A4');
+    TunerReading at(double c) => TunerReading(a, c, a.hz, live: true);
+    final w = StuckWatch();
+    w.add(at(8.0));
+    expect(w.stuck, isFalse, reason: 'one pluck: nothing to compare with');
+    w.add(at(8.6));
+    expect(w.stuck, isTrue, reason: '${StuckWatch.stuckAfter} in a row that stayed put');
+    w.add(at(6.0)); // it moved
+    expect(w.stuck, isFalse);
+    w.add(at(6.2));
+    expect(w.stuck, isTrue, reason: 'stuck again where it moved to');
+    w.add(TunerReading(a, 1, a.hz, live: true, inTune: true));
+    expect(w.stuck, isFalse);
+    w.add(at(-6.0));
+    w.add(at(6.1));
+    expect(w.stuck, isFalse, reason: 'flat then sharp is no run');
+    w.add(at(6.2));
+    expect(w.stuck, isTrue);
+    w.add(at(3.5));
+    w.add(at(3.4));
+    expect(w.stuck, isFalse, reason: 'at the edge of in tune a turn is lost in the wobble');
+    w.add(at(698.0));
+    w.add(at(698.0));
+    expect(w.stuck, isFalse, reason: 'an octave off is a misread');
+  });
+
+  test('a pair string\'s label', () {
+    expect(pairLabel('outside'), 'outside');
+    expect(pairLabel('inside', again: true), 'inside again');
+    expect(pairLabel('outside', matching: 'inside'), 'outside · matching inside');
+  });
 }
