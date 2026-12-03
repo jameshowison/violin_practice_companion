@@ -18,6 +18,7 @@ enum OmrScanStage {
   detecting,
   recognising,
   assembling,
+  readingChords,
   readingLyrics,
 }
 

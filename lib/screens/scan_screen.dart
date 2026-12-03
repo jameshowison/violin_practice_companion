@@ -129,6 +129,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         OmrScanStage.detecting => 'Detecting symbols…',
         OmrScanStage.recognising => 'Recognising notes…',
         OmrScanStage.assembling => 'Assembling MusicXML…',
+        OmrScanStage.readingChords => 'Reading chords…',
         OmrScanStage.readingLyrics => 'Reading lyrics…',
       };
 

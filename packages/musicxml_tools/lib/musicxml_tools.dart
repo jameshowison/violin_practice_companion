@@ -20,6 +20,7 @@ export 'src/services/fingering_xml_injector.dart';
 export 'src/services/jianpu_digits.dart';
 export 'src/services/lyric_aligner.dart';
 export 'src/services/lyric_ocr_cleanup.dart';
+export 'src/services/scanned_chords.dart';
 export 'src/services/scanned_lyrics.dart';
 export 'src/services/lyric_xml_injector.dart';
 export 'src/services/measure_xml_editor.dart';

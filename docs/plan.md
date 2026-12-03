@@ -839,34 +839,46 @@ sure how the suggester decides. Work it out, then improve it.
   16 bars. The one miss is bar 14 (D D E), which still goes G→Am where
   the page holds Am. Across the library, split bars fell from 232 to 188
   of 1336.
-- **Chords printed on a scan (to do).** The scan pipeline doesn't read
-  them yet. `LyricReader` OCRs only a band *below* each staff, and it
-  drops chord-only lines (`LyricOcrCleanup.isOnlyDirections`), so a lead
-  sheet's chords above the staff are never read. A probe
-  (`integration_test/chord_ocr_probe_test.dart`, run on dev-ipad against
-  the Cold Frosty Morning page) shows everything needed is there:
-  - PaddleOCR reads every chord symbol, all 24 of them, at confidence
-    1.00, about 0.45–0.55 staff heights above each staff (the copies
-    over the tab too).
-  - Barlines show in the image as columns dark across the whole staff:
-    x 446, 1295, 2013, 2830 and 3657 on the first line.
-  - homr writes `<print new-system>`, so each line's bar numbers are
-    known.
-
-  Each chord's x then falls in its bar, and its fraction across the bar
-  gives the note: G at 0.54 of bar 7 is the B eighth. Steps:
-  1. OCR a band above each staff (about 2 staff heights).
-  2. Find each staff's barlines. A note's stem can span the staff too
-     (two in the B part's first line), so keep only the columns that
-     match the line's bar count from the MusicXML.
-  3. Snap each chord to the nearest note onset by its x fraction, and
-     write it with `ChordXmlInjector.setChords`.
-  4. Leave the tab copies out (a chord line directly under a staff
-     repeats the one above it).
-
-  Scanned chords would then be the piece's own, written as `<harmony>`,
-  and the suggester and the chord-melody panel would use them as they
-  do in a typed score.
+- **Chords printed on a scan (done 2026-12-02).** The lyric pass read only
+  below each staff and threw chord-only lines away, so a scan never had the
+  chords printed above its staves. `ChordReader` (`lib/services/chord_reader.dart`)
+  now runs after recognition, as the "Reading chords…" stage:
+  - **Reading:** it OCRs a band 2.5 staff heights above each staff, in
+    overlapping tiles taken from a contrast-stretched copy. Read whole, the
+    detector's 960 px limit lost a photo's thin grey letters: Salt Creek
+    gave 4 names of 15, and 13 once tiled and stretched.
+  - **What counts as a chord line:** every word is a chord name, a section
+    word ("Chorus G" counts), or a number.
+  - **Barlines:** columns dark across the staff, found on the stretched
+    image. A looser search (columns dark over 80% of the staff) is used only
+    where the strict one finds too few, as on a curved photo.
+  - **Placing** (`ScannedChords` in musicxml_tools): it reads the lines'
+    bars from homr's `<print new-system>`. From the candidates it chooses
+    the barlines whose bars are most even for their length, skipping the
+    clef, key and time signature. Each name then goes on the note printed
+    nearest its x, with notes spaced by the square root of their length and
+    a pull towards the downbeat and the half bar.
+  - **Refused:**
+    - a page with under 2 names, such as The Wagoner's Lad's version label
+      "A";
+    - a page where fewer than half the lines of words within 1.6 staff
+      heights above the staves are chords, which rules out beginner
+      fingering labels ("D1", "AL2", "REST"), open-string names and
+      rehearsal letters;
+    - words left of the clef, such as rehearsal letters and bar numbers.
+  - **Measured on the 24 dev-library pages** (`integration_test/chord_scan_test.dart`
+    on dev-ipad, 0.5–4 s a page):
+    - Cold Frosty Morning: all 10 chords exact, including G on bar 7's B
+      eighth.
+    - Along the Road to Gundagai: 36 chords, correct bar by bar.
+    - Salt Creek (a photo): 12 of its 15 placed. Three of them are a note
+      or two off in the second line, where homr misread durations (bars of
+      20 and 28 32nds), so the even-bar choice goes wrong there.
+    - The other 21 pages get none, including the three whose annotations
+      look like chords (Sounds of Hanukkah, a two-part violin piece,
+      Concerto).
+  - **Not yet:** chords printed below the staff, and a second staff per
+    system (piano) where barlines span both.
 - **Why it matters beyond suggestions:** the chord-melody panel
   (`lib/services/chord_melody.dart`) leads with the chord in effect.
   Better suggestions therefore mean better default shapes for every piece

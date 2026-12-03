@@ -12,6 +12,7 @@ import 'package:pdfx/pdfx.dart';
 
 import 'package:musicxml_tools/musicxml_tools.dart';
 import 'bundled_asset_path.dart';
+import 'chord_reader.dart';
 import 'lyric_reader.dart';
 import 'omr_service_base.dart';
 import 'storage_cleanup_io.dart';
@@ -94,11 +95,16 @@ class OmrService implements OmrServiceBase {
     final repaired = TupletRepair.repair(BarRestRepair.fit(
         MeterRepair.repair(BarRestRepair.mark(recognised.musicXml))));
 
+    // The chord names printed over the staves, written in as the piece's
+    // own chords. Never fails the scan.
+    onProgress?.call(OmrScanStage.readingChords);
+    final withChords = await ChordReader.read(croppedPages, recognised.staves, repaired);
+
     // The words under the staves homr read, one line per printed system,
     // for the lyrics editor to open on. Never fails the scan.
     onProgress?.call(OmrScanStage.readingLyrics);
     final lyrics = await LyricReader.read(croppedPages, recognised.staves);
-    return OmrScanResult(musicXml: repaired, title: title, lyrics: lyrics);
+    return OmrScanResult(musicXml: withChords, title: title, lyrics: lyrics);
   }
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
