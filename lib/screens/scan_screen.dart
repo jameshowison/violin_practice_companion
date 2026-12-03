@@ -2,9 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:musicxml_tools/musicxml_tools.dart' show ScannedLyrics;
 import '../services/omr_service.dart';
 import '../services/providers.dart';
+import '../services/scan_saver.dart';
 import 'lyrics_editor_screen.dart';
 import 'piece_detail_screen.dart';
 
@@ -60,25 +60,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         return;
       }
 
-      // Lyrics read off the page go into the score as far as they fit, and
-      // the editor opens on verse 1 to tidy them (plan.md §8, Phase 4.7).
-      var musicXml = result.musicXml;
-      if (result.lyrics.isNotEmpty) {
-        try {
-          musicXml = ScannedLyrics.writeInto(musicXml, result.lyrics).xml;
-        } catch (e) {
-          debugPrint('[lyrics] could not lay the scan\'s lyrics: $e');
-        }
-      }
-      final piece = await ref.read(pieceRepositoryProvider).savePiece(result.title, musicXml);
-      // Best-effort: losing the diagnostics must never lose the piece.
-      if (sources != null) {
-        try {
-          await ref
-              .read(scanSourceStoreProvider)
-              .save(piece.id, sources!, source: source, pdfs: pdfs);
-        } catch (_) {}
-      }
+      // The editor opens on verse 1 of any lyrics read, to tidy them (plan.md
+      // §8, Phase 4.7).
+      final (:piece, :musicXml) = await saveScan(
+        ref.read(pieceRepositoryProvider),
+        ref.read(scanSourceStoreProvider),
+        result,
+        sources: sources,
+        source: source,
+        pdfs: pdfs,
+      );
       ref.invalidate(piecesProvider);
 
       if (!mounted) return;

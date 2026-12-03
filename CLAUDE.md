@@ -299,6 +299,32 @@ think you can drive it. You can't. Either find a CLI route (below), or hand
 that one tap to the user. The `flutter-ios-native-verification` skill maps
 the other routes (simctl pre-set state, XCUITest, debug extensions, traces).
 
+## Scan testing and UI testing
+
+Keep them apart.
+
+**Scan testing is headless.** That covers recognition, titles, chords and
+lyrics. Never drive the picker and cropper to test a scan, and never hand
+those taps to the user: they are native UI (above), and an untouched crop
+is just the whole page. In the dev run, call the debug extension `scanFiles`:
+```
+mcp__marionette__call_custom_extension(extension: "scanFiles",
+    args: {"paths": "/abs/a.pdf,/abs/b.png"})   # host paths; a simulator reads the Mac's disk
+```
+It runs `OmrService.recognise` (the scan's own pipeline after the crop),
+saves each file as a scan does (`saveScan`), logs a `[scan-files]` line per
+piece (bars, and every chord as `bar:chord@note`), and opens the last piece
+on screen. For a batch that should leave the library alone, use
+`integration_test/chord_scan_test.dart` (`CHORD_PAGES_DIR`). Scan pages
+that can't be public live in the restricted checkout (`omr_eval/chords/`).
+
+**UI tests start from a known position.** In an XCUITest, call
+`startFresh(app)` (`ios/RunnerUITests/KnownStart.swift`), never a bare
+`app.launch()`. It cancels any system dialog left on screen (an "Open in
+…?" prompt, a permission alert), then relaunches the app. In a Marionette
+session, call the extension `resetUi` first. It closes every dialog, sheet
+and screen back to the piece list. It can't reach system alerts.
+
 ## Getting a media file onto the simulator
 
 The in-app "Add audio or video…" route opens the **system document picker**, so

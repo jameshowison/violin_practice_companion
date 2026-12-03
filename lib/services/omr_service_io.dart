@@ -69,10 +69,22 @@ class OmrService implements OmrServiceBase {
     ]);
     if (_pdfs.isNotEmpty) onSourceDocuments?.call(List.of(_pdfs));
 
+    return recognise(croppedPages, firstOriginal: pages[0], onProgress: onProgress);
+  }
+
+  /// Everything a scan does after the crop: the title, recognition and its
+  /// repairs, the printed chords, the lyrics. [croppedPages] are the
+  /// recogniser's input, in page order; [firstOriginal] is the first page as
+  /// acquired (the title can sit above the crop), the first crop if null.
+  /// [scan] runs it after its picker and cropper; the debug `scanFiles`
+  /// extension (`lib/debug/scan_files.dart`) runs it on files headlessly.
+  Future<OmrScanResult> recognise(List<Uint8List> croppedPages,
+      {Uint8List? firstOriginal, void Function(OmrScanStage stage)? onProgress}) async {
     // The title is printed over the first page's music: read it from the
     // page around the top of that crop. Never fails the scan.
     onProgress?.call(OmrScanStage.readingTitle);
-    final read = await TitleRecognizer().recognise(original: pages[0], cropped: croppedPages[0]);
+    final read = await TitleRecognizer()
+        .recognise(original: firstOriginal ?? croppedPages[0], cropped: croppedPages[0]);
     final title = (read == null || read.isEmpty) ? _defaultTitle(DateTime.now()) : read;
 
     final recognised =
@@ -234,12 +246,16 @@ class OmrService implements OmrServiceBase {
   Future<void> _addPages(List<Uint8List> pages, Uint8List bytes) async {
     final isPdf = bytes.length > 4 &&
         bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46; // %PDF
-    if (isPdf) {
-      _pdfs.add(bytes);
-      pages.addAll(await _rasterizeAllPdfPages(bytes));
-    } else {
-      pages.add(bytes);
-    }
+    if (isPdf) _pdfs.add(bytes);
+    pages.addAll(await pagesOf(bytes));
+  }
+
+  /// The pages to recognise in [bytes]: every page of a PDF, rendered, or
+  /// an image as itself.
+  Future<List<Uint8List>> pagesOf(Uint8List bytes) async {
+    final isPdf = bytes.length > 4 &&
+        bytes[0] == 0x25 && bytes[1] == 0x50 && bytes[2] == 0x44 && bytes[3] == 0x46; // %PDF
+    return isPdf ? _rasterizeAllPdfPages(bytes) : [bytes];
   }
 
   /// Render every page of a PDF to PNG bytes for the OMR pipeline, in

@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'build_info.dart';
 import 'debug/realign_all.dart';
+import 'debug/reset_ui.dart';
+import 'debug/scan_files.dart';
 import 'services/app_audio_session.dart';
 import 'services/bundled_licenses.dart';
 import 'package:score_view/score_view.dart';
@@ -60,7 +62,11 @@ Future<void> main() async {
         .applyFinishedShrinks()
         .timeout(const Duration(milliseconds: 300));
   } catch (_) {}
-  if (kDebugMode) registerRealignAll(container);
+  if (kDebugMode) {
+    registerRealignAll(container);
+    registerScanFiles(container);
+    registerResetUi();
+  }
   LaunchTiming.mark('pieces ready, runApp');
   runApp(UncontrolledProviderScope(
     container: container,

@@ -50,7 +50,7 @@ final class AirPlayHarnessTests: XCTestCase {
   /// Launches and opens [piece]. Waits for the transport's output button,
   /// which shows once the route is known: the piece is open and ready.
   private func openPiece() {
-    app.launch()
+    startFresh(app)
     // Search for the title rather than scrolling: the library is long, and
     // swiping through it is slow and flaky (30 swipes weren't past "D").
     let search = app.textFields.firstMatch
