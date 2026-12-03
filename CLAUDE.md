@@ -314,7 +314,8 @@ mcp__marionette__call_custom_extension(extension: "scanFiles",
 It runs `OmrService.recognise` (the scan's own pipeline after the crop),
 saves each file as a scan does (`saveScan`), logs a `[scan-files]` line per
 piece (bars, and every chord as `bar:chord@note`), and opens the last piece
-on screen. For a batch that should leave the library alone, use
+on screen. Clean up with the extension `deletePieces` (`ids`, comma-separated,
+from those log lines), the app's own full delete. For a batch that should leave the library alone, use
 `integration_test/chord_scan_test.dart` (`CHORD_PAGES_DIR`). Scan pages
 that can't be public live in the restricted checkout (`omr_eval/chords/`).
 

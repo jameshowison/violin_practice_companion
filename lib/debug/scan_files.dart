@@ -48,6 +48,32 @@ void registerScanFiles(ProviderContainer container) {
       return MarionetteExtensionResult.success({'started': paths.length});
     },
   );
+  // The cleanup after a scan test: the app's own full delete
+  // (LibraryActions.deletePiece: score, media, scan sources, library row).
+  registerMarionetteExtension(
+    name: 'deletePieces',
+    description: 'Delete pieces by id (param ids: comma-separated), as the '
+        "library's Delete does. Ids are in the [scan-files] log lines.",
+    callback: (params) async {
+      final ids = (params['ids'] ?? '')
+          .split(',')
+          .map((p) => p.trim())
+          .where((p) => p.isNotEmpty)
+          .toList();
+      if (ids.isEmpty) return const MarionetteExtensionResult.error(0, 'no ids');
+      final actions = container.read(libraryActionsProvider);
+      final deleted = <String>[];
+      for (final id in ids) {
+        try {
+          await actions.deletePiece(id);
+          deleted.add(id);
+        } catch (e) {
+          return MarionetteExtensionResult.error(0, '$id: $e (deleted: $deleted)');
+        }
+      }
+      return MarionetteExtensionResult.success({'deleted': deleted});
+    },
+  );
 }
 
 Future<void> _scanFiles(ProviderContainer c, List<String> paths) async {
