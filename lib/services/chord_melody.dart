@@ -283,7 +283,7 @@ List<ChordSymbol> chordMelodyCandidates(ParsedPiece parsed, int measure,
     {String? inEffect}) {
   final at = parsed.measures.indexWhere((m) => m.number == measure);
   final fifths = at < 0 ? parsed.keyFifths : parsed.keyAt(at);
-  final mode = parsed.keyMode;
+  final mode = ChordSuggester.melodyMode(parsed);
   final out = <ChordSymbol>[];
   final seen = <String>{};
   void add(ChordSymbol? c) {
@@ -292,13 +292,18 @@ List<ChordSymbol> chordMelodyCandidates(ParsedPiece parsed, int measure,
   }
 
   if (inEffect != null) add(ChordSymbol.parse(inEffect));
-  // I, IV, V, then vi, ii, iii (as the suggester orders a key's chords).
-  for (final d in const [0, 3, 4, 5, 1, 2]) {
+  // I, IV, V, then vi, ii, iii (as the suggester orders a key's chords);
+  // ♭VII where the mode has a major one (G in A dorian).
+  for (final d in const [0, 3, 4, 5, 1, 2, 6]) {
     final t = ChordSymbol.diatonicTriad(fifths, mode, d);
     if (t.quality == ChordQuality.diminished) continue;
     add(t);
   }
-  final v = ChordSymbol.diatonicTriad(fifths, mode, 4);
-  add(v.withQuality(ChordQuality.dominant));
+  // V7, except in dorian and mixolydian, whose v is minor: its major third
+  // would clash with the tune's ♭7.
+  if (mode != KeyMode.dorian && mode != KeyMode.mixolydian) {
+    final v = ChordSymbol.diatonicTriad(fifths, mode, 4);
+    add(v.withQuality(ChordQuality.dominant));
+  }
   return out;
 }

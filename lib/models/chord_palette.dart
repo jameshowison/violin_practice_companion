@@ -118,7 +118,7 @@ List<ChordRunRegion> chordRunRegions(
     if (at == null) continue;
     final a = ChordAnalysis.analyze(
       keyFifths: parsed.keyFifths,
-      keyMode: parsed.keyMode,
+      keyMode: ChordSuggester.melodyMode(parsed),
       chordName: r.label,
     );
     regions.add((

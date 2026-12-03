@@ -760,7 +760,7 @@ palette of diagrams, and remember the choice per piece and per chord.
 **Open decision:** whether chords also sound in the rendered score (a
 strummed or block part), or stay visual only.
 
-2.5 **Research the chord suggestions (to do, raised 2026-12-02).** The
+2.5 **Research the chord suggestions (mode detection done 2026-12-02; split rate open).** The
 owner asked for this after trying the chord-melody panel on Cold Frosty
 Morning. The tune has no chords of its own, so the panel leads with
 2.2's suggestions, and they read as wrong: the opening E is shown under a
@@ -800,6 +800,37 @@ sure how the suggester decides. Work it out, then improve it.
     test (Lightly Row 16/16, Old Joe Clark 14/18), and add any tune whose
     accepted chords are found as a fixture. Restricted material stays out
     of the repo: chords are facts, but a transcription isn't.
+- **What the research found (2026-12-02).** The published charts agree
+  that the tune is A dorian on Am and G. Pete Showman's slow-jam
+  arrangement (Santa Cruz Valley Fiddlers, "30 More Chestnuts" vol. 2)
+  gives A: Am Am G G Am Am G Am, and the same for B. Other charts add Em,
+  C and D (a Cambridge NY tune page, Carl Butler's flatpick tab), and a
+  guitar arrangement uses an E at the end of B. No source found used C
+  or D7 as the opening chord. Published work on folk harmonization (an
+  ISMIR 2023 rule-based model, AutoHarmonizer) weights strong beats, but
+  none of it addresses mode, so the rule below was measured here.
+- **Done:** `ChordSuggester.melodyMode`. A score whose mode is major (what
+  scans and editors write when they don't know) is read as minor, dorian
+  or mixolydian when two things hold. The tune must end on that mode's
+  tonic, and that tonic triad must hold at least 0.1 more of the melody's
+  duration than the major tonic triad does. Across the bundled tunes and
+  the 60-odd dev-library pieces, it switches only Cold Frosty Morning
+  (Am 0.62 against G 0.37) and two scans that read as plausibly dorian.
+  Major tunes that end on their 3rd or 5th stay major (Lightly Row, and
+  a G piece that ends on D at 0.69 against 0.63). Dorian and mixolydian
+  keys are offered i/I, ♭VII and IV, then the minor v (and ♭III in
+  dorian), never a major V or V7. The chord-melody candidates, the roman
+  numerals and the degree colours (footer, panel, chord picker,
+  suggestion sheet, palette) all use the same mode.
+  - Cold Frosty Morning now reads `Am Am G G Am Am Am|G Am | Am Am Am|G
+    Am|G Am G|Am Am|G Am` (`|` marks a half-bar split). That matches
+    Showman's chart at 13 of 16 bar starts, and every chord in it
+    appears in some published chart.
+  - Lightly Row (16/16) and Old Joe Clark (14/18) are unchanged.
+- **Still open:** the half-bar split. Five bars of Cold Frosty Morning
+  split, where the charts split at most one or two. Whether a reel
+  should split at all is a matter of style, so ask the owner before
+  raising `_splitMargin` for 2/2.
 - **Why it matters beyond suggestions:** the chord-melody panel
   (`lib/services/chord_melody.dart`) leads with the chord in effect.
   Better suggestions therefore mean better default shapes for every piece

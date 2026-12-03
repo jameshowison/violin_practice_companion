@@ -780,7 +780,7 @@ class _ControlPanel extends ConsumerWidget {
     Future<void> pick() async {
       final picked = await showChordPicker(context,
           keyFifths: session.key,
-          keyMode: parsed?.keyMode ?? KeyMode.major,
+          keyMode: parsed == null ? KeyMode.major : ChordSuggester.melodyMode(parsed),
           current: current);
       if (picked != null) ctl.setChordSymbol(picked.label);
     }

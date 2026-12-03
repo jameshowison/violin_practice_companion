@@ -225,7 +225,7 @@ class _Pill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final a = ChordAnalysis.analyze(
-        keyFifths: parsed.keyFifths, keyMode: parsed.keyMode, chordName: label);
+        keyFifths: parsed.keyFifths, keyMode: ChordSuggester.melodyMode(parsed), chordName: label);
     final fill = ChordPalette.of(a?.degreeIndex, minor: a?.minorQuality ?? false);
     final ink = ChordPalette.inkOn(fill);
     return Container(

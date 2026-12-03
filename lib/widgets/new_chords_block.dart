@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:musicxml_tools/musicxml_tools.dart' show ChordSuggester;
 import '../services/chord_analysis.dart';
 import '../services/providers.dart';
 import 'chord_diagram.dart';
@@ -66,7 +67,7 @@ class NewChordsBlock extends ConsumerWidget {
                   // staff.
                   child: switch (ChordAnalysis.analyze(
                     keyFifths: parsed.keyFifths,
-                    keyMode: parsed.keyMode,
+                    keyMode: ChordSuggester.melodyMode(parsed),
                     chordName: s.name,
                   )) {
                     final a? => ChordDiagram(

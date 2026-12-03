@@ -115,4 +115,54 @@ ${steps.map((s) => '<note><pitch><step>$s</step><octave>4</octave></pitch><durat
     expect(ChordSuggester.suggest(p).map((s) => '${s.measureNumber}:${s.noteIndex} ${s.chord}'),
         ['1:0 C', '1:2 G', '2:0 C']);
   });
+
+  group('modal tunes', () {
+    /// Bars of quarter notes ("F#4"), with a one-sharp signature.
+    ParsedPiece tune(List<List<String>> bars) {
+      String note(String n) {
+        final alter = n.contains('#') ? '<alter>1</alter>' : '';
+        return '<note><pitch><step>${n[0]}</step>$alter<octave>${n[n.length - 1]}</octave>'
+            '</pitch><duration>1</duration><type>quarter</type></note>';
+      }
+
+      final b = StringBuffer('<score-partwise><part id="P1">');
+      for (var i = 0; i < bars.length; i++) {
+        b.write('<measure number="${i + 1}">');
+        if (i == 0) {
+          b.write('<attributes><divisions>1</divisions><key><fifths>1</fifths></key>'
+              '<time><beats>4</beats><beat-type>4</beat-type></time></attributes>');
+        }
+        b.write(bars[i].map(note).join());
+        b.write('</measure>');
+      }
+      return MusicXmlParser().parse('$b</part></score-partwise>');
+    }
+
+    test('one sharp, ending on A and leaning on it, is A dorian: Am and G', () {
+      final p = tune([
+        ['A4', 'C5', 'E5', 'A5'],
+        ['G4', 'B4', 'D5', 'G5'],
+        ['A4', 'E5', 'C5', 'E5'],
+        ['D5', 'F#5', 'A5', 'F#5'],
+        ['G4', 'B4', 'D5', 'B4'],
+        ['A4', 'A4', 'A4', 'A4'],
+      ]);
+      expect(p.keyMode, KeyMode.major); // what the signature alone says
+      expect(ChordSuggester.melodyMode(p), KeyMode.dorian);
+      expect([for (final s in ChordSuggester.suggest(p)) s.chord.label],
+          ['Am', 'G', 'Am', 'D', 'G', 'Am']);
+    });
+
+    test('a major tune that ends on its 5th stays major', () {
+      final p = tune([
+        ['G4', 'B4', 'D5', 'G5'],
+        ['C5', 'E5', 'G5', 'E5'],
+        ['D5', 'F#5', 'A5', 'F#5'],
+        ['G4', 'B4', 'D5', 'D5'],
+      ]);
+      expect(ChordSuggester.melodyMode(p), KeyMode.major);
+      expect([for (final s in ChordSuggester.suggest(p)) s.chord.label],
+          ['G', 'C', 'D', 'G']);
+    });
+  });
 }

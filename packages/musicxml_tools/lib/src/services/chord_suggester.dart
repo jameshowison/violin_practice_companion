@@ -45,6 +45,7 @@ class ChordSuggester {
     final out = <ChordSuggestion>[];
     var meter = piece.openingMeter;
     var fifths = piece.keyFifths;
+    final mode = melodyMode(piece);
     ChordSymbol? sounding;
     final last = piece.measures.lastWhere(
         (m) => m.notes.any((n) => !n.isRest),
@@ -57,7 +58,7 @@ class ChordSuggester {
       final onsets = _onsets(m);
       // A bar of rests leaves the chord as it was.
       if (onsets.every((o) => m.notes[o.index].isRest)) continue;
-      final candidates = _candidates(fifths, piece.keyMode);
+      final candidates = _candidates(fifths, mode);
       final isFirst = out.isEmpty;
       final isLast = identical(m, last);
       final bar = meter.units.toDouble();
@@ -137,17 +138,81 @@ class ChordSuggester {
     return out;
   }
 
+  /// The mode a melody is in. A score's own `<mode>` is kept unless it says
+  /// major, which is also what a scan or an editor writes when it doesn't
+  /// know. Then the melody decides: a signature of one sharp is G major or
+  /// A dorian (or E minor, or D mixolydian), and old-time and folk tunes are
+  /// often the modal one. A mode is taken when the tune ends on its tonic
+  /// and its tonic triad's notes are clearly more of the melody, by
+  /// duration, than the major tonic triad's ([_modeMargin]). Cold Frosty
+  /// Morning (one sharp, ends on A, Am 62% against G 37%) is A dorian.
+  static KeyMode melodyMode(ParsedPiece piece) =>
+      _modes[piece] ??= _melodyMode(piece);
+
+  /// Widgets ask on every build; a piece is read once.
+  static final _modes = Expando<KeyMode>();
+
+  static KeyMode _melodyMode(ParsedPiece piece) {
+    if (piece.keyMode != KeyMode.major) return piece.keyMode;
+    final notes = [
+      for (final m in piece.measures)
+        for (final n in m.notes)
+          if (!n.isRest && !n.isChord) n,
+    ];
+    if (notes.isEmpty) return piece.keyMode;
+    final total = notes.fold<double>(0, (s, n) => s + n.units);
+    double share(ChordSymbol c) {
+      final pcs = c.pitchClasses!.toSet();
+      return notes
+              .where((n) => pcs.contains(n.midiNumber % 12))
+              .fold<double>(0, (s, n) => s + n.units) /
+          total;
+    }
+
+    final fifths = piece.keyFifths;
+    final major = share(ChordSymbol.diatonicTriad(fifths, KeyMode.major, 0));
+    final last = notes.last.midiNumber % 12;
+    KeyMode best = KeyMode.major;
+    var bestShare = major + _modeMargin;
+    for (final mode in const [KeyMode.minor, KeyMode.dorian, KeyMode.mixolydian]) {
+      final tonic = ChordSymbol.diatonicTriad(fifths, mode, 0);
+      if (tonic.pitchClasses!.first != last) continue;
+      final s = share(tonic);
+      if (s >= bestShare) (best, bestShare) = (mode, s);
+    }
+    return best;
+  }
+
+  /// How much more of the melody a mode's tonic triad must hold than the
+  /// major one's before [melodyMode] reads the tune as modal. Measured on
+  /// the bundled tunes and the dev library: no major tune comes within it.
+  static const _modeMargin = 0.1;
+
   /// The key's chords, each with a small prior and whether it is primary:
   /// I, IV, V (major, as accompaniments play it even where the mode's own v
   /// is minor) and a major ♭VII; then vi, ii and the mode's own v.
+  ///
+  /// Dorian and mixolydian tunes are played on their own chords: i (or I),
+  /// ♭VII and IV, then the minor v, and ♭III in dorian (Am, G, D, then Em
+  /// and C in A dorian). Their V is never made major: the melody's ♭7 (the G
+  /// of A dorian) would clash with its raised third.
   static List<(ChordSymbol, double, bool)> _candidates(int fifths, KeyMode mode) {
     ChordSymbol triad(int d) => ChordSymbol.diatonicTriad(fifths, mode, d);
+    bool usable(ChordSymbol c) =>
+        c.quality == ChordQuality.major || c.quality == ChordQuality.minor;
+    if (mode == KeyMode.dorian || mode == KeyMode.mixolydian) {
+      return [
+        (triad(0), 0.12, true),
+        (triad(6), 0.08, true),
+        (triad(3), 0.06, true),
+        for (final d in mode == KeyMode.dorian ? const [4, 2, 1] : const [4, 5, 1])
+          if (triad(d) case final c when usable(c)) (c, 0.0, false),
+      ];
+    }
     final five = triad(4);
     final dominant = five.quality == ChordQuality.major
         ? five
         : ChordSymbol(five.rootStep, rootAlter: five.rootAlter);
-    bool usable(ChordSymbol c) =>
-        c.quality == ChordQuality.major || c.quality == ChordQuality.minor;
     return [
       (triad(0), 0.12, true),
       (dominant, 0.08, true),

@@ -219,5 +219,18 @@ void main() {
       expect(names.where((n) => n == 'Bm'), hasLength(1));
       expect(names, isNot(contains('C#dim')));
     });
+
+    test('a dorian tune offers its ♭VII and no V7', () {
+      // One sharp, ending on a long A: A dorian.
+      final p = _piece([
+        _note('A', 4) + _note('C', 5) + _note('E', 5) + _note('A', 5),
+        _note('G', 4) + _note('B', 4) + _note('D', 5) + _note('B', 4),
+        _note('A', 4, type: 'whole', duration: 4),
+      ], fifths: 1);
+      final names = [for (final c in chordMelodyCandidates(p, 1)) c.label];
+      expect(names.first, 'Am');
+      expect(names, contains('G'));
+      expect(names, isNot(contains('E7')));
+    });
   });
 }
