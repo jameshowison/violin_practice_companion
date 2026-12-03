@@ -41,6 +41,13 @@ class ChordSuggester {
   /// A half bar is worth its own chord only when it fits this much better.
   static const _splitMargin = 0.15;
 
+  /// ...and only when each half's chord holds this much of its half (the
+  /// coverage alone, before any prior). A half that is a scale run, half
+  /// of it passing notes, is heard against the chord it runs to: E D E F♯
+  /// up to a long G is G throughout, as Cold Frosty Morning's printed
+  /// chords have it.
+  static const _splitFit = 0.75;
+
   static List<ChordSuggestion> suggest(ParsedPiece piece) {
     final out = <ChordSuggestion>[];
     var meter = piece.openingMeter;
@@ -63,17 +70,20 @@ class ChordSuggester {
       final isLast = identical(m, last);
       final bar = meter.units.toDouble();
 
-      ({ChordSymbol chord, double score}) best(double from, double to,
+      ({ChordSymbol chord, double score, double fit}) best(double from, double to,
           {required ChordSymbol? before, bool start = false, bool end = false}) {
-        ({ChordSymbol chord, double score})? primary, secondary;
+        ({ChordSymbol chord, double score, double fit})? primary, secondary;
         for (final (chord, prior, isPrimary) in candidates) {
-          var s = _coverage(m, onsets, from, to, chord) + prior;
+          final fit = _coverage(m, onsets, from, to, chord);
+          var s = fit + prior;
           if (chord == before) s += 0.05;
           if ((start || end) && chord == candidates.first.$1) s += 0.2;
           if (isPrimary) {
-            if (primary == null || s > primary.score) primary = (chord: chord, score: s);
+            if (primary == null || s > primary.score) {
+              primary = (chord: chord, score: s, fit: fit);
+            }
           } else if (secondary == null || s > secondary.score) {
-            secondary = (chord: chord, score: s);
+            secondary = (chord: chord, score: s, fit: fit);
           }
         }
         return secondary != null &&
@@ -90,6 +100,8 @@ class ChordSuggester {
         final a = best(0, half, before: sounding, start: isFirst);
         final b = best(half, bar, before: a.chord, end: isLast);
         if (a.chord != b.chord &&
+            a.fit >= _splitFit &&
+            b.fit >= _splitFit &&
             (a.score + b.score) / 2 >= whole.score + _splitMargin) {
           out.add(ChordSuggestion(m.number, onsets.first.index, a.chord,
               isChange: a.chord != sounding));

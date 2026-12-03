@@ -153,6 +153,24 @@ ${steps.map((s) => '<note><pitch><step>$s</step><octave>4</octave></pitch><durat
           ['Am', 'G', 'Am', 'D', 'G', 'Am']);
     });
 
+    test('a half-bar scale run takes the chord it runs to: no split', () {
+      String n(String step, int oct, int dur, {bool sharp = false}) =>
+          '<note><pitch><step>$step</step>${sharp ? '<alter>1</alter>' : ''}'
+          '<octave>$oct</octave></pitch><duration>$dur</duration>'
+          '<type>${const {1: 'eighth', 2: 'quarter', 8: 'whole'}[dur]}</type></note>';
+      final p = MusicXmlParser().parse('<score-partwise><part id="P1">'
+          '<measure number="1"><attributes><divisions>2</divisions><key><fifths>1</fifths></key>'
+          '<time><beats>4</beats><beat-type>4</beat-type></time></attributes>'
+          '${n('A', 4, 2)}${n('C', 5, 2)}${n('E', 5, 2)}${n('A', 5, 2)}</measure>'
+          // Eighths E D E F# running up to two long Gs.
+          '<measure number="2">${n('E', 5, 1)}${n('D', 5, 1)}${n('E', 5, 1)}'
+          '${n('F', 5, 1, sharp: true)}${n('G', 5, 2)}${n('G', 5, 2)}</measure>'
+          '<measure number="3">${n('A', 4, 8)}</measure></part></score-partwise>');
+      expect(ChordSuggester.melodyMode(p), KeyMode.dorian);
+      expect([for (final s in ChordSuggester.suggest(p)) '${s.measureNumber}:${s.chord}'],
+          ['1:Am', '2:G', '3:Am']);
+    });
+
     test('a major tune that ends on its 5th stays major', () {
       final p = tune([
         ['G4', 'B4', 'D5', 'G5'],

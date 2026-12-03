@@ -827,10 +827,46 @@ sure how the suggester decides. Work it out, then improve it.
     Showman's chart at 13 of 16 bar starts, and every chord in it
     appears in some published chart.
   - Lightly Row (16/16) and Old Joe Clark (14/18) are unchanged.
-- **Still open:** the half-bar split. Five bars of Cold Frosty Morning
-  split, where the charts split at most one or two. Whether a reel
-  should split at all is a matter of style, so ask the owner before
-  raising `_splitMargin` for 2/2.
+- **Split rule (done 2026-12-02).** The scanned page itself prints
+  chords (a mandolin arrangement with chord symbols over the notation):
+  A: Am . G . | Am . Am·G Am, and B the same. Those are 16 bars with two
+  mid-bar changes, in bars 7 and 15 (G at the B eighth). A larger
+  `_splitMargin` doesn't help: at 0.3 it dropped both of the page's
+  splits and kept a wrong one. The wrong splits were halves made of
+  scale runs (E D E F♯ up to a long G), which Am covers only 50–60%. A
+  half now gets its own chord only when that chord covers at least 0.75
+  of it (`_splitFit`). Cold Frosty Morning now matches the page in 15 of
+  16 bars. The one miss is bar 14 (D D E), which still goes G→Am where
+  the page holds Am. Across the library, split bars fell from 232 to 188
+  of 1336.
+- **Chords printed on a scan (to do).** The scan pipeline doesn't read
+  them yet. `LyricReader` OCRs only a band *below* each staff, and it
+  drops chord-only lines (`LyricOcrCleanup.isOnlyDirections`), so a lead
+  sheet's chords above the staff are never read. A probe
+  (`integration_test/chord_ocr_probe_test.dart`, run on dev-ipad against
+  the Cold Frosty Morning page) shows everything needed is there:
+  - PaddleOCR reads every chord symbol, all 24 of them, at confidence
+    1.00, about 0.45–0.55 staff heights above each staff (the copies
+    over the tab too).
+  - Barlines show in the image as columns dark across the whole staff:
+    x 446, 1295, 2013, 2830 and 3657 on the first line.
+  - homr writes `<print new-system>`, so each line's bar numbers are
+    known.
+
+  Each chord's x then falls in its bar, and its fraction across the bar
+  gives the note: G at 0.54 of bar 7 is the B eighth. Steps:
+  1. OCR a band above each staff (about 2 staff heights).
+  2. Find each staff's barlines. A note's stem can span the staff too
+     (two in the B part's first line), so keep only the columns that
+     match the line's bar count from the MusicXML.
+  3. Snap each chord to the nearest note onset by its x fraction, and
+     write it with `ChordXmlInjector.setChords`.
+  4. Leave the tab copies out (a chord line directly under a staff
+     repeats the one above it).
+
+  Scanned chords would then be the piece's own, written as `<harmony>`,
+  and the suggester and the chord-melody panel would use them as they
+  do in a typed score.
 - **Why it matters beyond suggestions:** the chord-melody panel
   (`lib/services/chord_melody.dart`) leads with the chord in effect.
   Better suggestions therefore mean better default shapes for every piece
