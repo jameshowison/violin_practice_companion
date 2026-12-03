@@ -456,7 +456,7 @@ void main() {
       expect(climber().pickedLabel, 'outside', reason: "G's lower rule is the string on the neck's edge");
       expect(head().course, 'G');
       expect(head().which, MandolinString.outer);
-      expect(find.byKey(const ValueKey('tuner_damp_note')), findsOneWidget,
+      expect(climber().partnerNote, contains('dampen the other string'),
           reason: 'one string of the pair: a light touch on the other');
 
       await tester.tap(find.byKey(const ValueKey('tuner_string_G')));
@@ -475,8 +475,7 @@ void main() {
         await tester.tap(find.byKey(const ValueKey('tuner_string_A')));
         await tester.pump(const Duration(milliseconds: 600));
       }
-      expect(climber().pickedLine, 2);
-      expect(find.byKey(const ValueKey('tuner_damp_note')), findsNothing);
+      expect(climber().pickedLine, 2, reason: 'both strings: the climber draws no note, with no partner');
       await tester.pump(const Duration(seconds: 3));
     });
 
@@ -706,6 +705,22 @@ void main() {
       final tenFlat = StringlingClimber.bodyAt(card.size, 4, 2, -10).top;
       final fiftyFlat = StringlingClimber.bodyAt(card.size, 4, 2, -50).top;
       expect((tenFlat - rest) / (fiftyFlat - rest), greaterThan(0.4));
+    });
+
+    testWidgets("mandolin: a note over E's upper string clears the Choose | Sense switch",
+        (tester) async {
+      await pumpTuner(tester, mandolin: true);
+      final card = tester.getRect(find.byKey(const ValueKey('tuner_climber')));
+      final sense = tester.getRect(find.byKey(const ValueKey('tuner_sense')));
+      final choose = tester.getRect(find.byKey(const ValueKey('tuner_choose')));
+      final restE = StringlingClimber.bodyAt(card.size, 4, 3, 0, doubled: true).shift(card.topLeft);
+      final ry = restE.height / 2.05, ruleE = restE.top + ry * 1.3;
+      // Two lines of 11-point text at 1.15, and the gap over the rule.
+      const note = 2 * 11 * 1.15 + 6;
+      for (final r in [sense, choose]) {
+        expect(ruleE - note, greaterThan(r.bottom), reason: 'note over E from ${ruleE - note}, under $r');
+      }
+      await tester.pump(const Duration(seconds: 3));
     });
 
     Future<void> toggleDrone(WidgetTester tester) async {

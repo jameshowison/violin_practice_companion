@@ -785,6 +785,9 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
                                                         MandolinString.outer
                                                     ? 'outside'
                                                     : 'inside',
+                                        // One string of the pair: a light touch on the
+                                        // other, or it rings along and can skew the reading.
+                                        partnerNote: _mandolin && !_auto ? dampNote.replaceFirst(' dampen', '\ndampen') : null,
                                         onPick: _pick,
                                         party: SkinStyle.of(context).mascots,
                                       ),
@@ -818,27 +821,6 @@ class _TunerScreenState extends ConsumerState<TunerScreen>
                                 ],
                               ),
                             ),
-                            // One string of a pair picked: a light touch on the
-                            // other, or it rings along and can skew the reading.
-                            // Between the corner pills, just above the strings.
-                            if (_mandolin && !_auto && _line < 2)
-                              Positioned(
-                                top: 58,
-                                left: 104,
-                                right: 104,
-                                child: IgnorePointer(
-                                  child: Text(
-                                    dampNote,
-                                    key: const ValueKey('tuner_damp_note'),
-                                    textAlign: TextAlign.center,
-                                    style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                                          height: 1.2,
-                                          fontWeight: FontWeight.w700,
-                                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                                        ),
-                                  ),
-                                ),
-                              ),
                             // In the corners, so a sharp stringling on E
                             // pokes its head up between them.
                             Positioned(

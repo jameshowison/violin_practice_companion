@@ -62,6 +62,7 @@ class StringlingClimber extends StatefulWidget {
     this.picked,
     this.pickedLine,
     this.pickedLabel,
+    this.partnerNote,
     this.onPick,
     this.party = false,
     this.inTuneRun,
@@ -117,6 +118,11 @@ class StringlingClimber extends StatefulWidget {
   final int? pickedLine;
   final String? pickedLabel;
 
+  /// With one rule of the [picked] rung picked (a [pickedLine] of 0 or 1):
+  /// a note beside the other rule, at its far end, over it if it is the
+  /// upper and under it if the lower. A line break in it is kept.
+  final String? partnerNote;
+
   /// Called with a rung's index when it is tapped.
   final ValueChanged<int>? onPick;
 
@@ -130,8 +136,8 @@ class StringlingClimber extends StatefulWidget {
   /// the top of its head to the bottom of its feet and side to side: for
   /// tests that check it stays in view and clear of the corner pills.
   @visibleForTesting
-  static Rect bodyAt(Size size, int n, int rung, double cents) {
-    final l = _Layout(size, n);
+  static Rect bodyAt(Size size, int n, int rung, double cents, {bool doubled = false}) {
+    final l = _Layout(size, n, doubled: doubled);
     final cy = l.rungY(rung) - l.ry * 0.3 + l.offset(cents);
     return Rect.fromLTRB(l.cx0 - l.rx, cy - l.ry, l.cx0 + l.rx, cy + l.ry * 1.05);
   }
@@ -343,7 +349,7 @@ class _StringlingClimberState extends State<StringlingClimber>
     if (pick == null) return picture;
     // A band round each rung, half a gap either side, is its tap target.
     return LayoutBuilder(builder: (context, box) {
-      final l = _Layout(box.biggest, widget.rungs.length);
+      final l = _Layout(box.biggest, widget.rungs.length, doubled: widget.doubled);
       return Stack(
         children: [
           Positioned.fill(child: picture),
@@ -379,7 +385,7 @@ class _StringlingClimberState extends State<StringlingClimber>
 /// top corners; a flat one on the bottom string keeps its feet above the
 /// card's bottom edge. In between it may overlap the next string.
 class _Layout {
-  _Layout(Size size, this.n) : width = size.width {
+  _Layout(Size size, this.n, {bool doubled = false}) : width = size.width {
     final h = size.height;
     var g = n > 1 ? h * 0.5 / (n - 1) : 0.0;
     double radius(double g) => math.max(20.0, math.min(48.0, math.min(width * 0.075, g * 0.42)));
@@ -401,7 +407,7 @@ class _Layout {
     final spare = h - roof - topRoom - (_headRoom + _feetRoom) * ry - (n - 1) * gap;
     reachPx = n > 1 ? math.max(0.0, math.min(reach * gap, spare / 2)) : 0.0;
     // The top string itself stays below the corner controls.
-    top = math.max(roof + topRoom + reachPx + _headRoom * ry, cornerRoom);
+    top = math.max(roof + topRoom + reachPx + _headRoom * ry, cornerRoom + (doubled ? noteRoom : 0));
     bottom = top + (n - 1) * gap;
     thick = math.max(8.0, rx * 0.26);
     x2 = width - 18;
@@ -428,6 +434,12 @@ class _Layout {
   /// The corner pills and the Choose | Sense switch under the right one
   /// reach this far down; the top string's rule stays below them.
   static const cornerRoom = 100.0;
+
+  /// For a mandolin, more: a two-line [StringlingClimber.partnerNote] over
+  /// the top course has to clear the Choose | Sense switch too (it overlapped
+  /// it on an SE). Always, not only while there is a note, so the strings
+  /// don't move when one is picked.
+  static const noteRoom = 30.0;
 
   /// The stringling's reach at ±50 cents, as a fraction of the gap between
   /// rules. Over half, a flat one hangs down among the string below's.
@@ -484,7 +496,7 @@ class _ClimberPainter extends CustomPainter {
     final w = s.widget;
     final n = w.rungs.length;
     if (n == 0) return;
-    final l = _Layout(size, n);
+    final l = _Layout(size, n, doubled: w.doubled);
     final gap = l.gap, rx = l.rx, ry = l.ry, thick = l.thick;
     double rungY(int i) => l.rungY(i);
     const x1 = _Layout.x1;
@@ -516,6 +528,14 @@ class _ClimberPainter extends CustomPainter {
         final out = thick * _pairSpread;
         _text(canvas, label, Offset(x1, line == 0 ? rungY(i) + thick + out + 3 : rungY(i) - out - 3),
             TextStyle(color: r.color, fontSize: 11, fontWeight: FontWeight.w800), above: line == 1);
+      }
+      final note = w.partnerNote;
+      if (note != null && (line == 0 || line == 1)) {
+        final out = thick * _pairSpread;
+        final below = line == 1; // the partner is the lower rule
+        _text(canvas, note, Offset(x2 - 4, below ? rungY(i) + thick + out + 3 : rungY(i) - out - 3),
+            TextStyle(color: r.color, fontSize: 11, height: 1.15, fontWeight: FontWeight.w700),
+            above: !below, right: true, align: TextAlign.right);
       }
       final letterSize = math.min(26.0, gap * 0.36);
       _text(canvas, r.letter, Offset(28, rungY(i) + thick / 2),
@@ -739,12 +759,18 @@ class _ClimberPainter extends CustomPainter {
     }
 
     if (inTune && s.held > 0.2) {
-      _text(canvas, 'in tune', Offset(x2 - 4, rungY(target) + thick + 6),
+      // Under the string, unless a note to the partner string is there: then
+      // over it.
+      final noteUnder = w.partnerNote != null && w.picked == target && w.pickedLine == 1;
+      final out = w.doubled ? thick * _pairSpread : 0.0;
+      _text(canvas, 'in tune',
+          noteUnder ? Offset(x2 - 4, rungY(target) - out - 6) : Offset(x2 - 4, rungY(target) + thick + out + 6),
           TextStyle(
               color: _tuned.withValues(alpha: math.min(1.0, (s.held - 0.2) * 3)),
               fontSize: 12,
               fontWeight: FontWeight.w800),
-          right: true);
+          right: true,
+          above: noteUnder);
     }
   }
 
@@ -1005,9 +1031,9 @@ class _ClimberPainter extends CustomPainter {
   }
 
   void _text(Canvas canvas, String text, Offset at, TextStyle style,
-      {bool center = false, bool above = false, bool right = false}) {
+      {bool center = false, bool above = false, bool right = false, TextAlign align = TextAlign.left}) {
     final tp = TextPainter(
-        text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr)
+        text: TextSpan(text: text, style: style), textDirection: TextDirection.ltr, textAlign: align)
       ..layout();
     var o = at;
     if (center) o -= Offset(tp.width / 2, tp.height / 2);

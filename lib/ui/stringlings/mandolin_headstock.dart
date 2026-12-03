@@ -53,7 +53,9 @@ class MandolinHeadstock extends StatefulWidget {
 }
 
 class _MandolinHeadstockState extends State<MandolinHeadstock> with SingleTickerProviderStateMixin {
-  late final Ticker _ticker = createTicker((e) => _t.value = e.inMicroseconds / 1e6);
+  // Made at once, not lazily: one first made in dispose(), when the
+  // headstock never moved, looks up a deactivated ancestor and throws.
+  late final Ticker _ticker;
   final _t = ValueNotifier<double>(0);
 
   bool get _moving => widget.course != null && widget.tighten != null;
@@ -61,6 +63,7 @@ class _MandolinHeadstockState extends State<MandolinHeadstock> with SingleTicker
   @override
   void initState() {
     super.initState();
+    _ticker = createTicker((e) => _t.value = e.inMicroseconds / 1e6);
     if (_moving) _ticker.start();
   }
 
