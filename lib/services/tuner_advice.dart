@@ -90,6 +90,10 @@ bool mandolinRollsToEnd(String course, {required bool tighten}) =>
 /// the way a player found works ("that should be the instruction").
 const unisonPrompt = 'Both strings: down on one, up on the other';
 
+/// With one string of a mandolin course picked: left ringing, the other can
+/// sound along with it and pull the reading toward its own pitch.
+const dampNote = 'A light touch, just to dampen the other string';
+
 /// What to say once a pluck of both strings of a course has been judged
 /// ([UnisonMeter]): [v] is null when it rang too briefly to say, [r] is the
 /// course's reading, the pair's pitch together. Only "together, and in tune"

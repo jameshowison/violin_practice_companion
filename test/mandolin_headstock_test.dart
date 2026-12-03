@@ -72,31 +72,4 @@ void main() {
     }
     await tester.pumpWidget(const SizedBox());
   });
-
-  testWidgets('one string of a pair: a note asks for a light touch on the other', (tester) async {
-    Future<void> show({MandolinString? which, bool buttonOnly = false, bool left = false}) =>
-        tester.pumpWidget(MaterialApp(
-          home: Center(
-            child: SizedBox(
-              width: 340,
-              height: 130,
-              child: MandolinHeadstock(
-                  course: 'D', which: which, tighten: true, damp: true, buttonOnly: buttonOnly, leftHanded: left),
-            ),
-          ),
-        ));
-    final note = find.bySemanticsLabel(RegExp(dampNote));
-    for (final which in MandolinString.values) {
-      for (final left in [false, true]) {
-        await show(which: which, left: left);
-        expect(note, findsOneWidget);
-        expect(tester.takeException(), isNull);
-      }
-    }
-    await show(); // both strings: nothing to quiet
-    expect(note, findsNothing);
-    await show(which: MandolinString.inner, buttonOnly: true);
-    expect(note, findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
 }

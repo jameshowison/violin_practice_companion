@@ -456,6 +456,8 @@ void main() {
       expect(climber().pickedLabel, 'outside', reason: "G's lower rule is the string on the neck's edge");
       expect(head().course, 'G');
       expect(head().which, MandolinString.outer);
+      expect(find.byKey(const ValueKey('tuner_damp_note')), findsOneWidget,
+          reason: 'one string of the pair: a light touch on the other');
 
       await tester.tap(find.byKey(const ValueKey('tuner_string_G')));
       await tester.pump(const Duration(milliseconds: 600));
@@ -468,6 +470,13 @@ void main() {
       expect(climber().pickedLine, 0);
       expect(climber().pickedLabel, 'inside');
       expect(head().which, MandolinString.inner);
+      // Its other string, then both: nothing to dampen.
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.byKey(const ValueKey('tuner_string_A')));
+        await tester.pump(const Duration(milliseconds: 600));
+      }
+      expect(climber().pickedLine, 2);
+      expect(find.byKey(const ValueKey('tuner_damp_note')), findsNothing);
       await tester.pump(const Duration(seconds: 3));
     });
 

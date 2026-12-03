@@ -30,7 +30,6 @@ class MandolinHeadstock extends StatefulWidget {
     this.tighten,
     this.leftHanded = false,
     this.buttonOnly = false,
-    this.damp = false,
   });
 
   /// `'G'`, `'D'`, `'A'` or `'E'`; null lights nothing.
@@ -48,15 +47,6 @@ class MandolinHeadstock extends StatefulWidget {
 
   /// Just the button, close up, without the headstock round it.
   final bool buttonOnly;
-
-  /// With one string of the pair picked ([which]): a note beside the other
-  /// one asks for a light touch to quiet it. Left ringing, the other string sounds in
-  /// sympathy and pulls the reading toward its own pitch, so two strings 5¢
-  /// apart each read in tune alone and then beat together (a mandolin session
-  /// on PaperT, 2026-12-01). Not drawn with [buttonOnly].
-  final bool damp;
-
-  bool get _damping => damp && which != null && course != null && !buttonOnly;
 
   @override
   State<MandolinHeadstock> createState() => _MandolinHeadstockState();
@@ -101,14 +91,11 @@ class _MandolinHeadstockState extends State<MandolinHeadstock> with SingleTicker
             ? 'The $c tuner'
             : 'To ${t ? 'tighten' : 'loosen'} $c, roll the top of its button toward '
                 '${mandolinRollsToEnd(c, tighten: t) ? 'the headstock end' : 'the body'}';
-    final damping = widget._damping;
     return Semantics(
-      label: damping ? '$label. $dampNote' : label,
+      label: label,
       image: true,
       child: CustomPaint(
-        painter: _HeadstockPainter(widget, still ? null : _t,
-            noteStyle: DefaultTextStyle.of(context).style.merge(
-                const TextStyle(fontSize: 11, height: 1.15, fontWeight: FontWeight.w700, color: _label))),
+        painter: _HeadstockPainter(widget, still ? null : _t),
         size: Size.infinite,
       ),
     );
@@ -202,9 +189,6 @@ const _tight = Color(0xFFD9480F);
 const _loose = Color(0xFF1C7ED6);
 const _label = Color(0xFF6A6180);
 
-/// What [MandolinHeadstock.damp] says, beside the string to quiet.
-const dampNote = 'A light touch, just to dampen the other string';
-
 /// Posts from the nut toward the end. The outside string of each pair has the
 /// post nearer the nut, so no string crosses another (and a player's G and E
 /// outside strings are on the buttons closest to the body).
@@ -221,10 +205,9 @@ const _across = [
 bool _nearSide(String course) => course == 'G' || course == 'D';
 
 class _HeadstockPainter extends CustomPainter {
-  _HeadstockPainter(this.w, this.t, {required this.noteStyle}) : super(repaint: t);
+  _HeadstockPainter(this.w, this.t) : super(repaint: t);
   final MandolinHeadstock w;
   final ValueNotifier<double>? t;
-  final TextStyle noteStyle;
 
   bool _isLit(String c, MandolinString s) => c == w.course && (w.which == null || w.which == s);
 
@@ -405,7 +388,6 @@ class _HeadstockPainter extends CustomPainter {
           ..lineTo(at(_V(_posts[i], 0.55 * sy, 0.3)).dx, at(_V(_posts[i], 0.55 * sy, 0.3)).dy);
         canvas.drawPath(path, string..style = PaintingStyle.stroke);
       }
-      if (w._damping) _drawDampNote(canvas, size, at);
     }
     for (final s in solids.where((s) => s.layer >= 2)) {
       drawSolid(s);
@@ -455,39 +437,6 @@ class _HeadstockPainter extends CustomPainter {
     canvas.restore();
   }
 
-  /// [dampNote] in the bottom corner on the fingerboard's side, with a line
-  /// up to the pair's other string, marked in the note's colour, between the
-  /// first and second frets: where a finger would rest.
-  void _drawDampNote(Canvas canvas, Size size, Offset Function(_V) at) {
-    final other = w.which == MandolinString.outer ? MandolinString.inner : MandolinString.outer;
-    final j = _across.indexOf((w.course!, other));
-    final y = 0.42 - j * 0.12;
-    final dot = at(_V(-1.3, y, 0.22));
-    final tp = TextPainter(
-      text: TextSpan(text: dampNote.replaceFirst(' dampen', '\ndampen'), style: noteStyle),
-      textDirection: TextDirection.ltr,
-      textAlign: w.leftHanded ? TextAlign.left : TextAlign.right,
-    )..layout();
-    final left = w.leftHanded ? 6.0 : size.width - tp.width - 6;
-    final top = size.height - tp.height - 2;
-    // From the note's top, at the end nearer the nut, up to the string.
-    final from = Offset(w.leftHanded ? left + tp.width - 14 : left + 14, top - 2);
-    final line = Paint()
-      ..color = noteStyle.color ?? _label
-      ..strokeWidth = 1.4
-      ..strokeCap = StrokeCap.round;
-    // The string itself in the note's colour along the fingerboard, so it is
-    // told from its neighbours, which a mark on it alone could not do.
-    // Lighter than the note: it lies on the dark fingerboard.
-    canvas.drawLine(at(_V(-1.6, y, 0.22)), at(_V(0, y, 0.22)), Paint()
-      ..color = Color.lerp(line.color, Colors.white, 0.45)!
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round);
-    canvas.drawLine(from, dot, line);
-    canvas.drawCircle(dot, 3, Paint()..color = line.color);
-    tp.paint(canvas, Offset(left, top));
-  }
-
   @override
   bool shouldRepaint(_HeadstockPainter old) =>
       old.w.course != w.course ||
@@ -495,7 +444,5 @@ class _HeadstockPainter extends CustomPainter {
       old.w.tighten != w.tighten ||
       old.w.leftHanded != w.leftHanded ||
       old.w.buttonOnly != w.buttonOnly ||
-      old.w.damp != w.damp ||
-      old.noteStyle != noteStyle ||
       old.t != t;
 }

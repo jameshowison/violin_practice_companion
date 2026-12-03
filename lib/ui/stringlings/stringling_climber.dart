@@ -469,6 +469,10 @@ const _lilac = Color(0xFFB388FF);
 /// point star), and how high it hops when it lands (in body heights, about).
 const _sparkles = 18, _sparkleSize = 2.0, _hop = 0.75;
 
+/// How far each of a mandolin course's two rules sits out past the rung's
+/// band, in rung thicknesses: a little air between the pair.
+const _pairSpread = 0.3;
+
 double _ease(double x) => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
 
 class _ClimberPainter extends CustomPainter {
@@ -509,7 +513,8 @@ class _ClimberPainter extends CustomPainter {
       if (line != null && label != null) {
         // Under the lower rule, over the upper one, at the string's near end
         // (the far end's underside is where "in tune" goes).
-        _text(canvas, label, Offset(x1, line == 0 ? rungY(i) + thick + 3 : rungY(i) - 3),
+        final out = thick * _pairSpread;
+        _text(canvas, label, Offset(x1, line == 0 ? rungY(i) + thick + out + 3 : rungY(i) - out - 3),
             TextStyle(color: r.color, fontSize: 11, fontWeight: FontWeight.w800), above: line == 1);
       }
       final letterSize = math.min(26.0, gap * 0.36);
@@ -984,15 +989,16 @@ class _ClimberPainter extends CustomPainter {
     if (doubled) {
       // One string of the pair picked: it solid and a little thicker, the
       // other faint; both picked (2, played together): both so. The upper
-      // rule is drawn first (at y), the lower second.
-      final t = thick * 0.42, big = thick * 0.5;
+      // rule is drawn first, the lower second, each [_pairSpread] of the
+      // thickness out past the rung's band, so the two read as two strings.
+      final t = thick * 0.42, big = thick * 0.5, out = thick * _pairSpread;
       final faint = Paint()..color = color.withValues(alpha: color.a * 0.25);
       final upper = line == null || line != 0 ? paint : faint;
       final lower = line == null || line != 1 ? paint : faint;
       final tu = line == 1 || line == 2 ? big : t, tl = line == 0 || line == 2 ? big : t;
-      canvas.drawRRect(RRect.fromLTRBR(x1, y, x2, y + tu, Radius.circular(tu / 2)), upper);
+      canvas.drawRRect(RRect.fromLTRBR(x1, y - out, x2, y - out + tu, Radius.circular(tu / 2)), upper);
       canvas.drawRRect(
-          RRect.fromLTRBR(x1, y + thick - tl, x2, y + thick, Radius.circular(tl / 2)), lower);
+          RRect.fromLTRBR(x1, y + thick + out - tl, x2, y + thick + out, Radius.circular(tl / 2)), lower);
     } else {
       canvas.drawRRect(RRect.fromLTRBR(x1, y, x2, y + thick, Radius.circular(thick / 2)), paint);
     }
