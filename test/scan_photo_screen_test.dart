@@ -59,9 +59,21 @@ void main() {
     await pump(tester, 'tune_1');
     expect(find.text('Original PDF'), findsOneWidget);
     expect(find.byTooltip('Share the PDF'), findsOneWidget);
+    expect(find.byTooltip('Print the PDF'), findsOneWidget);
   });
 
-  testWidgets('an image from Files is an original page, with nothing to share',
+  testWidgets('photos are shared and printed as the pages',
+      (tester) async {
+    await tester.runAsync(() => ScanSourceStore(root: docs).save('tune_1', [
+          ScanSourcePage(original: jpg, cropped: jpg),
+          ScanSourcePage(original: jpg, cropped: jpg),
+        ], source: OmrImageSource.camera));
+    await pump(tester, 'tune_1');
+    expect(find.byTooltip('Share the pages'), findsOneWidget);
+    expect(find.byTooltip('Print the pages'), findsOneWidget);
+  });
+
+  testWidgets('an image from Files is an original page, shared as the page',
       (tester) async {
     await tester.runAsync(() => ScanSourceStore(root: docs).save(
         'tune_1', [ScanSourcePage(original: jpg, cropped: jpg)],
@@ -69,10 +81,12 @@ void main() {
     await pump(tester, 'tune_1');
     expect(find.text('Original page'), findsOneWidget);
     expect(find.byTooltip('Share the PDF'), findsNothing);
+    expect(find.byTooltip('Share the page'), findsOneWidget);
   });
 
   testWidgets('says so when nothing was kept', (tester) async {
     await pump(tester, 'never_scanned');
     expect(find.text('No photo was kept for this piece.'), findsOneWidget);
+    expect(find.byKey(const ValueKey('scan_photo_print')), findsNothing);
   });
 }

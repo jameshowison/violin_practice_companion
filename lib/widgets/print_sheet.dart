@@ -7,6 +7,7 @@ import 'package:printing/printing.dart';
 import '../models/display_mode.dart';
 import '../models/section_palette.dart';
 import '../models/violin_string_palette.dart';
+import '../services/original_pages_pdf.dart';
 import '../services/print_debug_dump.dart';
 import '../services/providers.dart';
 import '../services/score_printer.dart';
@@ -43,14 +44,8 @@ class _PrintSheetState extends ConsumerState<_PrintSheet> {
   bool _busy = false;
   String? _error;
 
-  /// Letter where it is the norm (the US, Canada, Mexico and a few others),
-  /// A4 everywhere else.
-  static PdfPageFormat _defaultPaper() {
-    final country =
-        WidgetsBinding.instance.platformDispatcher.locale.countryCode;
-    const letter = {'US', 'CA', 'MX', 'PH', 'CL', 'CO', 'VE', 'GT', 'PR'};
-    return letter.contains(country) ? PdfPageFormat.letter : PdfPageFormat.a4;
-  }
+  /// Letter where it is the norm, A4 everywhere else.
+  static PdfPageFormat _defaultPaper() => defaultPrintPaper();
 
   /// How the printer plans each pre-broken segment of the xml, so the page
   /// follows the screen's layout (the xml already breaks as the screen does —

@@ -188,6 +188,11 @@ class ScanSourceStore {
     return [for (final n in byNumber.keys.toList()..sort()) byNumber[n]!.path];
   }
 
+  /// The bytes of [documents], in the same order: for printing a PDF
+  /// import as it came.
+  Future<List<Uint8List>> documentBytes(String pieceId) async =>
+      [for (final p in await documents(pieceId)) await File(p).readAsBytes()];
+
   /// Idempotent: a piece that was never scanned has nothing to remove.
   Future<void> delete(String pieceId) async {
     final dir = await _dir(pieceId);
