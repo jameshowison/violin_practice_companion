@@ -64,6 +64,9 @@ fi
 # `sleep 86400` holding its write end (fifo_pids, in dev_claims.sh). The same
 # file records this launch against the Claude session, for its SessionEnd hook.
 . "$(dirname "$0")/dev_claims.sh"
+# A fast stand-in for the xattr pass Flutter makes before every iOS build
+# (scripts/bin/xattr), inherited by the flutter run below.
+export PATH="$(cd "$(dirname "$0")" && pwd)/bin:$PATH"
 OWN=$(fifo_pids "$FIFO")
 
 # Another flutter run on the same device that isn't ours: two runs would fight

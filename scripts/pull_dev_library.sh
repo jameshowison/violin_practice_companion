@@ -57,9 +57,19 @@ elif xcrun simctl list devices | grep -q "^ *$DEVICE ("; then
 else
   # A physical device: copy just the synced folders and the prefs plist off it
   # (not all of Documents, which also holds the staged library itself).
+  #
+  # Like rsync, only what changed comes over. The synced folders are kept in a
+  # per-device mirror on the Mac, with the device's listing (size and
+  # modification time per file) as of the last pull; one listing call
+  # (~3 s) says which files differ, and only those are copied. On Jamz that
+  # took the pull from ~35 s (256 MB of media/ alone took 17 s) to a few.
+  # A file changed on the device at the same size within the same second
+  # would be missed; DEV_LIBRARY_FULL_PULL=1 clears the mirror and copies all.
   TMP=$(mktemp -d)
   trap 'rm -rf "$TMP"' EXIT
-  DOCS="$TMP/Documents"
+  MIRROR="${XDG_CACHE_HOME:-$HOME/Library/Caches}/vpc_dev_library/$DEVICE"
+  [[ -n "${DEV_LIBRARY_FULL_PULL:-}" ]] && rm -rf "$MIRROR"
+  DOCS="$MIRROR/Documents"
   PLIST="$TMP/prefs.plist"
   mkdir -p "$DOCS"
   # A copy can fail because the item doesn't exist (CoreDevice error 7000:
@@ -85,9 +95,57 @@ else
       exit 1
     fi
   }
-  for f in "${FOLDERS[@]}"; do
-    copy_from "Documents/$f" "$DOCS/$f"
-  done
+  # The listing is the only proof of what the device holds: if it fails, stop.
+  if ! out=$(xcrun devicectl device info files --timeout 60 --device "$DEVICE" \
+      --domain-type appDataContainer --domain-identifier "$BUNDLE" \
+      --subdirectory Documents --recurse --json-output "$TMP/listing.json" 2>&1); then
+    echo "listing $DEVICE's files failed; stopping before anything is merged:" >&2
+    echo "$out" | grep -m3 -E "ERROR|error" >&2
+    exit 1
+  fi
+  # The plan, one line each: "DIR <folder>" (copy whole: many changes, or no
+  # mirror yet), "GET <path>" (one changed file), "DEL <path>" (gone from the
+  # device). Paths are relative to Documents.
+  python3 - "$TMP/listing.json" "$MIRROR/listing.json" "$DOCS" "$TMP/new_listing.json" "${FOLDERS[@]}" > "$TMP/plan" <<'PY'
+import json, os, sys
+listing, old_path, docs, new_path, *folders = sys.argv[1:]
+now = {}
+for f in json.load(open(listing))["result"]["files"]:
+    if f["resources"]["isDirectory"]:
+        continue
+    rel = f["relativePath"]
+    if rel.split("/")[0] in folders:
+        now[rel] = [f["metadata"]["size"], f["metadata"]["lastModDate"]]
+old = json.load(open(old_path)) if os.path.exists(old_path) else None
+for folder in folders:
+    mine = {k: v for k, v in now.items() if k.split("/")[0] == folder}
+    if old is None or not os.path.isdir(os.path.join(docs, folder)):
+        if mine:
+            print("DIR", folder)
+        continue
+    was = {k: v for k, v in old.items() if k.split("/")[0] == folder}
+    changed = [k for k, v in mine.items() if was.get(k) != v]
+    gone = [k for k in was if k not in mine]
+    if len(changed) > 20:
+        print("DIR", folder)
+        continue
+    for k in changed:
+        print("GET", k)
+    for k in gone:
+        print("DEL", k)
+json.dump(now, open(new_path, "w"))
+PY
+  got=0
+  while read -r op rel; do
+    case "$op" in
+      DIR) rm -rf "${DOCS:?}/$rel"; copy_from "Documents/$rel" "$DOCS/$rel"; got=$((got + 1)) ;;
+      GET) mkdir -p "$(dirname "$DOCS/$rel")"; copy_from "Documents/$rel" "$DOCS/$rel"; got=$((got + 1)) ;;
+      DEL) rm -f "$DOCS/$rel" ;;
+    esac
+  done < "$TMP/plan"
+  # Only now, with every copy done, is the mirror as the listing says.
+  mv "$TMP/new_listing.json" "$MIRROR/listing.json"
+  echo "copied $got changed item(s) from $DEVICE (mirror: $MIRROR)"
   copy_from "Library/Preferences/$BUNDLE.plist" "$PLIST"
   copy_from "Documents/dev_library/state.json" "$TMP/staged_state.json"
   STAGED_STATE="$TMP/staged_state.json"
@@ -247,11 +305,17 @@ D = {**files(docs), **{k: value_fp(v) for k, v in dev_values.items()}}
 
 exercises = exercise_ids(lib) | exercise_ids(docs)
 taken, conflicts, skipped = [], [], 0
+# Library, device and the device's base all the same, item for item: the
+# device already holds the library and knows it, so a push would change
+# nothing. Reported to sync_dev_library.sh, which then skips the push.
+converged = True
 for key in sorted(set(L) | set(D) | set(base)):
     if belongs_to(key, exercises):
         skipped += 1
         continue
     l, d, b = L.get(key), D.get(key), base.get(key)
+    if not (l == d == b):
+        converged = False
     if key == "pieceLibrary" and b is None and l is not None:
         b = d  # a never-synced device's blob is only its first-launch seed
     if key.startswith("display:") and b is None and l is not None:
@@ -319,6 +383,8 @@ if not dry:
     state["alignments"] = dict(sorted(state["alignments"].items()))
     json.dump(state, open(state_path, "w"), indent=2, ensure_ascii=False)
     open(state_path, "a").write("\n")
+if os.environ.get("DEV_LIBRARY_CONVERGED_FILE"):
+    open(os.environ["DEV_LIBRARY_CONVERGED_FILE"], "w").write("yes" if converged else "no")
 print(f"pull: {len(taken)} taken from the device, {len(conflicts)} conflicts"
       f"{f', {skipped} exercise keys left out' if skipped else ''}"
       f"{' (dry run, nothing written)' if dry else ''}")

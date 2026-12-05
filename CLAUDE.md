@@ -392,6 +392,14 @@ description in the README, "Dev library". What an agent needs to know:
   stay identical — `test/dev_library_test.dart` pins both.
 - **Ids are preserved**, so ids the catalog keys on (e.g. an `audioOnly`
   entry in `assets/library/catalog.json`) hold on every synced device.
+- **The push is skipped when the device already matches** (library, device
+  and its base all agree, item by item, as the pull reports): it is the whole
+  library, ~50 s to a phone. `DEV_LIBRARY_FORCE_PUSH=1` sends it anyway.
+- **An iOS device's pull copies only what changed**, like rsync: one
+  `devicectl device info files` listing (size and time per file) against a
+  per-device mirror in `~/Library/Caches/vpc_dev_library/<device>/`. A sync
+  with nothing new takes ~6 s on Jamz (was ~60 s). `DEV_LIBRARY_FULL_PULL=1`
+  clears the mirror and copies everything. Android still pulls one tar.
 - **Confirm convergence by the dry run, not by eye:**
   `bash scripts/pull_dev_library.sh <device> --dry-run` after the app has
   relaunched should print `0 taken`. The app also logs one `[dev_library] …` line
@@ -585,6 +593,13 @@ device build can still carry the free team's `TimeToLive = 7` and stop launching
 week later. Check the profile, not the membership (README, "Builds expire with their
 provisioning profile"). For TestFlight vs. dev builds and the upload steps, see README
 "TestFlight and the dev loop".
+
+**Flutter strips Finder attributes from the whole project before every iOS
+build** (`xattr -r -d`, twice), which took ~25 s a pass here, `build/`
+included. `device_install.sh` and `dev_run.sh` put `scripts/bin` on PATH,
+whose `xattr` does the same with a native `find` in ~5 s. A bare
+`flutter build ios` pays the full price. Worktrees under `.claude/worktrees`
+are walked too: remove them once merged.
 
 **Watch it, don't wait on it.** The script copies everything to
 `device_install.log` with a `▶` line per phase and a heartbeat every 30s while a

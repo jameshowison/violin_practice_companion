@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# A faster stand-in for one call Flutter makes before every iOS build
+# (flutter_tools/lib/src/ios/mac.dart, removeExtendedAttributes):
+#   xattr -r -d <attribute> <project dir>
+# twice (com.apple.FinderInfo, com.apple.provenance), to keep code signing
+# clean. /usr/bin/xattr -r opens every file in the project, build/ included:
+# ~25 s a pass here (2026-12-05). Here a native find picks out only the
+# files that carry the attribute (a few thousand, all in build/ios) and
+# strips those, skipping build/app (Android's, never signed for iOS).
+# Same result, a few seconds a pass. Any other call goes to the real xattr.
+#
+# On PATH only for our build scripts (device_install.sh, dev_run.sh), via
+# scripts/bin. Flutter ignores this call's exit status either way.
+if [[ $# -eq 4 && "$1" == -r && "$2" == -d && -d "$4" ]]; then
+  find "$4" -path "$4/build/app" -prune -o -xattrname "$3" -print0 \
+    | xargs -0 -n 500 /usr/bin/xattr -d "$3" 2>/dev/null
+  exit 0
+fi
+exec /usr/bin/xattr "$@"

@@ -69,6 +69,9 @@ fi
 APP="build/ios/iphoneos/Runner.app"
 
 cd "$(dirname "$0")/.."
+# A fast stand-in for the xattr pass Flutter makes before every iOS build
+# (scripts/bin/xattr): ~40 s a build.
+export PATH="$PWD/scripts/bin:$PATH"
 
 # --- Progress you can watch ---------------------------------------------------
 # A release build plus a wireless install can take many minutes with long

@@ -72,7 +72,13 @@ else
 fi
 sleep 1 # let the prefs plist land on disk
 
-bash scripts/pull_dev_library.sh "$DEVICE" "$LIB"
+# The pull reports whether the device already matched the library exactly
+# (and its base did too); then the push, the whole library over the cable or
+# Wi-Fi (320 MB, ~50 s to a phone), would change nothing and is skipped.
+# DEV_LIBRARY_FORCE_PUSH=1 pushes anyway.
+CONVERGED_FILE=$(mktemp)
+DEV_LIBRARY_CONVERGED_FILE="$CONVERGED_FILE" bash scripts/pull_dev_library.sh "$DEVICE" "$LIB"
+CONVERGED=$(cat "$CONVERGED_FILE"); rm -f "$CONVERGED_FILE"
 
 if [[ -d "$LIB/.git" ]]; then
   git -C "$LIB" add -A
@@ -82,7 +88,11 @@ if [[ -d "$LIB/.git" ]]; then
   fi
 fi
 
-bash scripts/push_dev_library.sh "$DEVICE" "$LIB"
+if [[ "$CONVERGED" == "yes" && -z "${DEV_LIBRARY_FORCE_PUSH:-}" ]]; then
+  echo "push: skipped, $DEVICE already matches the library"
+else
+  bash scripts/push_dev_library.sh "$DEVICE" "$LIB"
+fi
 
 [[ -z "$LAUNCH" ]] && { echo "app left stopped; it merges the library at next launch"; exit 0; }
 if [[ -n "$ANDROID" ]]; then
