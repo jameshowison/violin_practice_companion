@@ -102,7 +102,7 @@ void main() {
           EngravedMeasureMap.identity([for (final m in measures) m.number]), _piece(measures));
 
       expect(regions.map((r) => r.label).toList(),
-          ['I (A)', 'V (E)', '♭VII (G)', 'ii (Bm)']);
+          ['A (I)', 'E (V)', 'G (♭VII)', 'Bm (ii)']);
       expect(regions.map((r) => r.degree).toList(), [0, 4, 6, 1]);
       expect(regions.map((r) => r.minorQuality).toList(),
           [false, false, false, true]);

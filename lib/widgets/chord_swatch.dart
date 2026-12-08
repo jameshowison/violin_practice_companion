@@ -82,7 +82,8 @@ void paintChordSwatch(
 /// you are looking for on the staff*, at the same size and in the same style,
 /// rather than by a separate colour legend you have to translate.
 class ChordPill extends StatelessWidget {
-  /// Degree-primary, e.g. `I (A)` — the same string the lane bar carries.
+  /// Name first, e.g. `A (I)` ([chordLabelText]) — the same string the lane
+  /// bar carries.
   final String label;
   final int? degree;
   final bool minor;

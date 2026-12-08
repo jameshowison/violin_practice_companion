@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/chord_palette.dart' show chordLabelText;
 import '../models/chord_shape.dart';
 import 'chord_swatch.dart';
 
@@ -14,7 +15,7 @@ class ChordDiagram extends StatelessWidget {
   final ChordShape shape;
 
   /// Optional scale-degree numeral (e.g. `I`, `V`, `vi`). When given, the header
-  /// becomes a [ChordPill] reading `I (A)` — *the same pill the staff's chord
+  /// becomes a [ChordPill] reading `A (I)` — *the same pill the staff's chord
   /// lane draws*, at the same size and in the same colour. The point is that the
   /// footer header IS the bar you are hunting for on the staff, rather than a
   /// separate legend you have to translate. Without it the header falls back to
@@ -75,10 +76,10 @@ class ChordDiagram extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (degree != null)
-          // Degree-primary, one weight throughout: `I` says what the chord does
-          // and `(A)` says which shape to grab — you need to read both.
+          // Name first ([chordLabelText]), one weight throughout: `A` says
+          // which shape to grab and `(I)` what the chord does.
           ChordPill(
-            label: '$degree (${shape.name})',
+            label: chordLabelText(shape.name, degree),
             degree: degreeIndex,
             minor: minorQuality,
           )

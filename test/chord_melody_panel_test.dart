@@ -77,9 +77,9 @@ void main() {
       // Bar 1's long note (the half note on beat 3) is its chord spot.
       expect(find.byKey(const ValueKey('chord_melody_option')), findsOneWidget);
       expect(find.text('SUGGESTED · EASIEST'), findsOneWidget);
-      // The footer's pill: degree first, in the degree's colour.
+      // The footer's pill: name first, in the degree's colour.
       expect(tester.widget<ChordNamePill>(find.byKey(const ValueKey('chord_melody_chord'))).chord, 'D');
-      expect(find.text('I (D)'), findsWidgets);
+      expect(find.text('D (I)'), findsWidgets);
       expect(find.byKey(const ValueKey('chord_melody_next')), findsOneWidget);
       expect(find.textContaining('Next chord · bar 1'), findsOneWidget);
       expect(tester.takeException(), isNull);

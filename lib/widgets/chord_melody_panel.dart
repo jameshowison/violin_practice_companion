@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:musicxml_tools/musicxml_tools.dart' show ChordSuggester;
 
+import '../models/chord_palette.dart' show chordLabelText;
 import '../services/chord_analysis.dart';
 import '../services/chord_melody.dart';
 import '../services/chord_melody_providers.dart';
@@ -409,7 +410,7 @@ class _NextSpot extends ConsumerWidget {
 }
 
 /// A chord's name as the staff's chord lane and the "New chords" footer
-/// write it: the degree-primary pill (`V (E)`) in the degree's colour
+/// write it: the name-first pill (`E (V)`) in the degree's colour
 /// ([ChordAnalysis]), so a shape in the panel reads as the same chord as
 /// its bar on the staff. A chord outside the key gets the plain pill.
 class ChordNamePill extends ConsumerWidget {
@@ -429,7 +430,7 @@ class ChordNamePill extends ConsumerWidget {
             chordName: chord,
           );
     return ChordPill(
-      label: a == null ? chord : '${a.roman} ($chord)',
+      label: chordLabelText(chord, a?.roman),
       degree: a?.degreeIndex,
       minor: a?.minorQuality ?? false,
       height: height,

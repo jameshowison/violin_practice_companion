@@ -235,7 +235,7 @@ class _Pill extends StatelessWidget {
         borderRadius: BorderRadius.circular(8),
         border: Border.all(color: ink.withValues(alpha: 0.25)),
       ),
-      child: Text(a == null ? label : '${a.roman} ($label)',
+      child: Text(chordLabelText(label, a?.roman),
           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: ink)),
     );
   }

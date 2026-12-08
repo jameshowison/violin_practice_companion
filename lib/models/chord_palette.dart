@@ -71,6 +71,13 @@ class ChordPalette {
       : const Color(0xFFFFFFFF);
 }
 
+/// A chord's label on its bar or pill: the name first, then its degree in
+/// the key, `G (I)`, `Em (vi)`; the name alone when it won't analyse
+/// ([roman] null). Name first because the name is what is being learned
+/// (decided 2026-12-08; it used to be `I (G)`).
+String chordLabelText(String name, String? roman) =>
+    roman == null ? name : '$name ($roman)';
+
 /// One chord's span over the engraved (folded) score, with note-level edges so a
 /// chord that changes mid-measure colors only its own notes.
 ///
@@ -83,7 +90,7 @@ typedef ChordRunRegion = ({
   int startNote,
   int endMeasureIndex,
   int endNote,
-  String label, // "I (A)" — degree-primary, as the engraver once drew it
+  String label, // "A (I)" — name first, see [chordLabelText]
   int? degree, // 0..6, or null when the chord name won't analyze
   bool minorQuality, // picks the dimmer shade of [degree]'s hue
 });
@@ -126,8 +133,7 @@ List<ChordRunRegion> chordRunRegions(
       startNote: at.startNote,
       endMeasureIndex: at.endMeasureIndex,
       endNote: at.endNote,
-      // Degree-primary, matching how the symbol used to be engraved.
-      label: a == null ? r.label : '${a.roman} (${r.label})',
+      label: chordLabelText(r.label, a?.roman),
       degree: a?.degreeIndex,
       minorQuality: a?.minorQuality ?? false,
     ));
