@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../models/chord_palette.dart' show chordLabelText;
+import '../models/chord_palette.dart' show chordDisplayName, chordLabelText;
 import '../models/chord_shape.dart';
 import 'chord_swatch.dart';
 
@@ -84,7 +84,7 @@ class ChordDiagram extends StatelessWidget {
             minor: minorQuality,
           )
         else
-          Text(shape.name,
+          Text(chordDisplayName(shape.name),
               style: TextStyle(
                   fontSize: 15, fontWeight: FontWeight.w700, color: color)),
         const SizedBox(height: 6),

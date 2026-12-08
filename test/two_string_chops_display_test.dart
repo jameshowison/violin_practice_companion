@@ -65,13 +65,23 @@ void main() {
     });
   });
 
+  test('chord names show proper flats and sharps', () {
+    expect(chordDisplayName('Bb7'), 'B♭7');
+    expect(chordDisplayName('F#m'), 'F♯m');
+    expect(chordDisplayName('Bm7b5'), 'Bm7♭5');
+    expect(chordDisplayName('C/Bb'), 'C/B♭');
+    final runs = _runs(_progression(2, ['D', 'F#m', 'Bb']), withChops: false);
+    expect(runs.map((r) => r.label), ['D (I)', 'F♯m (iii)', 'B♭ (♭VI)']);
+    expect(runs.map((r) => r.name), ['D', 'F♯m', 'B♭']);
+  });
+
   // The plan's worked examples: I IV V I in four keys, style B.
   test('worked examples, as the bars read', () {
     const table = {
       1: ['G (I) [G5+2]', 'C (IV) [−3 C5]', 'D (V) [−3 D7]', 'G (I) [G5+2]'],
       2: ['D (I) [−3 D7]', 'G (IV) [G5+2]', 'A (V) [A7+2]', 'D (I) [−3 D7]'],
       3: ['A (I) [A7+2]', 'D (IV) [−3 D7]', 'E (V) [E2+2]', 'A (I) [A7+2]'],
-      -1: ['F (I) [F3+2]', 'Bb (IV) [B♭3+0]', 'C (V) [−3 C5]', 'F (I) [F3+2]'],
+      -1: ['F (I) [F3+2]', 'B♭ (IV) [B♭3+0]', 'C (V) [−3 C5]', 'F (I) [F3+2]'],
     };
     const chords = {
       1: ['G', 'C', 'D', 'G'],

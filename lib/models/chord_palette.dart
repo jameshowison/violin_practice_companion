@@ -73,11 +73,19 @@ class ChordPalette {
 }
 
 /// A chord's label on its bar or pill: the name first, then its degree in
-/// the key, `G (I)`, `Em (vi)`; the name alone when it won't analyse
+/// the key, `G (I)`, `B♭ (IV)`; the name alone when it won't analyse
 /// ([roman] null). Name first because the name is what is being learned
 /// (decided 2026-12-08; it used to be `I (G)`).
-String chordLabelText(String name, String? roman) =>
-    roman == null ? name : '$name ($roman)';
+String chordLabelText(String name, String? roman) {
+  final shown = chordDisplayName(name);
+  return roman == null ? shown : '$shown ($roman)';
+}
+
+/// A chord name as it is shown: `Bb7` → `B♭7`, `F#m` → `F♯m`, `C/Bb` →
+/// `C/B♭`. A chord name's only lower-case `b` is a flat (`m7b5` too), so
+/// the swap is safe; the stored name keeps its ASCII spelling.
+String chordDisplayName(String name) =>
+    name.replaceAll('b', '♭').replaceAll('#', '♯');
 
 /// One chord's span over the engraved (folded) score, with note-level edges so a
 /// chord that changes mid-measure colors only its own notes.
@@ -92,7 +100,7 @@ typedef ChordRunRegion = ({
   int endMeasureIndex,
   int endNote,
   String label, // "A (I)" — name first, see [chordLabelText]
-  String name, // "A": the chord name alone, kept when the degree won't fit
+  String name, // "A", "B♭": the shown name alone, kept when the degree won't fit
   int? degree, // 0..6, or null when the chord name won't analyze
   bool minorQuality, // picks the dimmer shade of [degree]'s hue
   TwoStringChop? chop, // the mandolin's chop, only when asked (withChops)
@@ -150,7 +158,7 @@ List<ChordRunRegion> chordRunRegions(
       endMeasureIndex: at.endMeasureIndex,
       endNote: at.endNote,
       label: chordLabelText(r.label, a?.roman),
-      name: r.label,
+      name: chordDisplayName(r.label),
       degree: a?.degreeIndex,
       minorQuality: a?.minorQuality ?? false,
       chop: withChops ? _chopOf(r.label) : null,
