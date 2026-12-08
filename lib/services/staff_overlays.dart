@@ -67,7 +67,8 @@ StaffOverlays staffOverlaysFor(
   // the score.
   final chordRuns = (parsed == null || !read(showChordsProvider))
       ? const <ChordRunRegion>[]
-      : chordRunRegions(measureMap, parsed);
+      : chordRunRegions(measureMap, parsed,
+          withChops: read(twoStringChopsProvider));
   // Fingering labels as chips in a channel between the notes and the chord
   // lane. Built for the annotation view only, and — like the chord runs — this
   // list is now the ONLY thing that puts fingerings on the score: the XML

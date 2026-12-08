@@ -1,6 +1,10 @@
 # Two-string chops in the chord bar (mandolin)
 
-Status: planned 2026-12-08, not started. The design was settled on a
+Status: built 2026-12-08 (style B), checked on dev-iphone-se. Code:
+`lib/services/two_string_chop.dart` (the rule), `chordRunRegions(withChops:)`,
+`paintChopBracket` / `chordBarFit` in `lib/widgets/chord_swatch.dart`
+(`chopShowsRootName` flips to style A), `ChordSymbolSwitches` in the drawer.
+Planned the same day. The design was settled on a
 canvas mock-up (styles A and B of the "chop glyphs in the chord bar"
 board, drawn for I IV V I in G, D, A and F); this document is the full
 spec, so the board isn't needed to build it.

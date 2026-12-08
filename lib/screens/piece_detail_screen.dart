@@ -643,14 +643,7 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
                         },
                       ),
                     if (features.chords) ...[
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: const Text('Chord symbols'),
-                        value: ref.watch(showChordsProvider),
-                        onChanged: (v) =>
-                            ref.read(showChordsPrefProvider.notifier).state = v,
-                      ),
+                      const ChordSymbolSwitches(),
                       ListTile(
                         key: const ValueKey('suggest_chords_drawer_tile'),
                         contentPadding: EdgeInsets.zero,
@@ -1014,6 +1007,39 @@ class _PieceDetailScreenState extends ConsumerState<PieceDetailScreen> {
 /// Small caps-ish heading for a group of tray controls. The tray's own controls
 /// mostly label themselves; this exists for the ones that are a bare row of
 /// chips with nothing to say what they choose between.
+/// The drawer's chord switches: Chord symbols, and under it, on an
+/// instrument that offers it (the mandolin), Two-string chops — indented as
+/// its child, and greyed out (keeping its saved choice) while chord symbols
+/// are off. Both only repaint the chord bars.
+class ChordSymbolSwitches extends ConsumerWidget {
+  const ChordSymbolSwitches({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chords = ref.watch(showChordsProvider);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        dense: true,
+        title: const Text('Chord symbols'),
+        value: chords,
+        onChanged: (v) => ref.read(showChordsPrefProvider.notifier).state = v,
+      ),
+      if (ref.watch(instrumentFeaturesProvider).twoStringChops)
+        SwitchListTile(
+          key: const ValueKey('two_string_chops_tile'),
+          contentPadding: const EdgeInsets.only(left: 16),
+          dense: true,
+          title: const Text('Two-string chops'),
+          value: ref.watch(twoStringChopsPrefProvider),
+          onChanged: chords
+              ? (v) => ref.read(twoStringChopsPrefProvider.notifier).state = v
+              : null,
+        ),
+    ]);
+  }
+}
+
 class _DrawerLabel extends StatelessWidget {
   const _DrawerLabel(this.text);
 

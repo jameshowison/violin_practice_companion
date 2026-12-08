@@ -3128,17 +3128,44 @@ class _ChordLanePainter extends CustomPainter {
     );
     final fill = ChordPalette.of(run.degree, minor: run.minorQuality);
 
-    // Label. Repeated on every wrapped segment, so a system read on its own
-    // still names its chord; dropped when the segment is too narrow for it
-    // (a short mid-measure run), where the color alone carries the identity.
+    // Label, then the chop bracket (mandolin, with its preference on).
+    // Repeated on every wrapped segment, so a system read on its own still
+    // names its chord. A segment too narrow for it all (a short mid-measure
+    // run) drops the bracket first, then the degree, then the name, where
+    // the color alone carries the identity.
     final inset = r.height * chordLabelInsetFraction;
-    final tp = TextPainter(
-      text: TextSpan(text: run.label, style: chordLabelStyle(r.height, fill)),
-      textDirection: TextDirection.ltr,
-      maxLines: 1,
-    )..layout();
-    if (tp.width + inset * 2 > r.width) return;
-    tp.paint(canvas, Offset(r.left + inset, r.center.dy - tp.height / 2));
+    TextPainter label(String text) => TextPainter(
+          text: TextSpan(text: text, style: chordLabelStyle(r.height, fill)),
+          textDirection: TextDirection.ltr,
+          maxLines: 1,
+        )..layout();
+    void paintLabel(TextPainter tp) =>
+        tp.paint(canvas, Offset(r.left + inset, r.center.dy - tp.height / 2));
+
+    final tp = label(run.label);
+    final name = run.name == run.label ? tp : label(run.name);
+    final chop = run.chop;
+    switch (chordBarFit(
+      width: r.width,
+      height: r.height,
+      labelWidth: tp.width,
+      nameWidth: name.width,
+      bracketWidth: chop == null ? null : chopBracketWidth(r.height, chop),
+    )) {
+      case ChordBarFit.labelAndChop:
+        paintLabel(tp);
+        paintChopBracket(
+            canvas,
+            r.left + inset + tp.width + r.height * chopBracketGapFraction,
+            r.center.dy,
+            r.height,
+            chop!);
+      case ChordBarFit.label:
+        paintLabel(tp);
+      case ChordBarFit.name:
+        paintLabel(name);
+      case ChordBarFit.none:
+    }
   }
 
   /// The vertical extent of the bar on system [line]: it sits ON the register

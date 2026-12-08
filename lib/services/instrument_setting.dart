@@ -102,6 +102,11 @@ class InstrumentFeatures {
   /// The mandolin's; the fiddle's comes later.
   final bool chordMelody;
 
+  /// The "Two-string chops" choice under Chord symbols: each chord bar also
+  /// shows a two-finger chop on the G and D strings
+  /// (docs/two-string-chops-plan.md). The mandolin's.
+  final bool twoStringChops;
+
   const InstrumentFeatures({
     required this.tabView,
     required this.chords,
@@ -109,6 +114,7 @@ class InstrumentFeatures {
     this.stringTuner = true,
     this.fiddleDiagrams = false,
     this.chordMelody = false,
+    this.twoStringChops = false,
   });
 
   factory InstrumentFeatures.of(InstrumentSet set) => switch (set) {
@@ -117,7 +123,8 @@ class InstrumentFeatures {
     InstrumentSet.violin || InstrumentSet.viola || InstrumentSet.cello =>
       const InstrumentFeatures(tabView: false, chords: false),
     InstrumentSet.mandolin =>
-      const InstrumentFeatures(tabView: true, chords: true, chordMelody: true),
+      const InstrumentFeatures(
+          tabView: true, chords: true, chordMelody: true, twoStringChops: true),
     InstrumentSet.recorder || InstrumentSet.irishFlute =>
       const InstrumentFeatures(
         tabView: false, chords: false, stringFingering: false, stringTuner: false),

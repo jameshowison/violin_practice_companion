@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import '../services/chord_analysis.dart';
+import '../services/two_string_chop.dart';
 import 'package:score_view/score_view.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
 
@@ -91,9 +92,20 @@ typedef ChordRunRegion = ({
   int endMeasureIndex,
   int endNote,
   String label, // "A (I)" — name first, see [chordLabelText]
+  String name, // "A": the chord name alone, kept when the degree won't fit
   int? degree, // 0..6, or null when the chord name won't analyze
   bool minorQuality, // picks the dimmer shade of [degree]'s hue
+  TwoStringChop? chop, // the mandolin's chop, only when asked (withChops)
 });
+
+/// A run's label and chop bracket as one line of text, `G (I) [G5+2]`: what
+/// the bar reads, for tests and anything that wants it without a canvas.
+String chordRunText(ChordRunRegion run, {bool showRootName = true}) {
+  final chop = run.chop;
+  return chop == null
+      ? run.label
+      : '${run.label} ${chop.bracketText(showRootName: showRootName)}';
+}
 
 /// Builds one region per chord run over the folded staff. [measureMap] is the
 /// engraved order (index → measure number, split bars included).
@@ -102,8 +114,12 @@ typedef ChordRunRegion = ({
 /// the next marker, at note-level granularity — so the boundary resolution is
 /// delegated to [resolveSectionRanges] rather than re-derived. Measures before
 /// the first chord are covered by no region.
+///
+/// [withChops] adds each chord's two-string chop ([chopFor]): the mandolin's,
+/// with its preference on. Without it every run's [chop] is null.
 List<ChordRunRegion> chordRunRegions(
-    EngravedMeasureMap measureMap, ParsedPiece parsed) {
+    EngravedMeasureMap measureMap, ParsedPiece parsed,
+    {bool withChops = false}) {
   // Chord starts as markers. NoteEvent.chordSymbol is non-null exactly where a
   // chord begins, so the note index IS the marker's note offset.
   final markers = <Section>[];
@@ -134,9 +150,16 @@ List<ChordRunRegion> chordRunRegions(
       endMeasureIndex: at.endMeasureIndex,
       endNote: at.endNote,
       label: chordLabelText(r.label, a?.roman),
+      name: r.label,
       degree: a?.degreeIndex,
       minorQuality: a?.minorQuality ?? false,
+      chop: withChops ? _chopOf(r.label) : null,
     ));
   }
   return regions;
+}
+
+TwoStringChop? _chopOf(String name) {
+  final symbol = ChordSymbol.parse(name);
+  return symbol == null ? null : chopFor(symbol);
 }

@@ -975,6 +975,26 @@ final showChordsProvider = Provider<bool>(
       ref.watch(showChordsPrefProvider),
 );
 
+/// The STORED "Two-string chops" choice, per piece; read
+/// [twoStringChopsProvider]. Like the chord toggle it is paint only: it is
+/// never watched where an xml or engrave is built, so a toggle repaints the
+/// chord bars and nothing reflows.
+final twoStringChopsPrefProvider = pieceDisplayPref<bool>(
+  'twoStringChops',
+  false,
+  encode: (v) => '$v',
+  decode: bool.parse,
+);
+
+/// Whether the chord bars show their chops: the stored choice, but only while
+/// chord symbols show and on an instrument that offers it (the mandolin).
+final twoStringChopsProvider = Provider<bool>(
+  (ref) =>
+      ref.watch(showChordsProvider) &&
+      ref.watch(instrumentFeaturesProvider).twoStringChops &&
+      ref.watch(twoStringChopsPrefProvider),
+);
+
 // ── Note names & string-coloured noteheads ───────────────────────────────────
 /// Annotated view: name every note (B♭, F♯…) in the row above the fingering,
 /// sharing it with the chord bars — chords win where a score has them. Off by
