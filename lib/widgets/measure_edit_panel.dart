@@ -13,6 +13,7 @@ import '../services/tuplet_editor.dart';
 import 'chord_picker_sheet.dart';
 import 'key_signature_dialog.dart';
 import 'measure_edit_row.dart';
+import 'measure_preview.dart';
 import 'time_signature_dialog.dart';
 import '../models/instrument_profile.dart';
 
@@ -20,8 +21,8 @@ const _accGlyph = TextStyle(fontSize: 18);
 
 /// The measure editor, docked under the piece instead of on a screen of its
 /// own, so the bar is edited where it sits: the notation above keeps showing
-/// the whole piece, with this bar selected and re-engraved as you edit (see
-/// [measureDraftProvider]).
+/// the whole piece, with this bar selected, and the bar as edited is engraved
+/// alone in a preview band ([MeasurePreview]); the piece follows on Save.
 ///
 /// Three bands: a header (which bar, step to the neighbours, Cancel / Save),
 /// the note cards, and the control groups. Nothing here holds state; it all
@@ -96,6 +97,9 @@ class MeasureEditPanel extends ConsumerWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             _Header(session: s, measureCount: parsed.measures.length),
+            // The bar as edited, engraved alone: the piece above shows the
+            // file until Save, since engraving all of it per edit was slow.
+            const MeasurePreview(),
             const Divider(height: 1),
             // Warnings sit to the LEFT of the note cards rather than as a band
             // over the staff, so the score stays unobstructed and the row

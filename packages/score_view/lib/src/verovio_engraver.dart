@@ -233,6 +233,9 @@ class VerovioEngraver {
   ///   at the default keep hitting the entries they always had.
   /// - [fonts]: the music and text fonts ([ScoreFonts]). Keyed only when not
   ///   [ScoreFonts.standard], for the same reason.
+  /// - [useCache]: false engraves without reading or filling either cache: for
+  ///   throwaway scores, such as the measure editor's one-bar preview, which
+  ///   changes on every edit and would otherwise push whole pieces out.
   Future<EngravedScore> engrave(
     String musicXml, {
     required double widthPx,
@@ -248,7 +251,28 @@ class VerovioEngraver {
     double? minLastJustification,
     double? spacingLinear,
     ScoreFonts fonts = ScoreFonts.standard,
+    bool useCache = true,
   }) {
+    if (!useCache) {
+      final result = _tail.then((_) => _engraveNow(
+            musicXml,
+            widthPx: widthPx,
+            scale: scale,
+            mnumInterval: mnumInterval,
+            spacingSystem: spacingSystem,
+            pageMarginTop: pageMarginTop,
+            tabFingerLabels: tabFingerLabels,
+            tabMode: tabMode,
+            stripRepeatClefs: stripRepeatClefs,
+            breaks: breaks,
+            tight: tight,
+            minLastJustification: minLastJustification,
+            spacingLinear: spacingLinear,
+            fonts: fonts,
+          ));
+      _tail = result.then((_) {}, onError: (_) {});
+      return result;
+    }
     // Both lane flags go in the key, not just their count: a chords-only and a
     // fingering-only score engrave identically, but the bands are read back off
     // the returned object, so they must not share an entry.

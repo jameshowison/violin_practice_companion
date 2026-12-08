@@ -88,7 +88,7 @@ void main() {
     expect(applied.measures[1].notes.first.pitch, 'G4');
   });
 
-  test('a repeat toggle is drafted, so the score shows the barline', () async {
+  test('a repeat toggle is drafted, so the preview shows the barline', () async {
     final c = await container();
     final ctl = c.read(measureEditProvider.notifier)..start(2);
     ctl.toggleRepeatEnd();

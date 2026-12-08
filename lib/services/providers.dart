@@ -296,10 +296,10 @@ class LibraryActions {
 // ── Measure draft (the in-context editor's unsaved bar) ──────────────────────
 
 /// One bar's unsaved edits, as the inline measure editor holds them (see
-/// `measure_edit_session.dart`). While one is set, [pieceMusicXmlProvider]
-/// serves the piece with this bar swapped in — through the same
-/// [MeasureXmlEditor] calls Save makes — so every view engraves the edit in
-/// place, in the context of the whole piece, before anything is written.
+/// `measure_edit_session.dart`), made with the same [MeasureXmlEditor] calls
+/// Save makes. The editor's one-bar preview (`measurePreviewXmlProvider`)
+/// engraves the piece's bar with this applied; the piece itself shows the
+/// file until Save, since engraving all of it on every edit was too slow.
 class MeasureDraft {
   final String pieceId;
   final int measureNumber;
@@ -353,22 +353,19 @@ final selectedExerciseProvider = Provider<ExerciseRecipe?>((ref) {
   return xml == null ? null : ExerciseRecipe.fromScore(xml);
 });
 
-/// The selected piece's MusicXML as every view should see it: the file, with
-/// any [measureDraftProvider] edit applied. Everything that engraves or parses
-/// the piece reads this rather than [PieceRepository.loadMusicXml] directly.
+/// The selected piece's MusicXML as every view should see it: the file.
+/// Everything that engraves or parses the piece reads this rather than
+/// [PieceRepository.loadMusicXml] directly.
+///
+/// A bar open in the measure editor is NOT drafted in here: that re-engraved
+/// the whole piece on every edit, seconds a time on a long piece on a tablet
+/// (2026-12-08). The editor engraves its bar alone instead
+/// (`measurePreviewXmlProvider`), and the piece follows on Save.
 final pieceMusicXmlProvider = FutureProvider<String?>((ref) async {
   final piece = ref.watch(selectedPieceProvider);
   if (piece == null) return null;
   final repo = ref.watch(pieceRepositoryProvider);
-  final draft = ref.watch(measureDraftProvider);
-  final xml = await repo.loadMusicXml(piece);
-  if (draft == null || draft.pieceId != piece.id) return xml;
-  try {
-    return draft.applyTo(xml);
-  } catch (_) {
-    // A draft that can't be applied must never take the piece view down.
-    return xml;
-  }
+  return repo.loadMusicXml(piece);
 });
 
 // ── The instrument layer (docs/family/layers.md) ──────────────────────────────
@@ -496,14 +493,7 @@ final parsedPieceProvider = FutureProvider<ParsedPiece?>((ref) async {
 
   final xml = await ref.watch(pieceViewXmlProvider.future);
   if (xml == null) return null;
-  var choices = await ref.watch(stringChoicesProvider.future);
-  // A bar open in the measure editor carries its choices on its own notes
-  // (the draft), and those are the ones to show while it is edited.
-  final draft = ref.watch(measureDraftProvider);
-  if (draft != null && draft.notes != null && draft.pieceId == piece.id) {
-    choices = InstrumentLayerStore.withMeasure(
-        choices, draft.measureNumber, const {});
-  }
+  final choices = await ref.watch(stringChoicesProvider.future);
   final parsed = parser.parse(xml);
   final withJianpu = jianpu.convert(parsed);
   final withFingering = fingering.map(withJianpu,

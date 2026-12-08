@@ -30,6 +30,7 @@ export 'src/services/musicxml_consistency.dart';
 export 'src/services/musicxml_file_reader.dart';
 export 'src/services/musicxml_normalizer.dart';
 export 'src/services/musicxml_parser.dart';
+export 'src/services/measure_excerpt_xml.dart';
 export 'src/services/preamble_xml_generator.dart';
 export 'src/services/syllabifier.dart';
 export 'src/services/tuplet_repair.dart';

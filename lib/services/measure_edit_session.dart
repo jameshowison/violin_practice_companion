@@ -13,7 +13,8 @@ import 'providers.dart';
 /// The bar being edited in place on the piece screen (open gaps:
 /// `docs/plan.md` §2). Replaces the old full-screen `EditMeasureScreen`: the
 /// piece stays on screen, the edit controls dock beneath it, and every edit is
-/// engraved in context through [measureDraftProvider] before Save writes it.
+/// engraved in the editor's one-bar preview ([measurePreviewXmlProvider])
+/// before Save writes it to the piece.
 ///
 /// Edits are ephemeral until [MeasureEditController.save], which re-serializes
 /// just this measure into the piece's MusicXML file. Cancel discards.
@@ -212,6 +213,37 @@ const _accidentalAlter = {'flat': -1, 'natural': 0, 'sharp': 1};
 final measureEditProvider =
     StateNotifierProvider<MeasureEditController, MeasureEditSession?>(
         MeasureEditController.new);
+
+/// The bar open in the editor, alone ([buildMeasureExcerptXml]) and as the
+/// instrument reads it, with the session's [MeasureDraft] applied: what the
+/// editor's preview engraves. Engraving one bar takes a fraction of the time
+/// the whole piece does, which waits for Save. Two scores: the clef, key and
+/// time in force at the bar ([buildPreambleXml]), drawn on their own to its
+/// left, and the bar with them hidden. Null with no bar open.
+final measurePreviewXmlProvider =
+    FutureProvider<({String preamble, String bar})?>((ref) async {
+  final number =
+      ref.watch(measureEditProvider.select((s) => s?.measureNumber));
+  final piece = ref.watch(selectedPieceProvider);
+  if (number == null || piece == null) return null;
+  final draft = ref.watch(measureDraftProvider);
+  var xml = await ref.watch(pieceMusicXmlProvider.future);
+  final view = await ref.watch(instrumentViewProvider.future);
+  if (xml == null) return null;
+  if (draft != null && draft.pieceId == piece.id) {
+    try {
+      xml = draft.applyTo(xml);
+    } catch (_) {
+      // A draft that can't be applied shows the bar as saved.
+    }
+  }
+  if (view != null) xml = view.apply(xml!);
+  xml = FingeringXmlInjector.stripFingerings(xml!);
+  final excerpt = buildMeasureExcerptXml(xml, number);
+  final bar = buildMeasureExcerptXml(xml, number, hidePreamble: true);
+  if (excerpt == null || bar == null) return null;
+  return (preamble: buildPreambleXml(excerpt), bar: bar);
+});
 
 class MeasureEditController extends StateNotifier<MeasureEditSession?> {
   final Ref _ref;
