@@ -15,7 +15,7 @@
 # sync), merged into main on the Mac. A conflict, the same thing changed on
 # two devices, takes the device's version and never loses the library's: it
 # is the previous commit. Pushing the repo, device branches included
-# (`git push --all`), is up to you.
+# (`git push origin main 'device/*'`), is up to you.
 #
 #   1. stop the app      a running app holds NSUserDefaults in memory
 #   2. sync              scripts/dev_library_sync.py: copy what changed off the
