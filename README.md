@@ -593,8 +593,11 @@ sync. A sync:
 5. moves `device/<name>` to `main`.
 
 The branches are ordinary git: `git log device/PaperT` is that device's sync
-history. Push them with the library (`git push origin main 'device/*'`) so another Mac can sync
-too; pushing is a separate, manual step. The library must be on `main` with no
+history. Push them with the library, `git push origin main 'device/*'`, so
+another Mac can sync too; pushing is a separate, manual step. Not
+`git push --all`: the local-only `backup-before-strip-mov` branch (the
+library before its `.mov` files were stripped) is refused by GitHub, which
+fails the whole push. The library must be on `main` with no
 uncommitted changes, or the sync stops before touching anything.
 
 What syncs: everything a user makes, with the same ids on every device — the
