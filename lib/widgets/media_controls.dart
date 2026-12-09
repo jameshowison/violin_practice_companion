@@ -9,6 +9,7 @@ import '../models/piece.dart';
 import '../models/piece_media.dart';
 import '../models/tempo_presets.dart' show offerRecordingTempo;
 import '../screens/record_teacher_demo_screen.dart';
+import '../screens/recording_trimmer_screen.dart';
 import '../services/audio_output.dart';
 import '../services/piece_aligner.dart' show alignmentReviewMessage;
 import '../services/media_import.dart';
@@ -216,6 +217,12 @@ class _MediaPicker extends ConsumerWidget {
                       _realign(context, ref, m);
                     }
                   : null,
+              onTrim: m.canAlign && m.isRemovable
+                  ? () {
+                      Navigator.pop(menuContext);
+                      _trim(context, ref, m);
+                    }
+                  : null,
               onRate: m.canAlign && m.isRemovable
                   ? () {
                       Navigator.pop(menuContext);
@@ -378,6 +385,20 @@ class _MediaPicker extends ConsumerWidget {
     ref.read(selectedMediaIdProvider(piece.id).notifier).state = media.id;
   }
 
+  /// Opens the trimmer on [media]; a saved window has already been stored
+  /// (and the alignment thrown away) by the time it returns, so all that is
+  /// left is to play the medium, which realigns it, as [_realign] does.
+  Future<void> _trim(
+      BuildContext context, WidgetRef ref, PieceMedia media) async {
+    final service = ref.read(mediaPlaybackServiceProvider);
+    if (service.playbackState == PlaybackState.playing) service.pause();
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => RecordingTrimmerScreen(pieceId: piece.id, media: media),
+    ));
+    if (saved != true || !context.mounted) return;
+    ref.read(selectedMediaIdProvider(piece.id).notifier).state = media.id;
+  }
+
   /// The take's player limit, changed after recording ("only this player" or
   /// shared). Limited to the playing player, whose takes these are to limit.
   Future<void> _changeLimit(
@@ -438,6 +459,9 @@ class _MediaRow extends StatelessWidget {
   final PieceMedia media;
   final bool isSelected;
   final VoidCallback? onRealign;
+
+  /// Opens the trimmer (`RecordingTrimmerScreen`) on this medium.
+  final VoidCallback? onTrim;
   final VoidCallback? onRate;
 
   /// Change who the take is for: only this player, or every player. Offered
@@ -452,6 +476,7 @@ class _MediaRow extends StatelessWidget {
     required this.media,
     required this.isSelected,
     this.onRealign,
+    this.onTrim,
     this.onRate,
     this.onLimit,
     this.onDelete,
@@ -480,6 +505,7 @@ class _MediaRow extends StatelessWidget {
       // Null rather than an empty Row for a medium with neither action —
       // bundled tracks and the synthesized score keep exactly the row they had.
       trailing: onRealign == null &&
+              onTrim == null &&
               onRate == null &&
               onLimit == null &&
               onDelete == null
@@ -496,6 +522,13 @@ class _MediaRow extends StatelessWidget {
                     highlighted: media.contentStartSeconds != null ||
                         media.contentEndSeconds != null,
                     onPressed: onRealign!,
+                  ),
+                if (onTrim != null)
+                  _RowAction(
+                    key: ValueKey('media_trim_${media.id}'),
+                    icon: Icons.content_cut,
+                    tooltip: 'Trim',
+                    onPressed: onTrim!,
                   ),
                 if (onRate != null)
                   _RowAction(
