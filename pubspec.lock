@@ -443,11 +443,11 @@ packages:
     dependency: "direct main"
     description:
       path: "packages/homr_flutter"
-      ref: "v0.6.0"
-      resolved-ref: "57e4628c11275f087c93dac093a5464091af796b"
+      ref: "v0.7.0"
+      resolved-ref: f31a4c1ce3fa2b448be0dde8e3d29000448e6b2a
       url: "https://github.com/jameshowison/homr_flutter.git"
     source: git
-    version: "0.6.0"
+    version: "0.7.0"
   hooks:
     dependency: transitive
     description:
