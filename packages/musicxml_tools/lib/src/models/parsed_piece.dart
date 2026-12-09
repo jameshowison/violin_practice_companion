@@ -454,6 +454,29 @@ class ParsedPiece {
     return out;
   }
 
+  /// [plan]'s [PlayingPlan.practice], with practice counts equal to the
+  /// score's own dropped: a recording's one pass practised "as the score
+  /// does" is then the score as written, which is what the staff, the
+  /// section bar and a selection index.
+  static PlayingPlan practicePlanOf(List<Measure> measures, PlayingPlan plan) {
+    if (!plan.reusesPasses) return plan;
+    final written = {
+      for (final r in repeatsOf(measures)) r.measureNumber: r.writtenTimes,
+    };
+    final times = <int, int>{...plan.repeatTimes, ...plan.practiceTimes}
+      ..removeWhere((bar, t) => written[bar] == t);
+    return PlayingPlan(passes: plan.passes, repeatTimes: times);
+  }
+
+  /// For each position of the practice order ([practicePlanOf]), its
+  /// position in the order the recording holds ([PlayingPlan.recorded]), by
+  /// [PlayingPlan.mapOrders]. Null when practice needs a bar the recording
+  /// never plays (an ending, or a D.C./D.S. stretch, it doesn't hold).
+  static List<int>? practiceMap(List<Measure> measures, PlayingPlan plan) =>
+      PlayingPlan.mapOrders(
+          performanceOrder(measures, plan: practicePlanOf(measures, plan)),
+          performanceOrder(measures, plan: plan.recorded));
+
   /// The run of volta measures around document index [i] ([lo]..[hi]), the
   /// highest ending it names ([last]), and the bar whose measure number keys
   /// its count in a [PlayingPlan] ([key]): the group's first `:|`, else the

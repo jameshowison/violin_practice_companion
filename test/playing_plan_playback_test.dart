@@ -86,6 +86,19 @@ void main() {
       expect(back, planned);
     });
 
+    test('practice counts round-trip, and change the medium', () {
+      const reuse =
+          PlayingPlan(repeatTimes: {4: 1}, practiceTimes: {4: 2});
+      final planned = media.withPlayingPlan(reuse);
+      final json = planned.toJson();
+      expect(json['playingPlan'], {
+        'repeatTimes': {'4': 1},
+        'practiceTimes': {'4': 2},
+      });
+      expect(PieceMedia.fromJson(json), planned);
+      expect(planned == media.withPlayingPlan(reuse.recorded), isFalse);
+    });
+
     test('as written is no field, and a row without one reads as written', () {
       expect(media.toJson().containsKey('playingPlan'), isFalse);
       expect(media.withPlayingPlan(PlayingPlan.asWritten).playingPlan, isNull);

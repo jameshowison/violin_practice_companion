@@ -1439,7 +1439,9 @@ The whole recording with "repeat 6×" gets the tempo right but slips about
 two lines in the thick middle of the round, where every line has the same
 chords. Rounds stay on hold (§10.2).
 
-Next (decided 2026-12-09):
+Next (decided 2026-12-09; built headlessly on branch `alignment-screen`,
+`PlayingPlan.practiceTimes` and `PracticeSeams`, with the simulator and
+AirPlay checks below still to do):
 
 - **One alignment screen.** The trimmer replaces the realign dialog: the
   bracket, then what the recording plays ("Bars 1–16: 1×"), then Realign.

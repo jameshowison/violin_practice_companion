@@ -2,14 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:musicxml_tools/musicxml_tools.dart'
-    show ParsedPiece, PlayingPlan, RepeatSpan;
 
 import '../models/piece.dart';
 import '../models/piece_media.dart';
 import '../models/tempo_presets.dart' show offerRecordingTempo;
 import '../screens/record_teacher_demo_screen.dart';
-import '../screens/recording_trimmer_screen.dart';
+import '../screens/recording_alignment_screen.dart';
 import '../services/audio_output.dart';
 import '../services/piece_aligner.dart' show alignmentReviewMessage;
 import '../services/media_import.dart';
@@ -25,7 +23,6 @@ import '../services/video_shrinker.dart';
 import '../services/second_screen.dart';
 import '../ui/adaptive/adaptive.dart';
 import 'alignment_rating.dart';
-import 'playing_plan_controls.dart';
 import 'take_limit_dialog.dart';
 import 'practice_bar.dart' show PracticeToggleButton;
 import 'tempo_controls.dart';
@@ -217,12 +214,6 @@ class _MediaPicker extends ConsumerWidget {
                       _realign(context, ref, m);
                     }
                   : null,
-              onTrim: m.canAlign && m.isRemovable
-                  ? () {
-                      Navigator.pop(menuContext);
-                      _trim(context, ref, m);
-                    }
-                  : null,
               onRate: m.canAlign && m.isRemovable
                   ? () {
                       Navigator.pop(menuContext);
@@ -328,8 +319,8 @@ class _MediaPicker extends ConsumerWidget {
     ref.invalidate(pieceMediaProvider(piece.id));
   }
 
-  /// Re-runs a medium's alignment, first asking — where the medium can keep
-  /// one — where the tune sits inside the file.
+  /// Opens the alignment screen on [media]: where the tune sits inside the
+  /// file, what the recording plays of the repeats, and Realign.
   ///
   /// The window is worth offering because the alternative — inferring it from the audio —
   /// cannot be made reliable: a lead-in that quotes the tune and a lead-in of
@@ -343,59 +334,24 @@ class _MediaPicker extends ConsumerWidget {
         ? await ref.read(parsedPieceProvider.future)
         : null;
     if (!context.mounted) return;
-    final repeats = parsed == null
-        ? const <RepeatSpan>[]
-        : ParsedPiece.repeatsOf(parsed.measures);
-    final window = await showDialog<_ContentWindow>(
-      context: context,
-      builder: (_) => _RealignDialog(media: media, repeats: repeats),
-    );
-    if (window == null || !context.mounted) return;
-    final windowChanged = media.isRemovable &&
-        (window.startSeconds != media.contentStartSeconds ||
-            window.endSeconds != media.contentEndSeconds);
-    final planChanged = media.isRemovable &&
-        (window.plan ?? PlayingPlan.asWritten) !=
-            (media.playingPlan ?? PlayingPlan.asWritten);
-    if (windowChanged || planChanged) {
-      // New alignment inputs: the transport sees a different medium and
-      // re-runs the alignment itself (see _MediaTransport.didUpdateWidget).
-      final actions = ref.read(mediaActionsProvider);
-      var current = media;
-      if (planChanged) {
-        await actions.setPlayingPlan(piece.id, current, window.plan);
-        current = current.withPlayingPlan(window.plan);
-      }
-      if (windowChanged) {
-        await actions.setContentWindow(
-          piece.id,
-          current,
-          startSeconds: window.startSeconds,
-          endSeconds: window.endSeconds,
-        );
-      }
-    } else {
-      // Same inputs, so the cached alignment would just be reused: ask the
-      // transport to throw it away. Set before selecting, so a transport that
-      // is only now switching to this medium finds the request waiting.
-      ref.read(_pendingRealignProvider.notifier).state = media.id;
-    }
-    if (!context.mounted) return;
-    // Realigning is something you watch happen, so it plays what you asked about.
-    ref.read(selectedMediaIdProvider(piece.id).notifier).state = media.id;
-  }
-
-  /// Opens the trimmer on [media]; a saved window has already been stored
-  /// (and the alignment thrown away) by the time it returns, so all that is
-  /// left is to play the medium, which realigns it, as [_realign] does.
-  Future<void> _trim(
-      BuildContext context, WidgetRef ref, PieceMedia media) async {
     final service = ref.read(mediaPlaybackServiceProvider);
     if (service.playbackState == PlaybackState.playing) service.pause();
-    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => RecordingTrimmerScreen(pieceId: piece.id, media: media),
-    ));
-    if (saved != true || !context.mounted) return;
+    final outcome = await Navigator.of(context).push<AlignmentOutcome>(
+      MaterialPageRoute(
+        builder: (_) => RecordingAlignmentScreen(
+            pieceId: piece.id, media: media, piece: parsed),
+      ),
+    );
+    if (outcome == null || !context.mounted) return;
+    // A saved change has already thrown the alignment away: the transport
+    // sees a different medium and re-runs it (_MediaTransport.didUpdateWidget).
+    // Unchanged, the cached alignment would just be reused, so ask the
+    // transport to throw it away. Set before selecting, so a transport that
+    // is only now switching to this medium finds the request waiting.
+    if (outcome == AlignmentOutcome.realignAsIs) {
+      ref.read(_pendingRealignProvider.notifier).state = media.id;
+    }
+    // Realigning is something you watch happen, so it plays what you asked about.
     ref.read(selectedMediaIdProvider(piece.id).notifier).state = media.id;
   }
 
@@ -458,10 +414,8 @@ class _MediaPicker extends ConsumerWidget {
 class _MediaRow extends StatelessWidget {
   final PieceMedia media;
   final bool isSelected;
+  /// Opens the alignment screen (`RecordingAlignmentScreen`) on this medium.
   final VoidCallback? onRealign;
-
-  /// Opens the trimmer (`RecordingTrimmerScreen`) on this medium.
-  final VoidCallback? onTrim;
   final VoidCallback? onRate;
 
   /// Change who the take is for: only this player, or every player. Offered
@@ -476,7 +430,6 @@ class _MediaRow extends StatelessWidget {
     required this.media,
     required this.isSelected,
     this.onRealign,
-    this.onTrim,
     this.onRate,
     this.onLimit,
     this.onDelete,
@@ -505,7 +458,6 @@ class _MediaRow extends StatelessWidget {
       // Null rather than an empty Row for a medium with neither action —
       // bundled tracks and the synthesized score keep exactly the row they had.
       trailing: onRealign == null &&
-              onTrim == null &&
               onRate == null &&
               onLimit == null &&
               onDelete == null
@@ -515,20 +467,14 @@ class _MediaRow extends StatelessWidget {
               children: [
                 if (onRealign != null)
                   _RowAction(
+                    key: ValueKey('media_align_${media.id}'),
                     icon: Icons.tune,
-                    tooltip: 'Realign to the score',
+                    tooltip: 'Align to the score',
                     // Lit when this medium carries a window, so an alignment
                     // the user constrained is visibly not an inferred one.
                     highlighted: media.contentStartSeconds != null ||
                         media.contentEndSeconds != null,
                     onPressed: onRealign!,
-                  ),
-                if (onTrim != null)
-                  _RowAction(
-                    key: ValueKey('media_trim_${media.id}'),
-                    icon: Icons.content_cut,
-                    tooltip: 'Trim',
-                    onPressed: onTrim!,
                   ),
                 if (onRate != null)
                   _RowAction(
@@ -617,157 +563,6 @@ class _RowAction extends StatelessWidget {
       visualDensity: VisualDensity.compact,
       constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
       onPressed: onPressed,
-    );
-  }
-}
-
-/// The answer to "where is the tune in this file", as typed. Either bound may
-/// be null, meaning "infer that end as before" — this is additive to the DTW
-/// open boundaries, not a replacement for them.
-class _ContentWindow {
-  final double? startSeconds;
-  final double? endSeconds;
-
-  /// How the recording plays the repeats; null as written.
-  final PlayingPlan? plan;
-
-  const _ContentWindow(this.startSeconds, this.endSeconds, [this.plan]);
-}
-
-/// Confirms a realign. For a medium that can keep a content window (the
-/// user's own recordings and imports), also two seconds fields saying where the
-/// tune is. The fields are deliberately the plainest thing that can express the
-/// idea: the scrub-and-mark this eventually wants belongs on the capture
-/// screen, where there is a waveform to scrub, and is no use at all for a file
-/// imported from elsewhere.
-class _RealignDialog extends StatefulWidget {
-  final PieceMedia media;
-
-  /// The score's backward repeats ([ParsedPiece.repeatsOf]).
-  final List<RepeatSpan> repeats;
-
-  const _RealignDialog({required this.media, this.repeats = const []});
-
-  @override
-  State<_RealignDialog> createState() => _RealignDialogState();
-}
-
-class _RealignDialogState extends State<_RealignDialog> {
-  final _formKey = GlobalKey<FormState>();
-  late final _start = TextEditingController(
-      text: _format(widget.media.contentStartSeconds));
-  late final _end =
-      TextEditingController(text: _format(widget.media.contentEndSeconds));
-  late PlayingPlan _plan = widget.media.playingPlan ?? PlayingPlan.asWritten;
-
-  static String _format(double? seconds) =>
-      seconds == null ? '' : seconds.toStringAsFixed(1);
-
-  /// Null for an empty field — which is the "infer it" answer, not an error.
-  static double? _parse(String raw) => double.tryParse(raw.trim());
-
-  @override
-  void dispose() {
-    _start.dispose();
-    _end.dispose();
-    super.dispose();
-  }
-
-  String? _validate(String? raw) {
-    final text = (raw ?? '').trim();
-    if (text.isEmpty) return null;
-    final value = double.tryParse(text);
-    if (value == null) return 'Enter a number of seconds';
-    if (value < 0) return "Can't be negative";
-    return null;
-  }
-
-  void _submit() {
-    if (!widget.media.isRemovable) {
-      Navigator.of(context).pop(const _ContentWindow(null, null));
-      return;
-    }
-    if (!(_formKey.currentState?.validate() ?? false)) return;
-    final start = _parse(_start.text), end = _parse(_end.text);
-    if (start != null && end != null && end <= start) {
-      // Not a field-level error: neither figure is wrong on its own, it's the
-      // pair that doesn't describe a span.
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('The tune has to end after it starts.')));
-      return;
-    }
-    Navigator.of(context)
-        .pop(_ContentWindow(start, end, _plan.isAsWritten ? null : _plan));
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      title: const Text('Realign to the score?'),
-      // Scrolls: with the repeat steppers it can outgrow a small phone,
-      // more so with the keyboard up.
-      scrollable: true,
-      content: Form(
-        key: _formKey,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-                'This re-runs the sync between this recording and the score, '
-                'replacing the current one. Worth doing if the score has been '
-                'edited or the highlight drifts from the music.'),
-            if (widget.media.isRemovable) ...[
-            const SizedBox(height: 12),
-            const Text(
-              'If this recording has talking, tuning or a false start before '
-              'the tune — or carries on afterwards — say so here and the score '
-              'will be matched against just the music.',
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _start,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              validator: _validate,
-              decoration: const InputDecoration(
-                labelText: 'Tune starts at',
-                suffixText: 'seconds',
-                helperText: 'Leave blank to work it out automatically',
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _end,
-              keyboardType:
-                  const TextInputType.numberWithOptions(decimal: true),
-              validator: _validate,
-              decoration: const InputDecoration(
-                labelText: 'Tune ends at',
-                suffixText: 'seconds',
-                helperText: 'Leave blank for the end of the file',
-              ),
-            ),
-            const SizedBox(height: 16),
-            PlayingPlanControls(
-              repeats: widget.repeats,
-              plan: _plan,
-              onChanged: (p) => setState(() => _plan = p),
-            ),
-            ],
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        TextButton(
-          onPressed: _submit,
-          child: const Text('Realign'),
-        ),
-      ],
     );
   }
 }

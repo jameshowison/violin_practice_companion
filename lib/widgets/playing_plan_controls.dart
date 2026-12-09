@@ -3,12 +3,13 @@ import 'package:musicxml_tools/musicxml_tools.dart';
 
 /// "How many times does this recording play it": a stepper per backward
 /// repeat of the score ([repeats], from `ParsedPiece.repeatsOf`), and one
-/// for the whole piece, editing a recording's [PlayingPlan]. Part of the
-/// realign dialog; a count set back to the written one is stored as "as
-/// written", so a plan that changes nothing is no plan.
+/// for the whole piece, editing what a recording's [PlayingPlan] holds.
+/// Part of the alignment screen (`RecordingAlignmentScreen`); a count set
+/// back to the written one is stored as "as written", so a plan that
+/// changes nothing is no plan.
 ///
 /// Plain Material controls with 48-point targets, laid out to fit a 375-wide
-/// phone's dialog; nothing here differs by platform.
+/// phone; nothing here differs by platform.
 class PlayingPlanControls extends StatelessWidget {
   final List<RepeatSpan> repeats;
   final PlayingPlan plan;

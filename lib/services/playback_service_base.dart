@@ -159,6 +159,11 @@ abstract class PlaybackServiceBase {
   @protected
   PlayingPlan? get playingPlan => null;
 
+  /// The loaded timeline, generated with [playingPlan]: what the cursor,
+  /// selections and loops walk. Null before a piece is loaded.
+  @protected
+  MidiData? get timeline => _data;
+
   /// Starts (or resumes) playback of measures [fromMeasure]…[toMeasure].
   /// [fromNote] starts part-way into [fromMeasure]; [toNote] stops before that
   /// note of [toMeasure] (`-1` plays all of it) — a section's mid-bar edges.

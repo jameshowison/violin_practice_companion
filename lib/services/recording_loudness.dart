@@ -8,7 +8,7 @@ import '../models/piece_media.dart';
 import 'media_paths.dart';
 
 /// How loud a recording is over time, for the trimmer's strip
-/// (`RecordingTrimmerScreen`), and the moments an edge snaps to.
+/// (`RecordingAlignmentScreen`), and the moments an edge snaps to.
 ///
 /// [levels] are 0–1 per [hopSeconds]: RMS in decibels below the recording's
 /// own loud level, so a quiet phone take draws as tall as a loud one and the

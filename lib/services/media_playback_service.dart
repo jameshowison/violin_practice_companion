@@ -15,6 +15,7 @@ import 'media_paths.dart';
 import 'media_transport.dart';
 import 'midi_generator.dart';
 import 'playback_service_base.dart';
+import 'practice_seams.dart';
 
 /// What [MediaPlaybackService.load] made of a medium.
 enum MediaLoadOutcome {
@@ -101,7 +102,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
   final AudioDecoderBase _decoder;
   /// Sound only, or — for a video that carries its own sound — sound and
   /// picture in one player (see [MediaTransport]). Swapped in [load].
-  MediaTransport _player = JustAudioTransport();
+  MediaTransport _player;
 
   // What [load] last gave the player, so [restartAudio] can give it again.
   String? _sourceAsset;
@@ -206,6 +207,25 @@ class MediaPlaybackService extends PlaybackServiceBase {
 
   List<ScoreAudioAnchor> _anchors = const [];
   PieceMedia? _media;
+
+  // Practice reusing the recording's passes (PlayingPlan.practiceTimes,
+  // docs/plan.md §10.1): the plan the cursor walks, and for each of its
+  // slots the recorded slot it is heard in. Null when practice plays what
+  // the recording holds (or can't be made to reuse it).
+  ParsedPiece? _loadedPiece;
+  PlayingPlan? _practicePlan;
+  List<int>? _practiceMap;
+  PracticeSeams? _seamsCache;
+  MidiData? _seamsBuiltFor;
+  // The segment of [_seams] being heard, set at each start and moved on at
+  // each seam.
+  int _seg = 0;
+  // True from a seam's end until the seek back has landed: the player's
+  // position is still the old segment's end meanwhile.
+  bool _seamSeekPending = false;
+  // Whether the player's clip end is a seam rather than the play-through's
+  // own end: its completion seeks on instead of ending.
+  bool _clipAtSeam = false;
   int _avOffsetMs = 0;
   StreamSubscription<void>? _playerStateSub;
 
@@ -246,7 +266,9 @@ class MediaPlaybackService extends PlaybackServiceBase {
     MediaAlignmentStore? store,
     AudioDecoderBase? decoder,
     double Function()? heardDelay,
+    @visibleForTesting MediaTransport? transport,
   })  : _store = store ?? MediaAlignmentStore(),
+        _player = transport ?? JustAudioTransport(),
         _decoder = decoder ?? const AudioDecoder(),
         _heardDelay = heardDelay ??
             (() => AudioOutput.heardDelaySeconds(AudioSyncSource.recording));
@@ -300,7 +322,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
   /// only when the count is heard over the recording's own intro (a
   /// from-the-top start) or a preroll — which is when the video should run.
   bool get isSounding {
-    if (!_player.playing || _seekPending) return false;
+    if (!_player.playing || _seekPending || _seamSeekPending) return false;
     final endsAt = _leadInEndsAt;
     return endsAt == null || _wallNow() >= endsAt;
   }
@@ -424,6 +446,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
         ? const []
         : dropDegenerateSegments(sortAnchors(alignment.anchors));
     _generationBpm = alignment?.generationBpm ?? 0;
+    _setReuse(piece, media.playingPlan);
 
     // The generation BPM matters only when there are anchors to be consistent
     // with; unaligned, the timeline is never consulted, and the current tempo
@@ -435,7 +458,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
     alignmentLooksUncertain.value = alignment != null &&
         ScoreAligner.looksCompressed(alignment.anchors,
             generator.generate(piece, alignment.generationBpm,
-                plan: media.playingPlan));
+                plan: media.playingPlan?.recorded));
 
     try {
       if (audio.isAsset) {
@@ -484,6 +507,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
     _anchors = sortAnchors(anchors);
     alignmentLooksUncertain.value = false;
     _generationBpm = generationBpm;
+    _setReuse(piece, null);
     await loadPieceAtBpm(piece, generationBpm);
     try {
       _sourceFile = file;
@@ -499,6 +523,30 @@ class MediaPlaybackService extends PlaybackServiceBase {
     await setPlaybackSpeed(playbackSpeed.value);
     return const MediaLoadResult(MediaLoadOutcome.ready);
   }
+
+  /// [load] for a test: [media] with [anchors] as its alignment, on the
+  /// player given to the constructor, with no file, store or decoder.
+  @visibleForTesting
+  Future<void> debugLoad({
+    required ParsedPiece piece,
+    required PieceMedia media,
+    required List<ScoreAudioAnchor> anchors,
+    required int generationBpm,
+  }) async {
+    _media = media;
+    _anchors = dropDegenerateSegments(sortAnchors(anchors));
+    _generationBpm = generationBpm;
+    _setReuse(piece, media.playingPlan);
+    await loadPieceAtBpm(piece, generationBpm);
+    _sourceFile = 'test';
+    _sourceAsset = null;
+    _clipEndAudioSec = null;
+    await _watchForCompletion();
+  }
+
+  /// The player's clip end, in audio seconds, for a test.
+  @visibleForTesting
+  double? get debugClipEndAudioSec => _clipEndAudioSec;
 
   /// Cached alignment, or a fresh one, or null when this medium cannot be
   /// aligned at all.
@@ -565,7 +613,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
           AudioScoreAutoAligner(
                   midiGenerator: g,
                   profile: alignmentProfile,
-                  plan: media.playingPlan)
+                  plan: media.playingPlan?.recorded)
               .alignInBackground(
             piece,
             wavBytes: wavBytes,
@@ -665,9 +713,12 @@ class MediaPlaybackService extends PlaybackServiceBase {
         return;
       }
       final generation = _playGeneration;
+      // A seam ends only the recording's pass, not the play-through.
+      final seam = _clipAtSeam;
       _endTimer = Timer(
           Duration(microseconds: (_heardDelay() * 1e6).round()), () {
-        if (generation == _playGeneration) endReached();
+        if (generation != _playGeneration) return;
+        seam ? _crossSeam(generation) : endReached();
       });
     });
   }
@@ -820,9 +871,119 @@ class MediaPlaybackService extends PlaybackServiceBase {
   @override
   bool get supportsCountIn => isAligned;
 
-  /// The loaded recording's plan: its anchors are on that timeline.
+  /// The order playback lays out: the loaded recording's plan, whose
+  /// timeline its anchors are on, or the practice order when practice
+  /// reuses its passes (then mapped onto that timeline by [_seams]).
   @override
-  PlayingPlan? get playingPlan => _media?.playingPlan;
+  PlayingPlan? get playingPlan => _practicePlan ?? _media?.playingPlan;
+
+  /// Whether practice is reusing the recording's passes: the cursor walks
+  /// more than the recording holds, and the player seeks back at each seam.
+  bool get reusesPasses => _seams != null;
+
+  void _setReuse(ParsedPiece piece, PlayingPlan? plan) {
+    _loadedPiece = piece;
+    _practicePlan = null;
+    _practiceMap = null;
+    _seamsCache = null;
+    _seamsBuiltFor = null;
+    _seg = 0;
+    if (plan == null || !plan.reusesPasses) return;
+    // The alignment screen offers reuse only where it maps, so only a plan
+    // made against another version of the score lands here: it plays as
+    // recorded.
+    final map = ParsedPiece.practiceMap(piece.measures, plan);
+    if (map == null) return;
+    _practicePlan = ParsedPiece.practicePlanOf(piece.measures, plan);
+    _practiceMap = map;
+  }
+
+  /// The practice timeline as stretches of the recorded one, for the
+  /// timeline loaded now; null with no reuse (every conversion below is
+  /// then the identity, and playback is exactly as before).
+  PracticeSeams? get _seams {
+    final map = _practiceMap, d = timeline, piece = _loadedPiece;
+    if (map == null || d == null || piece == null || !isAligned) return null;
+    if (!identical(d, _seamsBuiltFor)) {
+      _seamsBuiltFor = d;
+      _seamsCache = PracticeSeams.build(
+          d,
+          generator.generate(piece, currentBpm,
+              plan: _media?.playingPlan?.recorded),
+          map);
+    }
+    return _seamsCache;
+  }
+
+  /// Practice second [t] on the recorded timeline (the anchors'), in the
+  /// segment it falls in.
+  double _toRecorded(double t) {
+    final s = _seams;
+    return s == null ? t : s.toRecorded(t, s.indexAt(t));
+  }
+
+  /// Practice score-seconds for the recording position [audioSec], heard in
+  /// the segment being played. Held at the segment's start until a seam's
+  /// seek lands, and never before it (the heard position trails the
+  /// player's by the output delay just after the seek).
+  double _practiceSecForAudioSec(double audioSec) {
+    final recorded = _scoreSecForAudioSec(audioSec);
+    final s = _seams;
+    if (s == null) return recorded;
+    final seg = _seg.clamp(0, s.segments.length - 1);
+    final start = s.segments[seg].practiceStart;
+    if (_seamSeekPending) return start;
+    final t = s.toPractice(recorded, seg);
+    return seg > 0 && t < start ? start : t;
+  }
+
+  /// Where the player should stop for the segment being heard: the
+  /// play-through's end ([endScore], practice seconds; null for the file's
+  /// end) when it falls in this segment, else the segment's seam. Sets
+  /// [_clipAtSeam].
+  double? _clipEndFor(double? endScore) {
+    final s = _seams;
+    _clipAtSeam = false;
+    if (s == null) {
+      return endScore == null ? null : _audioSecForScoreSec(endScore);
+    }
+    final seg = _seg.clamp(0, s.segments.length - 1);
+    final inThis =
+        endScore != null && endScore <= s.segments[seg].practiceEnd + 1e-6;
+    if (!inThis && !s.isLast(seg)) {
+      _clipAtSeam = true;
+      return _audioSecForScoreSec(s.recordedEnd(seg));
+    }
+    return endScore == null
+        ? null
+        : _audioSecForScoreSec(s.toRecorded(endScore, seg));
+  }
+
+  /// At a seam: on to the next segment, by a seek back in the recording.
+  /// The seam a looping selection has: [_seekClipped] seeks a fresh item
+  /// where the player has stopped at its end (CLAUDE.md, audio traps 3 and
+  /// 5), and moves the clip on to the next seam or the play-through's end.
+  void _crossSeam(int generation) {
+    final s = _seams;
+    if (s == null || s.isLast(_seg)) {
+      endReached();
+      return;
+    }
+    _seg++;
+    _seamSeekPending = true;
+    // Any count-in is long over: what is heard now is the anchor curve's.
+    _leadIn = null;
+    final seek =
+        _seekClipped(_audioSecForScoreSec(s.segments[_seg].recordedStart));
+    unawaited(seek.done.then((_) {
+      if (generation != _playGeneration ||
+          playbackState != PlaybackState.playing) {
+        return;
+      }
+      _seamSeekPending = false;
+      unawaited(_player.play());
+    }));
+  }
 
   static double _wallNow() => DateTime.now().microsecondsSinceEpoch / 1e6;
 
@@ -865,7 +1026,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
             (lead.entryAudioSec - v) * lead.scorePerAudio;
       }
     }
-    return _scoreSecForAudioSec(_heardAudioSec());
+    return _practiceSecForAudioSec(_heardAudioSec());
   }
 
   @override
@@ -874,13 +1035,15 @@ class MediaPlaybackService extends PlaybackServiceBase {
     _leadInTimer = null;
     _leadInEndsAt = null;
     _lastVirtualAudioSec = double.negativeInfinity;
+    _seamSeekPending = false;
+    _seg = _seams?.indexAt(startOffsetSeconds) ?? 0;
     _leadIn = activeCountIn == null
         ? null
         // Counted back from the first note HEARD — the one the alignment
         // actually knows — so a pickup's hidden lead rest is part of the count.
         : recordingLeadIn(
             anchors: _anchors,
-            startScoreSec: countInLandingSeconds,
+            startScoreSec: _toRecorded(countInLandingSeconds),
             countScoreSec:
                 countInSeconds + countInLandingSeconds - startOffsetSeconds,
             fromBeginning: _fromTheTop(startOffsetSeconds),
@@ -921,7 +1084,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
   double? highlightAdvanceSeconds() {
     if (!isAligned) return null;
     final aheadAudioSec = _heardAudioSec() + highlightLeadSeconds;
-    return _scoreSecForAudioSec(aheadAudioSec);
+    return _practiceSecForAudioSec(aheadAudioSec);
   }
 
   /// The real-audio position to start playback from for a [play] that began
@@ -937,7 +1100,8 @@ class MediaPlaybackService extends PlaybackServiceBase {
       seekTargetAudioSec(
         anchors: _anchors,
         isAligned: isAligned,
-        startOffsetSeconds: startOffsetSeconds,
+        // Under reuse, in the recording's pass this practice second is heard in.
+        startOffsetSeconds: _toRecorded(startOffsetSeconds),
         fromTheTop: fromTheTop ?? _fromTheTop(startOffsetSeconds),
         playsIntro: playsIntroWithoutCount,
       );
@@ -999,7 +1163,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
     }
     final audioSec = _seekTargetAudioSec(startOffsetSeconds);
     if (audioSec < _anchors.first.audioSec) return null;
-    return _scoreSecForAudioSec(audioSec + highlightLeadSeconds);
+    return _practiceSecForAudioSec(audioSec + highlightLeadSeconds);
   }
 
   /// Always seeks first — the one player is reused for every play-through,
@@ -1120,7 +1284,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
   ({Future<void> done, bool reclipped}) _seekClipped(double audioSec) {
     final target = Duration(microseconds: (audioSec * 1e6).round());
     final endScore = isAligned ? selectionEndSeconds : null;
-    final end = endScore == null ? null : _audioSecForScoreSec(endScore);
+    final end = isAligned ? _clipEndFor(endScore) : null;
     if (end == _clipEndAudioSec ||
         (_sourceAsset == null && _sourceFile == null)) {
       // Stopped at the end (a loop going round, Play after a stop at the
@@ -1157,6 +1321,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
     _leadInTimer = null;
     _leadInEndsAt = null;
     _seekPending = false;
+    _seamSeekPending = false;
     _player.pause();
     if (_tracing) {
       _tracing = false;

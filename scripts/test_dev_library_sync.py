@@ -226,7 +226,8 @@ class SyncTest(unittest.TestCase):
         a.write("scanned_pieces/tune_1.musicxml", "<v1/>")
         a.set_title("tune_1", "Tune")
         planned = dict(row("m1"), contentStartSeconds=3.0,
-                       playingPlan={"repeatTimes": {"16": 6}})
+                       playingPlan={"repeatTimes": {"16": 1},
+                                    "practiceTimes": {"16": 2}})
         a.set_pref("pieceMedia.tune_1", json.dumps([planned]))
         self.sync(a)
         self.sync(b)

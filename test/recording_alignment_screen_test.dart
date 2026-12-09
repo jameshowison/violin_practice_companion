@@ -5,8 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:musicxml_tools/musicxml_tools.dart';
 import 'package:violin_practice_companion/models/piece_media.dart';
-import 'package:violin_practice_companion/screens/recording_trimmer_screen.dart';
+import 'package:violin_practice_companion/screens/recording_alignment_screen.dart';
 import 'package:violin_practice_companion/services/media_transport.dart';
 import 'package:violin_practice_companion/services/providers.dart';
 import 'package:violin_practice_companion/services/recording_loudness.dart';
@@ -64,15 +65,28 @@ class _FakeTransport implements MediaTransport {
 class _FakeActions extends MediaActions {
   _FakeActions(super.ref);
   final calls = <({double? start, double? end})>[];
+  final plans = <PlayingPlan?>[];
+
+  /// The medium each setter was given, in order.
+  final given = <PieceMedia>[];
 
   @override
   Future<void> setContentWindow(String pieceId, PieceMedia media,
       {double? startSeconds, double? endSeconds}) async {
+    given.add(media);
     calls.add((start: startSeconds, end: endSeconds));
+  }
+
+  @override
+  Future<void> setPlayingPlan(
+      String pieceId, PieceMedia media, PlayingPlan? plan) async {
+    given.add(media);
+    plans.add(plan);
   }
 }
 
-PieceMedia _media({double? start, double? end}) => PieceMedia(
+PieceMedia _media({double? start, double? end, PlayingPlan? plan}) =>
+    PieceMedia(
       id: 'imp1',
       label: 'Teacher',
       kind: MediaKind.imported,
@@ -81,6 +95,7 @@ PieceMedia _media({double? start, double? end}) => PieceMedia(
       analysis: const MediaRef.appFile('media/p/imp1/a.m4a'),
       contentStartSeconds: start,
       contentEndSeconds: end,
+      playingPlan: plan,
     );
 
 final _envelope = LoudnessEnvelope(
@@ -96,13 +111,48 @@ double _secondsOf(WidgetTester tester, String key) {
   return int.parse(parts[0]) * 60 + double.parse(parts[1]);
 }
 
+NoteEvent _whole() => const NoteEvent(
+      pitch: 'A4',
+      midiNumber: 69,
+      octave: 4,
+      noteValue: NoteValue.whole,
+      dotted: false,
+      isRest: false,
+    );
+
+ParsedPiece _piece(List<Measure> measures) => ParsedPiece(
+      keySignature: 'C',
+      keyFifths: 0,
+      keyMode: KeyMode.major,
+      beatsPerMeasure: 4,
+      measures: measures,
+    );
+
+/// A round written to play twice (one :| at bar 4), as I Love The
+/// Mountains is (16 bars there).
+ParsedPiece _round() => _piece([
+      for (var b = 1; b <= 4; b++)
+        Measure(number: b, notes: [_whole()], repeatEnd: b == 4),
+    ]);
+
+/// `|: 1 2 [1 3 :| [2 4` then 5.
+ParsedPiece _endings() => _piece([
+      Measure(number: 1, notes: [_whole()], repeatStart: true),
+      Measure(number: 2, notes: [_whole()]),
+      Measure(number: 3, notes: [_whole()], endings: {1}, repeatEnd: true),
+      Measure(number: 4, notes: [_whole()], endings: {2}),
+      Measure(number: 5, notes: [_whole()]),
+    ]);
+
 void main() {
   late _FakeTransport transport;
   _FakeActions? actions;
-  bool? popped;
+  AlignmentOutcome? popped;
 
   Future<void> open(WidgetTester tester,
-      {PieceMedia? media, TargetPlatform platform = TargetPlatform.iOS}) async {
+      {PieceMedia? media,
+      ParsedPiece? piece,
+      TargetPlatform platform = TargetPlatform.iOS}) async {
     tester.view.physicalSize = const Size(750, 1334); // iPhone SE, 2x
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -120,11 +170,13 @@ void main() {
             body: Center(
               child: ElevatedButton(
                 onPressed: () async {
-                  popped = await Navigator.of(context).push<bool>(
+                  popped = await Navigator.of(context)
+                      .push<AlignmentOutcome>(
                     MaterialPageRoute(
-                      builder: (_) => RecordingTrimmerScreen(
+                      builder: (_) => RecordingAlignmentScreen(
                         pieceId: 'p',
                         media: media ?? _media(),
+                        piece: piece,
                         loadEnvelope: (_) async => _envelope,
                         openTransport: (_) async => transport,
                       ),
@@ -235,17 +287,18 @@ void main() {
     await settle(tester);
   });
 
-  testWidgets('Done saves the window through setContentWindow and pops true',
+  testWidgets('Realign saves the window through setContentWindow',
       (tester) async {
     await open(tester, media: _media(end: 50));
     await tester.tap(find.byKey(const Key('trim_nudge_start_1.0')));
     await tester.tap(find.byKey(const Key('trim_nudge_start_1.0')));
     await tester.tap(find.byKey(const Key('trim_nudge_end_0.1')));
     await tester.pump();
-    await tester.tap(find.text('Done'));
+    await tester.tap(find.text('Realign'));
     await tester.pumpAndSettle();
     expect(actions!.calls, [(start: 2.0, end: 50.1)]);
-    expect(popped, isTrue);
+    expect(actions!.plans, isEmpty);
+    expect(popped, AlignmentOutcome.saved);
   });
 
   testWidgets('Reset to whole recording clears both ends', (tester) async {
@@ -254,38 +307,39 @@ void main() {
     await tester.pump();
     expect(_secondsOf(tester, 'trim_start_value'), 0);
     expect(_secondsOf(tester, 'trim_end_value'), 60);
-    await tester.tap(find.byKey(const Key('trim_save')));
+    await tester.tap(find.byKey(const Key('align_realign')));
     await tester.pumpAndSettle();
     expect(actions!.calls, [(start: null, end: null)]);
-    expect(popped, isTrue);
+    expect(popped, AlignmentOutcome.saved);
   });
 
-  testWidgets('nothing changed: no save, pops false', (tester) async {
+  testWidgets('nothing changed: no save, a realign as it stands',
+      (tester) async {
     await open(tester, media: _media(start: 5, end: 40));
-    await tester.tap(find.byKey(const Key('trim_save')));
+    await tester.tap(find.byKey(const Key('align_realign')));
     await tester.pumpAndSettle();
     expect(actions?.calls ?? const [], isEmpty);
-    expect(popped, isFalse);
+    expect(popped, AlignmentOutcome.realignAsIs);
   });
 
-  testWidgets('iOS: Cancel and Done as text', (tester) async {
+  testWidgets('iOS: Cancel and Realign as text', (tester) async {
     await open(tester);
     expect(find.text('Cancel'), findsOneWidget);
-    expect(find.text('Done'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('trim_cancel')));
+    expect(find.text('Realign'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('align_cancel')));
     await tester.pumpAndSettle();
-    expect(popped, isFalse);
+    expect(popped, isNull);
   });
 
-  testWidgets('Android: a close button and Save, same controls',
+  testWidgets('Android: a close button and Realign, same controls',
       (tester) async {
     await open(tester, platform: TargetPlatform.android);
     expect(tester.takeException(), isNull);
     expect(find.byIcon(Icons.close), findsOneWidget);
-    expect(find.text('Save'), findsOneWidget);
+    expect(find.text('Realign'), findsOneWidget);
     await tester.tap(find.byKey(const Key('trim_nudge_start_1.0')));
     await tester.pump();
-    await tester.tap(find.text('Save'));
+    await tester.tap(find.text('Realign'));
     await tester.pumpAndSettle();
     expect(actions!.calls, [(start: 1.0, end: null)]);
   });
@@ -303,5 +357,122 @@ void main() {
     await tester.pump();
     expect(transport.pauses, greaterThan(0));
     await settle(tester);
+  });
+
+  group('what the recording plays, and practice', () {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      testWidgets('${platform.name}: recorded once, practised twice as the '
+          'score does (preselected), saved with the window', (tester) async {
+        await open(tester, piece: _round(), platform: platform);
+        expect(tester.takeException(), isNull);
+        // The strip and its tabs stay near the top of an iPhone SE.
+        expect(tester.getRect(find.byKey(const Key('trim_strip'))).bottom,
+            lessThan(667 / 2));
+        expect(find.byKey(const Key('align_reuse_line')), findsNothing);
+
+        await tester.ensureVisible(find.byKey(const Key('repeat_4_minus')));
+        await tester.tap(find.byKey(const Key('repeat_4_minus')));
+        await tester.pump();
+        expect(tester.widget<Text>(find.byKey(const Key('repeat_4_times'))).data,
+            '1×');
+        expect(
+            tester.widget<Text>(find.byKey(const Key('align_reuse_line'))).data,
+            'The score plays bars 1–4 2×. When practising:');
+        expect(find.text('Play this recording 2×, as the score does'),
+            findsOneWidget);
+        final group = tester.widget<RadioGroup<bool>>(
+            find.byType(RadioGroup<bool>));
+        expect(group.groupValue, isTrue);
+
+        await tester.ensureVisible(find.byKey(const Key('trim_nudge_end_-1.0')));
+        await tester.tap(find.byKey(const Key('trim_nudge_end_-1.0')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('align_realign')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        const plan =
+            PlayingPlan(repeatTimes: {4: 1}, practiceTimes: {4: 2});
+        expect(actions!.plans, [plan]);
+        expect(actions!.calls, [(start: null, end: 59.0)]);
+        // The window is set on the medium that already carries the plan.
+        expect(actions!.given.last.playingPlan, plan);
+        expect(popped, AlignmentOutcome.saved);
+      });
+    }
+
+    testWidgets('"as recorded" stores no practice count', (tester) async {
+      await open(tester, piece: _round());
+      await tester.ensureVisible(find.byKey(const Key('repeat_4_minus')));
+      await tester.tap(find.byKey(const Key('repeat_4_minus')));
+      await tester.pump();
+      await tester.ensureVisible(find.byKey(const Key('align_reuse_recorded')));
+      await tester.tap(find.byKey(const Key('align_reuse_recorded')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('align_realign')));
+      await tester.pumpAndSettle();
+      expect(actions!.plans, [const PlayingPlan(repeatTimes: {4: 1})]);
+    });
+
+    testWidgets('a stored "as recorded" opens as it was', (tester) async {
+      await open(tester,
+          piece: _round(),
+          media: _media(plan: const PlayingPlan(repeatTimes: {4: 1})));
+      final group =
+          tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>));
+      expect(group.groupValue, isFalse);
+      await tester.tap(find.byKey(const Key('align_realign')));
+      await tester.pumpAndSettle();
+      expect(popped, AlignmentOutcome.realignAsIs);
+    });
+
+    testWidgets('played more times than written: no practice choice',
+        (tester) async {
+      await open(tester,
+          piece: _round(),
+          media: _media(plan: const PlayingPlan(repeatTimes: {4: 6})));
+      expect(tester.widget<Text>(find.byKey(const Key('repeat_4_times'))).data,
+          '6×');
+      expect(find.byKey(const Key('align_reuse_line')), findsNothing);
+      expect(find.byType(RadioGroup<bool>), findsNothing);
+    });
+
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      testWidgets('${platform.name}: endings recorded once are refused',
+          (tester) async {
+        await open(tester, piece: _endings(), platform: platform);
+        await tester.ensureVisible(find.byKey(const Key('repeat_3_minus')));
+        await tester.tap(find.byKey(const Key('repeat_3_minus')));
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        expect(find.byType(RadioGroup<bool>), findsNothing);
+        expect(
+            tester
+                .widget<Text>(find.byKey(const Key('align_reuse_refused_3')))
+                .data,
+            "This recording doesn't play the first ending of bars 1–3, so it "
+            "can't be repeated.");
+        await tester.tap(find.byKey(const Key('align_realign')));
+        await tester.pumpAndSettle();
+        expect(actions!.plans, [const PlayingPlan(repeatTimes: {3: 1})]);
+      });
+    }
+
+    testWidgets('a bundled track: just the explanation and Realign',
+        (tester) async {
+      await open(tester,
+          piece: _round(),
+          media: const PieceMedia(
+            id: 'bundled',
+            label: 'Backing',
+            kind: MediaKind.bundled,
+            alignmentKey: 'bundled',
+            audio: MediaRef.asset('assets/x.mp3'),
+          ));
+      expect(find.byKey(const Key('trim_strip')), findsNothing);
+      expect(find.byKey(const Key('repeat_4_minus')), findsNothing);
+      await tester.tap(find.byKey(const Key('align_realign')));
+      await tester.pumpAndSettle();
+      expect(popped, AlignmentOutcome.realignAsIs);
+    });
   });
 }
