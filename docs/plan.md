@@ -1407,3 +1407,68 @@ plain and git runs on the Mac.
   then a dry run on each says `0 taken`.
 - Timed on PaperT over Wi-Fi: nothing changed (target a few seconds), and
   one edited score (target well under 30 s, against about 2½ min today).
+
+---
+
+## 10. Recordings that don't match the score's length (decided 2026-12-09)
+
+The trigger: a YouTube recording of the round *I Love The Mountains* plays
+the 16-bar tune about six times (129 s), while the score plays it twice
+(one `:|`). The aligner guesses its starting tempo from the score's length
+against the recording's, so it came out about a third too slow, and the
+alignment was useless. Two studies looked at it: trimming interfaces (five
+options, mocked up), and repeat-aware alignment.
+
+### 10.1 Building
+
+- **A playing plan per recording.** How many times each repeat is played
+  (1 skips it, 2 as written, more adds passes), on `PieceMedia` beside the
+  content window, since one score serves several recordings. The aligner's
+  reference and tempo guess and the playback cursor all follow it; the
+  cursor goes round the written bars once per pass. MusicXML's
+  `<repeat times="N"/>` is honoured as the score's default. Changing the
+  plan realigns. First UI: a stepper per repeat in the realign dialog.
+  Branch `playing-plan`.
+- **A trimmer (Option 2, straightforward).** The bracket over a loudness
+  strip of the whole recording, in the style of the Photos trimmer: drag
+  either edge and it seeks there and plays, with the video frame following
+  where there is one. It sets the content window, which the aligner already
+  takes as a hint. The aligner copes with talk and silence at either end,
+  so the trimmer is mostly for cutting a long intro or outro. It replaces
+  the realign dialog's two number fields.
+
+### 10.2 Considered, on hold if needed
+
+None of these is wanted until a real recording needs it.
+
+- **Pass tiles (Option 3).** Find the length of one pass from the audio's
+  self-similarity, show the recording as tiles for passes 1…N, and offer
+  "use passes 1–2" (the score's length) in one tap.
+- **A magnifier and slow scrubbing for the trimmer.** A loupe of about 8 s
+  above the finger, and sliding down to scrub at ½ or ¼ speed, as the iOS
+  scrubber does. It needs a looser seek in both native players, which today
+  only seek to an exact time.
+- **The other trimmer designs:** mark start and end while it plays (Option
+  1); drag the score's bars along the recording and stretch them to its
+  tempo (Option 4); a waveform scrolled under a fixed line at three zoom
+  levels (Option 5).
+- **Suggesting a pass count.** Warn when a recording's length doesn't fit
+  the score's, and pre-fill the count from the audio's repeat period, checked
+  by aligning nearby counts on coarser frames. Compare candidates by the full
+  path cost: the average cost leaves out the step and skip penalties, so a
+  degenerate path can win.
+- **A skipped-repeat check.** After aligning, a pass through a repeated
+  section at about twice or half the tempo around it suggests the recording
+  skipped or added that repeat; ask before realigning with the count changed.
+  Teacher recordings usually play the repeats as written, or skip one when
+  hurried, so this would be the case to handle first.
+- **Whether a D.C. or D.S. is taken**, per recording.
+- **An aligner that jumps back at repeats (JumpDTW, Fremerey et al., ISMIR
+  2010).** Only at marked section ends, or a tune whose lines share chords
+  slips by a line. It barely helps a round, where overlapping voices make
+  every line sound alike.
+- **Rounds as rounds:** counting the voices as they enter, or following one
+  voice through the others. Unlikely ever to be built.
+
+Out of scope: sections played out of order, partial passes, and a change of
+key between passes.
