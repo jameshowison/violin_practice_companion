@@ -423,6 +423,13 @@ Wi-Fi. Full description in the README, "Dev library". What an agent needs to kno
   The plugins' own scratch copies (picker, cropper, scanner) are deleted once
   read, and `StorageCleanup` sweeps leftovers over a day old at launch, so
   don't expect to find any in `tmp/`.
+- **Adding a YouTube recording to a piece:** `bash scripts/add_youtube_media.sh
+  "<title or id>" <url> [label]` (`--video` keeps the picture, `--trim
+  0:04-2:13` keeps a stretch, `--transpose auto` shifts it into the score's
+  key, which it checks and warns about: the aligner can't follow a recording
+  in another key). It installs yt-dlp if missing, downloads into the library
+  (never this repo), adds the `pieceMedia` row, and commits there; then sync
+  the device.
 - **Exercises never sync** (plan.md Phase 5): everything of a piece whose
   score carries the exercise recipe is left out of the device's commit, in
   Python only. The sync prints "N exercise items left out".
