@@ -1421,21 +1421,54 @@ options, mocked up), and repeat-aware alignment.
 
 ### 10.1 Building
 
-- **A playing plan per recording.** How many times each repeat is played
-  (1 skips it, 2 as written, more adds passes), on `PieceMedia` beside the
-  content window, since one score serves several recordings. The aligner's
-  reference and tempo guess and the playback cursor all follow it; the
-  cursor goes round the written bars once per pass. MusicXML's
-  `<repeat times="N"/>` is honoured as the score's default. Changing the
-  plan realigns. First UI: a stepper per repeat in the realign dialog.
-  Branch `playing-plan`.
-- **A trimmer (Option 2, straightforward).** The bracket over a loudness
-  strip of the whole recording, in the style of the Photos trimmer: drag
-  either edge and it seeks there and plays, with the video frame following
-  where there is one. It sets the content window, which the aligner already
-  takes as a hint. The aligner copes with talk and silence at either end,
-  so the trimmer is mostly for cutting a long intro or outro. It replaces
-  the realign dialog's two number fields.
+Built on branch `repeats-and-trim` (2026-12-09):
+
+- **A playing plan per recording** (`PlayingPlan` on `PieceMedia`): how many
+  times the recording plays each repeat (1 skips it, 2 as written, more adds
+  passes), plus a whole-piece count for scores with no repeat. The aligner
+  and its tempo guess follow it. MusicXML's `<repeat times="N"/>` is read as
+  the score's default. Changing the plan realigns.
+- **A trimmer** in the style of the Photos trimmer: a bracket over a loudness
+  strip, grab tabs below the strip and the time readout above it, so the
+  finger covers nothing; dragging an edge seeks there and plays. It sets the
+  content window.
+
+Measured on I Love The Mountains (129 s, the tune about six times): trimmed
+to its first two passes it aligns cleanly (32 bars at a steady 1.2 s each).
+The whole recording with "repeat 6×" gets the tempo right but slips about
+two lines in the thick middle of the round, where every line has the same
+chords. Rounds stay on hold (§10.2).
+
+Next (decided 2026-12-09):
+
+- **One alignment screen.** The trimmer replaces the realign dialog: the
+  bracket, then what the recording plays ("Bars 1–16: 1×"), then Realign.
+  The tune icon opens it; the separate Trim icon goes.
+- **Practice follows the score; a recording's pass is reused.** When the
+  recording plays a repeat fewer times than the score, the screen adds:
+  "The score plays these bars 2×. When practising: play this recording 2×,
+  as the score does (preselected) / play it as recorded." It is set there
+  only: no option in the tray, nothing else in playback changes for the
+  user. The plan keeps two counts per repeat: what the recording holds
+  (all the aligner uses) and what practice plays. When the recording plays
+  more than the score, practice follows the recording.
+- **How playback does it.** The cursor follows the practice order (for
+  reuse, the score as written). Each bar of it maps to the recording's pass
+  of that bar: the k-th time through to the recording's k-th pass, or its
+  last if it has fewer. Where the map jumps back (at the `:|`), the player
+  seeks, the same seam as a looping selection (AirPlay's fresh-item restart
+  included). A short gap there is accepted; an upbeat before the `:|` may
+  be clipped until note-level lead-ins (§1.3).
+- **Reuse is offered only when every bar practice needs is in the
+  recording.** A recording that plays a repeat with endings once holds only
+  the last ending, so there is no first ending to replay; the screen says so.
+  The same rule covers D.C. and D.S.
+- **Checks:** mapping tests (one pass played twice; a skipped repeat in a
+  piece with two; missing endings refused; 6 recorded against 2 written, no
+  reuse); the seam on a fake clock; I Love The Mountains at 0–21.6 s,
+  recorded 1×, practised 2×, on the iPhone SE simulator; then several loops
+  round the seam over AirPlay on Jamz, since a stall shows only after a few
+  passes.
 
 ### 10.2 Considered, on hold if needed
 
