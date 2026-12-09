@@ -22,6 +22,7 @@ export 'src/services/lyric_aligner.dart';
 export 'src/services/lyric_ocr_cleanup.dart';
 export 'src/services/scanned_chords.dart';
 export 'src/services/scanned_lyrics.dart';
+export 'src/services/staff_splitter.dart';
 export 'src/services/lyric_xml_injector.dart';
 export 'src/services/measure_xml_editor.dart';
 export 'src/services/meter_repair.dart';

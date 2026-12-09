@@ -34,6 +34,9 @@ import '../widgets/incoming_share_handler.dart' show appNavigatorKey;
 /// original around the crop, as on a device, where it is often above the
 /// crop: a dev-library scan's `page_1_original.jpg` beside its
 /// `page_1_crop.jpg`. Without one, the crop stands in for it.
+///
+/// `parts` (optional): `all` saves every part of joined staves as a piece,
+/// as choosing so after a scan does; otherwise the top part alone is kept.
 void registerScanFiles(ProviderContainer container) {
   var running = false;
   registerMarionetteExtension(
@@ -49,9 +52,11 @@ void registerScanFiles(ProviderContainer container) {
           .toList();
       if (paths.isEmpty) return const MarionetteExtensionResult.error(0, 'no paths');
       final originals = (params['originals'] ?? '').split(',').map((p) => p.trim()).toList();
+      final allParts = params['parts'] == 'all';
       if (running) return const MarionetteExtensionResult.error(0, 'already running');
       running = true;
-      _scanFiles(container, paths, originals).whenComplete(() => running = false);
+      _scanFiles(container, paths, originals, allParts: allParts)
+          .whenComplete(() => running = false);
       return MarionetteExtensionResult.success({'started': paths.length});
     },
   );
@@ -83,8 +88,8 @@ void registerScanFiles(ProviderContainer container) {
   );
 }
 
-Future<void> _scanFiles(
-    ProviderContainer c, List<String> paths, List<String> originals) async {
+Future<void> _scanFiles(ProviderContainer c, List<String> paths, List<String> originals,
+    {bool allParts = false}) async {
   final omr = OmrService();
   final sw = Stopwatch()..start();
   for (final (i, path) in paths.indexed) {
@@ -96,7 +101,7 @@ Future<void> _scanFiles(
       final original =
           originalPath.isEmpty ? null : await File(originalPath).readAsBytes();
       final result = await omr.recognise(pages, firstOriginal: original);
-      final (:piece, :musicXml) = await saveScan(
+      final (:piece, :musicXml, :others) = await saveScan(
         c.read(pieceRepositoryProvider),
         c.read(scanSourceStoreProvider),
         result,
@@ -106,6 +111,7 @@ Future<void> _scanFiles(
         ],
         source: OmrImageSource.file,
         pdfs: isPdf ? [bytes] : const [],
+        keepOtherParts: allParts,
       );
       c.invalidate(piecesProvider);
       final parsed = MusicXmlParser().parse(musicXml);
@@ -115,7 +121,9 @@ Future<void> _scanFiles(
             if (m.notes[i].chordSymbol case final s?) '${m.number}:$s@$i',
       ];
       debugPrint('[scan-files] ${path.split('/').last} → "${piece.title}" (${piece.id}): '
-          '${parsed.measures.length} bars, ${chords.length} chords ${chords.join(' ')}');
+          '${parsed.measures.length} bars, ${chords.length} chords ${chords.join(' ')}'
+          '${result.otherParts.isEmpty ? '' : ', ${result.otherParts.length + 1} parts'}'
+          '${others.isEmpty ? '' : ', also saved ${[for (final o in others) '"${o.title}" (${o.id})'].join(', ')}'}');
       _open(c, piece);
     } catch (e) {
       debugPrint('[scan-files] ${path.split('/').last} FAILED: $e');

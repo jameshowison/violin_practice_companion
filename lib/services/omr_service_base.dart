@@ -38,11 +38,22 @@ class ScanSourcePage {
 /// the lyrics editor's text with one line per printed system (plan.md §8,
 /// Phase 4); empty when the page has none. They are not in [musicXml].
 class OmrScanResult {
+  /// The piece: the top staff, if the page had staves joined into systems.
   final String musicXml;
   final String title;
   final List<String> lyrics;
+
+  /// The other staves of joined systems (a second violin under a bracket),
+  /// each a single-staff score like [musicXml], top to bottom. Empty for a
+  /// page of single staves. The person scanning chooses whether each becomes
+  /// a piece of its own ([saveScan]'s `keepOtherParts`).
+  final List<String> otherParts;
+
   const OmrScanResult(
-      {required this.musicXml, required this.title, this.lyrics = const []});
+      {required this.musicXml,
+      required this.title,
+      this.lyrics = const [],
+      this.otherParts = const []});
 }
 
 /// Scans one or more pages of printed sheet music and recognises them as a

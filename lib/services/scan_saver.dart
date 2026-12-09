@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:musicxml_tools/musicxml_tools.dart' show ScannedLyrics;
+import 'package:xml/xml.dart';
 
 import '../models/piece.dart';
 import 'omr_service.dart';
@@ -14,13 +15,18 @@ import 'scan_source_store.dart';
 /// [pdfs] they were rendered from) are kept for diagnosis. Returns the
 /// piece and the score as saved. The scan screen and the debug
 /// `scanFiles` extension both save through here.
-Future<({Piece piece, String musicXml})> saveScan(
+///
+/// With [keepOtherParts], each of the result's [OmrScanResult.otherParts] is
+/// saved too, as a piece of its own titled "<title> (part 2)" and on, with
+/// the same scan sources; they are [others]. Lyrics go with the first only.
+Future<({Piece piece, String musicXml, List<Piece> others})> saveScan(
   PieceRepository repo,
   ScanSourceStore store,
   OmrScanResult result, {
   List<ScanSourcePage>? sources,
   required OmrImageSource source,
   List<Uint8List> pdfs = const [],
+  bool keepOtherParts = false,
 }) async {
   var musicXml = result.musicXml;
   if (result.lyrics.isNotEmpty) {
@@ -31,11 +37,34 @@ Future<({Piece piece, String musicXml})> saveScan(
     }
   }
   final piece = await repo.savePiece(result.title, musicXml);
+  final others = [
+    if (keepOtherParts)
+      for (final (i, part) in result.otherParts.indexed)
+        await _savePart(repo, '${result.title} (part ${i + 2})', part),
+  ];
   // Best-effort: losing the diagnostics must never lose the piece.
   if (sources != null) {
-    try {
-      await store.save(piece.id, sources, source: source, pdfs: pdfs);
-    } catch (_) {}
+    for (final p in [piece, ...others]) {
+      try {
+        await store.save(p.id, sources, source: source, pdfs: pdfs);
+      } catch (_) {}
+    }
   }
-  return (piece: piece, musicXml: musicXml);
+  return (piece: piece, musicXml: musicXml, others: others);
+}
+
+/// Saves [xml] as a piece titled [title], its own `<work-title>` (which the
+/// library falls back on for a lost title) renamed to match.
+Future<Piece> _savePart(PieceRepository repo, String title, String xml) {
+  try {
+    final doc = XmlDocument.parse(xml);
+    final workTitle = doc.findAllElements('work-title').firstOrNull;
+    if (workTitle != null) {
+      workTitle.innerText = title;
+      xml = doc.toXmlString();
+    }
+  } on XmlException {
+    // Saved as it is: the title index still names it.
+  }
+  return repo.savePiece(title, xml);
 }

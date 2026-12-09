@@ -104,19 +104,29 @@ class OmrService implements OmrServiceBase {
     // are marked first and sized to their bars after (BarRestRepair). Then,
     // against those meters, drop the triplets it made out of fingerings
     // (TupletRepair).
-    final repaired = TupletRepair.repair(BarRestRepair.fit(
-        MeterRepair.repair(BarRestRepair.mark(recognised.musicXml))));
+    //
+    // Staves joined on the page come back as one score on several staves;
+    // the app follows one line, so they are split first, one score per
+    // staff (StaffSplitter), and each is repaired as a score of its own.
+    String repair(String xml) => TupletRepair.repair(
+        BarRestRepair.fit(MeterRepair.repair(BarRestRepair.mark(xml))));
+    final parts = [for (final p in StaffSplitter.split(recognised.musicXml)) repair(p)];
 
     // The chord names printed over the staves, written in as the piece's
     // own chords. Never fails the scan.
     onProgress?.call(OmrScanStage.readingChords);
-    final withChords = await ChordReader.read(croppedPages, recognised.staves, repaired);
+    final withChords = await ChordReader.read(croppedPages, recognised.staves, parts.first);
+    final otherParts = [
+      for (final p in parts.skip(1))
+        await ChordReader.read(croppedPages, recognised.staves, p),
+    ];
 
     // The words under the staves homr read, one line per printed system,
     // for the lyrics editor to open on. Never fails the scan.
     onProgress?.call(OmrScanStage.readingLyrics);
     final lyrics = await LyricReader.read(croppedPages, recognised.staves);
-    return OmrScanResult(musicXml: withChords, title: title, lyrics: lyrics);
+    return OmrScanResult(
+        musicXml: withChords, title: title, lyrics: lyrics, otherParts: otherParts);
   }
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

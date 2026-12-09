@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/omr_service.dart';
 import '../services/providers.dart';
 import '../services/scan_saver.dart';
+import '../ui/adaptive/adaptive.dart';
 import 'lyrics_editor_screen.dart';
 import 'piece_detail_screen.dart';
 
@@ -60,15 +61,23 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         return;
       }
 
+      // Joined staves (a second violin under a bracket): keep the top part
+      // only, or save each part as a piece, e.g. for two children playing
+      // the two parts. Dismissing the question keeps the top part.
+      final keepOtherParts = result.otherParts.isNotEmpty &&
+          await askKeepOtherParts(context, result.otherParts.length + 1);
+      if (!mounted) return;
+
       // The editor opens on verse 1 of any lyrics read, to tidy them (plan.md
       // §8, Phase 4.7).
-      final (:piece, :musicXml) = await saveScan(
+      final (:piece, :musicXml, others: _) = await saveScan(
         ref.read(pieceRepositoryProvider),
         ref.read(scanSourceStoreProvider),
         result,
         sources: sources,
         source: source,
         pdfs: pdfs,
+        keepOtherParts: keepOtherParts,
       );
       ref.invalidate(piecesProvider);
 
@@ -190,4 +199,32 @@ class _NaturalAccidentalHint extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Whether to save every part of a page of [parts] joined staves as a
+/// piece of its own, rather than the top one alone. Dismissed, the top one.
+Future<bool> askKeepOtherParts(BuildContext context, int parts) async {
+  final choice = await showAppActionSheet<bool>(
+    context,
+    title: parts == 2
+        ? 'This music has two parts, on joined staves.'
+        : 'This music has $parts parts, on joined staves.',
+    actions: [
+      const AppSheetAction(
+        key: ValueKey('scan_parts_top_only'),
+        value: false,
+        label: 'Keep the top part only',
+        icon: Icons.looks_one_outlined,
+      ),
+      AppSheetAction(
+        key: const ValueKey('scan_parts_each'),
+        value: true,
+        label: parts == 2
+            ? 'Save both, as two pieces'
+            : 'Save all $parts, as separate pieces',
+        icon: Icons.library_add_outlined,
+      ),
+    ],
+  );
+  return choice ?? false;
 }
