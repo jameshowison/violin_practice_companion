@@ -379,31 +379,39 @@ AirDrop can't be driven on a simulator, but the import path can:
 ## Dev library (shared pieces and media across dev devices)
 
 `bash scripts/sync_dev_library.sh <device>` syncs the private sibling repo
-`../violin_dev_library` with a simulator or physical device, over the cable. Full
-description in the README, "Dev library". What an agent needs to know:
+`../violin_dev_library` with a simulator or physical device, over the cable or
+Wi-Fi. Full description in the README, "Dev library". What an agent needs to know:
 
-- **Pull then push, three-way.** `pull_dev_library.sh` (Python) takes device
-  changes into the library; `push_dev_library.sh` stages the library in
-  `Documents/dev_library/`; the app merges it at launch (deleting the
-  staging once a merge has no conflicts)
-  (`lib/services/dev_library_io.dart`, via `devLibraryProvider`, awaited by
-  `piecesProvider` and `libraryProvider`) and records its base in the
-  `devLibrary.base` pref. The fingerprints in the Dart and Python halves must
-  stay identical — `test/dev_library_test.dart` pins both.
+- **Git on the Mac, a changeset on the device.** `scripts/dev_library_sync.py`
+  keeps a branch per device (`device/<name>`, what it held at its last sync),
+  copies only changed files off it, commits them there, merges into `main`
+  three-way per file (device wins a conflict), and stages only the
+  difference with a `changes.json`, which the app applies at launch
+  (`DevLibraryApplier` in `lib/services/dev_library_io.dart`, via
+  `devLibraryProvider`, awaited by `piecesProvider` and `libraryProvider`).
+  The app decides nothing; Python alone does (exercises included). Tests:
+  `python3 -m unittest scripts/test_dev_library_sync.py` and
+  `test/dev_library_test.dart`. The library must be on `main` and clean.
+- **Android devices go by a stable name** for their branch and mirror: an
+  emulator's AVD name, or an alias of the hardware serial
+  (`ANDROID_ALIASES` in `scripts/dev_library_android.sh`: `PaperT`), since
+  over Wi-Fi adb's serial is an mDNS name.
+- **Unapplied changes are safe:** if the app hasn't launched since the last
+  sync, the next one sees `changes.json` still staged, starts from what the
+  device still holds, and stages afresh.
 - **Ids are preserved**, so ids the catalog keys on (e.g. an `audioOnly`
   entry in `assets/library/catalog.json`) hold on every synced device.
-- **The push is skipped when the device already matches** (library, device
-  and its base all agree, item by item, as the pull reports): it is the whole
-  library, ~50 s to a phone. `DEV_LIBRARY_FORCE_PUSH=1` sends it anyway.
-- **An iOS device's pull copies only what changed**, like rsync: one
-  `devicectl device info files` listing (size and time per file) against a
-  per-device mirror in `~/Library/Caches/vpc_dev_library/<device>/`. A sync
-  with nothing new takes ~6 s on Jamz (was ~60 s). `DEV_LIBRARY_FULL_PULL=1`
-  clears the mirror and copies everything. Android still pulls one tar.
+- **Only what changed travels, both ways**: one listing per device (size and
+  time per file) against the mirror in
+  `~/Library/Caches/vpc_dev_library/<name>/`; files the last push staged are
+  known by their staged time, not copied back. `DEV_LIBRARY_FULL_PULL=1`
+  clears the mirror and copies everything.
 - **Confirm convergence by the dry run, not by eye:**
-  `bash scripts/pull_dev_library.sh <device> --dry-run` after the app has
-  relaunched should print `0 taken`. The app also logs one `[dev_library] …` line
-  per launch when a library is staged.
+  `bash scripts/sync_dev_library.sh <device> --dry-run` after the app has
+  relaunched should print `0 taken` and `0 item(s) to send`. The app logs one
+  `[dev_library] applied: …` line at the launch that applies a changeset.
+- **A wiped device stops the sync** (synced before, no prefs now);
+  `DEV_LIBRARY_RESET_DEVICE=1` syncs it as a new device.
 - **Don't sync a device someone is editing on** — the sync terminates the app.
   It also kills a `flutter run` on that simulator, then relaunches it itself with
   `dev_run.sh` on `$FLUTTER_FIFO` (default `/tmp/flutter_ctl`, so set it if that
@@ -415,10 +423,9 @@ description in the README, "Dev library". What an agent needs to know:
   The plugins' own scratch copies (picker, cropper, scanner) are deleted once
   read, and `StorageCleanup` sweeps leftovers over a day old at launch, so
   don't expect to find any in `tmp/`.
-- **Exercises never sync** (plan.md Phase 5): every key of a piece whose
-  score carries the exercise recipe is left out both ways, by the same rule
-  in the Dart and Python halves (`test/dev_library_test.dart` runs the
-  Python's against the Dart's). The pull prints "N exercise keys left out".
+- **Exercises never sync** (plan.md Phase 5): everything of a piece whose
+  score carries the exercise recipe is left out of the device's commit, in
+  Python only. The sync prints "N exercise items left out".
 - A device's first sync uploads everything on it; on `dev-ipad`, which holds
   its own copies of tunes under other ids, that means duplicates.
 
@@ -561,7 +568,7 @@ PaperT's standing build is that **profile** build with the tuner recording
 compiled in. The dev library needs it: the sync uses `adb run-as`, which fails
 on a release build, while a profile build is debuggable but still AOT, so
 nearly as fast. It has the same signing key, so it installs over a release build
-without losing data. Then run `bash scripts/sync_dev_library.sh 987800972719184`.
+without losing data. Then run `bash scripts/sync_dev_library.sh PaperT`.
 TCL traps, from setting the tablet up: Developer options isn't under
 Settings ▸ System, so search Settings for "USB debugging". The "currently in
 development mode — touch to close" notification turns developer mode **off** if

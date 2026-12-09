@@ -243,10 +243,11 @@ class StorageCleanup {
     if (!keys.any((k) => k.startsWith('pieceMedia.'))) return;
     final everything = StringBuffer();
     for (final key in keys) {
-      // The dev-library sync's record of every file it has ever seen
-      // (`devLibrary.base`) says nothing about whether a medium still uses
-      // one, and would otherwise keep every orphan on a dev device alive. A
-      // file deleted here is then dropped from the library by the next pull.
+      // The old dev-library sync's record of every file it had seen
+      // (`devLibrary.base`, kept until the first sync in git) says nothing
+      // about whether a medium still uses one, and would otherwise keep every
+      // orphan on a dev device alive. A file deleted here is then dropped
+      // from the library by the next sync.
       if (key.startsWith('devLibrary.')) continue;
       final value = prefs.get(key);
       if (value is String) {

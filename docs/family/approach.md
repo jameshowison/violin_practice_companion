@@ -106,10 +106,9 @@ The `InstrumentProfile` supplies them, so each app gets a vocabulary that fits.
   media beside the score (`services/piece_share_bundle.dart`), so `notes.json`
   rides the same way. It is **opt-in** on share: notes can be personal, and a
   voice note is a child's voice.
-- **Dev library.** The sync must learn the file too. The fingerprints are
-  computed twice, in `lib/services/dev_library_io.dart` and
-  `scripts/pull_dev_library.sh`, and must stay identical
-  (`test/dev_library_test.dart`).
+- **Dev library.** The sync must learn the file too: a new folder goes in
+  `FOLDERS` in `scripts/dev_library_sync.py` and `devLibrarySyncedFolders`
+  in `lib/services/dev_library_io.dart`.
 
 **The hard part is anchors surviving edits.** Bars can be inserted or deleted
 by `measure_xml_editor`, and a rescan can replace the whole score. Two

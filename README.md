@@ -448,7 +448,7 @@ outside testers.)
 **What a tester sees is not your library.** A fresh install has only the bundled
 pieces (`assets/library/catalog.json`). The dev library reaches a device only as
 `Documents/dev_library/`, staged over the cable by `sync_dev_library.sh`, so a
-TestFlight install never merges it. But a TestFlight build installed *over* a dev
+TestFlight install never gets it. But a TestFlight build installed *over* a dev
 build is an update and keeps everything already there. To see the tester's first
 launch: sync the device, delete the app, install from TestFlight — or use a device
 that has never had a dev build. Deleting the last app signed by the development
@@ -554,57 +554,83 @@ older PNGs are converted at launch. Log lines: `[cleanup] …`,
 
 A fresh install starts empty. Rather than re-adding tunes and media by hand, every
 dev device can share one library, kept in a private sibling repo,
-`../violin_dev_library`, and synced **over the cable** — the app has no network
-dependency, and a release build contains none of it:
+`../violin_dev_library`, and synced **over the cable or Wi-Fi** — the app has no
+network dependency of its own, and a release build contains none of it:
 
 ```bash
 bash scripts/sync_dev_library.sh dev-iphone      # simulator
 bash scripts/sync_dev_library.sh "Hazel iPad"    # physical device
-bash scripts/sync_dev_library.sh dev-android     # Android: AVD name or adb serial; leaves the
-                                                 # app stopped (it merges at the next launch)
+bash scripts/sync_dev_library.sh dev-android     # Android: AVD name, adb serial or alias (PaperT)
+bash scripts/sync_dev_library.sh PaperT --dry-run  # what a sync would take and send; changes nothing
 bash scripts/device_install.sh "Hazel iPad"   # install, then sync (always; --no-sync skips)
 bash scripts/dev_run.sh dev-ipad              # sync, then start the dev server (same)
 ```
 
 A sync takes the device's changes into the library (new pieces, edited scores,
-sections, imported media, recorded demos, collections), commits them in the
-library repo, and stages the library back onto the device, which merges it when
-the app next launches. A merge with no conflicts then deletes the staged copy
-(`Documents/dev_library/`), so a dev device doesn't hold the library twice.
-Sync each device in turn and each sees the other's work.
-Pushing the library repo to GitHub is a separate, manual step.
+sections, imported media, recorded demos, collections) and sends the device
+only what it lacks, which the app moves into place when it next launches.
+Sync each device in turn and each sees the other's work. With nothing new on
+either side a sync sends nothing.
+
+**How it works** (`scripts/dev_library_sync.py`; design in `docs/plan.md` §9).
+The library repo has one branch per device, `device/<name>` (`device/PaperT`,
+`device/dev-iphone-se`), holding exactly what that device held at its last
+sync. A sync:
+
+1. lists the device's files (size and time each) and copies only those that
+   changed into a mirror in `~/Library/Caches/vpc_dev_library/<name>/` (a
+   simulator's disk is read in place), plus its prefs;
+2. commits that onto `device/<name>`, the prefs-held items as one small file
+   each under `state/`;
+3. merges it into `main`, per file, against the branch's previous tip:
+   whichever side changed wins, deletions included; if both changed the same
+   file, the device's version wins and the sync says `CONFLICT` (the
+   library's version is the previous commit);
+4. stages the difference in the app's `Documents/dev_library/` with a
+   `changes.json` (files to move in or delete, titles, media rows,
+   settings), which the app applies at launch and then deletes
+   (`lib/services/dev_library_io.dart`);
+5. moves `device/<name>` to `main`.
+
+The branches are ordinary git: `git log device/PaperT` is that device's sync
+history. Push them with the library (`git push --all`) so another Mac can sync
+too; pushing is a separate, manual step. The library must be on `main` with no
+uncommitted changes, or the sync stops before touching anything.
 
 What syncs: everything a user makes, with the same ids on every device — the
 `scanned_pieces/`, `editable_fixtures/`, `section_overrides/`, `media/` and
 `teacher_recordings/`, `scan_sources/`, `abc_sources/`, `source_originals/` (each score as it first
 arrived, before repairs and edits) and `instrument_layers/` (open-string and 4th-finger choices, per
-instrument) folders of the app's Documents, plus the prefs-held titles,
-media rows and library (collections, hidden pieces, renames) in `state.json`.
+instrument) folders of the app's Documents, plus the prefs-held items under the
+library's `state/`: `titles/<pieceId>`, `media/<pieceId>/<mediaId>.json`,
+`display/fretStyle.<pieceId>`, `alignments/<key>` and `pieceLibrary.json`
+(collections, hidden pieces, renames).
 Exercises are the exception: they are app content, made on each device for
-its player's instrument and regenerated from their recipes, so every key of
-one (its score, sections, media, title, settings) is left out both ways, and
-a device's own exercises are never deleted by a sync. The pull says how many
-keys it left out.
-Cached recording alignments travel too (`alignments` in `state.json`): each
-device otherwise keeps whatever alignment its build first computed, forever.
+its player's instrument and regenerated from their recipes, so everything of
+one (its score, sections, media, title, settings) is left out, and a device's
+own exercises are never deleted by a sync. The sync says how many items it
+left out.
+Cached recording alignments travel too: each device otherwise keeps whatever
+alignment its build first computed, forever.
 
 To realign every recording with the current build, run it once on a simulator
 and let the sync carry the result: connect Marionette, call the debug extension
 `realignAll` (optional `pieceId`), wait for `[realign] done` in
 `flutter_run.log`, then `sync_dev_library.sh` that simulator and each device.
-The first time a device's own alignment meets a different one in the library,
-the library's wins.
+The first time a device's own alignment, display setting or collections meet
+different ones in the library, the library's wins.
 
-How it decides: a three-way merge per item, against what that device held at its
-last sync. Whichever side changed since then wins; deletions propagate too. If
-the same item changed on both sides, the device's version wins and the sync says
-`CONFLICT` — the library's version is the previous commit in its git log.
-
-Two cautions. A device's **first** sync contributes everything already on it, so
+Cautions. A device's **first** sync contributes everything already on it, so
 a simulator holding its own copies of tunes (under different ids) will add
-duplicates; delete them in-app and sync again. And the merge only sees what the
-app has written to disk — the sync stops the app first for exactly that reason,
-so don't sync while you're mid-edit on the device.
+duplicates; delete them in-app and sync again. The sync only sees what the app
+has written to disk — it stops the app first for exactly that reason, so don't
+sync while you're mid-edit on the device. A device synced before whose app
+data has gone (a reinstall, a wiped container) makes the sync stop;
+`DEV_LIBRARY_RESET_DEVICE=1` then syncs it as a new device.
+`DEV_LIBRARY_FULL_PULL=1` clears the mirror and copies everything again, for
+the one case a size-and-time listing misses (a file rewritten at the same size
+within the same second).
+
 
 ## Screenshots & UI debugging (iOS Simulator)
 

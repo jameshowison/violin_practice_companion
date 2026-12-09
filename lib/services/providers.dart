@@ -110,15 +110,13 @@ final piecesProvider = FutureProvider<List<Piece>>((ref) async {
 const libraryNormalizedKey = 'library.normalized';
 const libraryNormalizedVersion = 1;
 
-/// Merges a synced dev library (see [DevLibraryIngester]) once per launch,
-/// before the first piece list or library read. A no-op unless
+/// Applies a staged dev-library changeset (see [DevLibraryApplier]) once
+/// per launch, before the first piece list or library read. A no-op unless
 /// `scripts/sync_dev_library.sh` has staged one on this device, and never
-/// fatal: a bad library must not stop the app showing everything else.
+/// fatal: a bad changeset must not stop the app showing everything else.
 final devLibraryProvider = FutureProvider<void>((ref) async {
   try {
-    await LaunchTiming.span('devLibrary ingest',
-        DevLibraryIngester(skipUnchanged: true, deleteStagingWhenSettled: true)
-            .ingest);
+    await LaunchTiming.span('devLibrary apply', DevLibraryApplier().apply);
   } catch (e) {
     // ignore: avoid_print
     print('[dev_library] failed: $e');

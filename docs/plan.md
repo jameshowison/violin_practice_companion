@@ -1144,11 +1144,9 @@ instrument.
   bundled.
 - **Not in the dev library** (decided 2026-12-02): exercises are app
   content, not library content. The sync leaves out every key of a piece
-  whose score carries the recipe (`devLibraryExerciseIds`,
-  `devLibraryKeyBelongsTo`; `exercise_ids`/`belongs_to` in
-  `pull_dev_library.sh`, run against the same files by
-  `test/dev_library_test.dart`), so each device keeps its own and none is
-  deleted by a sync. A rebuild sets the piece's own stored title, not a
+  whose score carries the recipe (`exercise_ids`/`belongs_to` in
+  `scripts/dev_library_sync.py` since §9; Dart and Python before), so each
+  device keeps its own and none is deleted by a sync. A rebuild sets the piece's own stored title, not a
   library rename, which would travel.
 
 **Ties or slurs? (2026-12-02).** `PieceRepository.repair` used to turn
@@ -1262,7 +1260,30 @@ numbers. The work is in homr_flutter: tag it and bump the app.
 
 ---
 
-## 9. Dev library sync: send only what changed, merge with git on the Mac (proposed 2026-12-08)
+## 9. Dev library sync: send only what changed, merge with git on the Mac (built 2026-12-08)
+
+**Status: built, all four phases at once** (`scripts/dev_library_sync.py`,
+`DevLibraryApplier`). Where it differs from the design below:
+
+- Both-changed files are a whole-file conflict (device wins), never a git
+  line merge: a line-merged MusicXML or JSON file can come out invalid. The
+  merge is done in Python on the three trees, so the library's working tree
+  only ever fast-forwards.
+- No manual migration. The first sync splits `state.json` into `state/`
+  (one commit), and a device's first sync in git rebuilds its base from the
+  old `devLibrary.base` fingerprints (per path: the device's blob if it
+  still matches, else the library's, else a placeholder that makes it a
+  conflict), so it merges exactly as the old sync would have. The app drops
+  the old prefs with its first changeset.
+- Android devices are named by AVD or by an alias of the hardware serial
+  (`PaperT`), not the adb serial, which over Wi-Fi is an mDNS name. The sync
+  now launches the Android app afterwards, like an iPhone's.
+- Files the last push staged are recognised at the next pull by their
+  staged size and time (the app's move keeps them), so they are not copied
+  back.
+- Still to verify: a physical iOS device (`devicectl copy to` of the
+  staging folder, the staging listing), and the PaperT timings in 9.5.
+
 
 **Why.** Syncing PaperT over Wi-Fi on 2026-12-08 took about 2½ minutes to
 carry 3 changed items. The pull streamed a tar of the whole app folder (about

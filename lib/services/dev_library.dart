@@ -1,4 +1,3 @@
-// The dev library is files pushed into the documents directory after install
-// (scripts/push_dev_library.sh). See dev_library_io.dart and
-// dev_library_bundle.dart.
+// The dev library's changesets, staged into the documents directory by
+// scripts/dev_library_sync.py and applied at launch. See dev_library_io.dart.
 export 'dev_library_io.dart';

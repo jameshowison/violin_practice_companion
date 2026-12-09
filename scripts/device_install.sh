@@ -165,7 +165,7 @@ fi
 
 SYNC_FAILED=""
 if [[ -n "$SYNC" ]]; then
-  if [[ ! -f "${DEV_LIBRARY:-../violin_dev_library}/state.json" ]]; then
+  if [[ ! -d "${DEV_LIBRARY:-../violin_dev_library}/.git" ]]; then
     echo "no dev library at ${DEV_LIBRARY:-../violin_dev_library}; installed without it"
   elif phase "syncing the dev library" && ! bash scripts/sync_dev_library.sh "$DEVICE"; then
     SYNC_FAILED=1

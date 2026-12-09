@@ -113,7 +113,7 @@ fi
 
 if [[ -n "$SYNC" ]]; then
   LIBDIR="${DEV_LIBRARY:-$(dirname "$0")/../../violin_dev_library}"
-  if [[ ! -f "$LIBDIR/state.json" ]]; then
+  if [[ ! -d "$LIBDIR/.git" ]]; then
     echo "no dev library at $LIBDIR; launching without it"
   elif ! bash "$(dirname "$0")/sync_dev_library.sh" "$DEVICE" --no-launch; then
     echo "WARNING: dev library sync failed (see above); launching without it." >&2
