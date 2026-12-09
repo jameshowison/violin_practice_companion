@@ -45,8 +45,22 @@ class ChordReader {
   static Future<String> read(
       List<Uint8List> pages, List<OmrStaff> staves, String musicXml,
       {@visibleForTesting
+      void Function(int staff, List<OcrLine> read, ScannedChordLine line)? onLine}) async =>
+      (await readAll(pages, staves, [musicXml], onLine: onLine)).single;
+
+  /// [read] for each of [parts], the scores of one page's joined staves
+  /// (StaffSplitter): the page is read once, and every part gets its
+  /// chords, as they name the harmony of the whole system.
+  ///
+  /// A system of joined staves ([OmrStaff.staves]) is searched above each
+  /// of its staves, the lower ones bounded by the staff above: a duet's
+  /// chord names sit between its two staves, above the lower one. The
+  /// staff whose row holds the most names is the system's line.
+  static Future<List<String>> readAll(
+      List<Uint8List> pages, List<OmrStaff> staves, List<String> parts,
+      {@visibleForTesting
       void Function(int staff, List<OcrLine> read, ScannedChordLine line)? onLine}) async {
-    if (staves.isEmpty) return musicXml;
+    if (staves.isEmpty) return parts;
     final sw = Stopwatch()..start();
     final reader = TextReader(TitleRecognizer.ocrModels);
     try {
@@ -56,28 +70,38 @@ class ChordReader {
       for (var i = 0; i < staves.length; i++) {
         final s = staves[i];
         final image = images[s.page] ??= img.grayscale(img.decodeImage(pages[s.page])!);
-        final prev = i > 0 && staves[i - 1].page == s.page ? staves[i - 1].box : null;
-        final band = ui.Rect.fromLTRB(
-            math.max(0, s.box.left - 0.03),
-            math.max(prev?.bottom ?? 0, s.box.top - reach * s.box.height),
-            math.min(1, s.box.right + 0.03),
-            s.box.top + 0.1 * s.box.height);
-        final read = <OcrLine>[];
-        if (band.height > 0) {
-          for (final tile in tiles(band, image.width / image.height)) {
-            read.addAll(await _readStretched(reader, image, tile));
+        final prevSystem = i > 0 && staves[i - 1].page == s.page ? staves[i - 1].box : null;
+        ScannedChordLine? best;
+        List<OcrLine> bestRead = const [];
+        for (final (k, box) in s.staves.indexed) {
+          final above = k > 0 ? s.staves[k - 1] : prevSystem;
+          final band = ui.Rect.fromLTRB(
+              math.max(0, box.left - 0.03),
+              math.max(above?.bottom ?? 0, box.top - reach * box.height),
+              math.min(1, box.right + 0.03),
+              box.top + 0.1 * box.height);
+          final read = <OcrLine>[];
+          if (band.height > 0) {
+            for (final tile in tiles(band, image.width / image.height)) {
+              read.addAll(await _readStretched(reader, image, tile));
+            }
+          }
+          final line = lineFor(box, image.width, image.height,
+              barlineCandidates(image, box),
+              looseBarlines: barlineCandidates(image, box, miss: 0.2),
+              [for (final l in read) (text: l.text, box: l.box, confidence: l.confidence)]);
+          for (final l in read) {
+            if (!_inRow((text: l.text, box: l.box, confidence: l.confidence), box) || !l.text.contains(RegExp('[A-Za-z]'))) continue;
+            textLines++;
+            if (ScannedChords.chordWords(l.text.trim()) != null) chordLines++;
+          }
+          if (best == null || line.words.length > best.words.length) {
+            best = line;
+            bestRead = read;
           }
         }
-        final line = lineFor(s.box, image.width, image.height,
-            barlineCandidates(image, s.box),
-            looseBarlines: barlineCandidates(image, s.box, miss: 0.2),
-            [for (final l in read) (text: l.text, box: l.box, confidence: l.confidence)]);
-        onLine?.call(i, read, line);
-        for (final l in read) {
-          if (!_inRow((text: l.text, box: l.box, confidence: l.confidence), s.box) || !l.text.contains(RegExp('[A-Za-z]'))) continue;
-          textLines++;
-          if (ScannedChords.chordWords(l.text.trim()) != null) chordLines++;
-        }
+        final line = best!;
+        onLine?.call(i, bestRead, line);
         words += line.words.length;
         lines.add(line);
       }
@@ -86,21 +110,30 @@ class ChordReader {
       if (words < minNames) {
         debugPrint('[chords] ${staves.length} systems, $words names read, '
             'too few to place, ${sw.elapsedMilliseconds} ms');
-        return musicXml;
+        return parts;
       }
       if (chordLines < chordShare * textLines) {
         debugPrint('[chords] ${staves.length} systems, $chordLines of $textLines lines over '
             'the staves are chords: not a chord sheet, ${sw.elapsedMilliseconds} ms');
-        return musicXml;
+        return parts;
       }
-      final piece = MusicXmlParser().parse(musicXml);
-      final edits = ScannedChords.place(piece, musicXml, lines);
-      debugPrint('[chords] ${staves.length} systems, $words names read, '
-          '${edits.length} placed, ${sw.elapsedMilliseconds} ms');
-      return edits.isEmpty ? musicXml : ChordXmlInjector.setChords(musicXml, edits);
+      final result = <String>[];
+      for (final musicXml in parts) {
+        try {
+          final piece = MusicXmlParser().parse(musicXml);
+          final edits = ScannedChords.place(piece, musicXml, lines);
+          debugPrint('[chords] ${staves.length} systems, $words names read, '
+              '${edits.length} placed, ${sw.elapsedMilliseconds} ms');
+          result.add(edits.isEmpty ? musicXml : ChordXmlInjector.setChords(musicXml, edits));
+        } catch (e) {
+          debugPrint('[chords] placing failed: $e');
+          result.add(musicXml);
+        }
+      }
+      return result;
     } catch (e) {
       debugPrint('[chords] reading failed: $e');
-      return musicXml;
+      return parts;
     } finally {
       await reader.dispose();
     }

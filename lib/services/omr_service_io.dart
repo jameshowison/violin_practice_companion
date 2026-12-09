@@ -115,18 +115,15 @@ class OmrService implements OmrServiceBase {
     // The chord names printed over the staves, written in as the piece's
     // own chords. Never fails the scan.
     onProgress?.call(OmrScanStage.readingChords);
-    final withChords = await ChordReader.read(croppedPages, recognised.staves, parts.first);
-    final otherParts = [
-      for (final p in parts.skip(1))
-        await ChordReader.read(croppedPages, recognised.staves, p),
-    ];
+    final withChords = await ChordReader.readAll(croppedPages, recognised.staves, parts);
+    final otherParts = withChords.sublist(1);
 
     // The words under the staves homr read, one line per printed system,
     // for the lyrics editor to open on. Never fails the scan.
     onProgress?.call(OmrScanStage.readingLyrics);
     final lyrics = await LyricReader.read(croppedPages, recognised.staves);
     return OmrScanResult(
-        musicXml: withChords, title: title, lyrics: lyrics, otherParts: otherParts);
+        musicXml: withChords.first, title: title, lyrics: lyrics, otherParts: otherParts);
   }
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
