@@ -1309,8 +1309,9 @@ plain and git runs on the Mac.
      stays in history. Binary media conflicts take `--theirs`.
   5. *Push the difference*: `git diff --name-status device/<name> main` is
      exactly what the device lacks. Only those files travel, with a small
-     `changes.json` listing deletions and the prefs items to set or remove;
-     how they land is the open decision in 9.3.
+     `changes.json` listing deletions and the prefs items to set or remove.
+     They are staged in `Documents/dev_library/`, and the app moves them
+     into place at launch (9.3).
   6. *Move `device/<name>` to `main`* once the push has landed. If the
      device has not yet applied `changes.json`, the next listing shows it,
      so the next sync still sees the right base.
@@ -1339,14 +1340,15 @@ plain and git runs on the Mac.
 
 ### 9.3 Decisions
 
-- **(decision)** How the difference lands on the device. Either way, only
-  changed files travel.
+- **Decided 2026-12-08: stage only the difference** (the second option
+  below). How the difference lands on the device; either way, only changed
+  files travel.
   - *Mac writes into Documents* while the app is stopped. The device is
     up to date at once and no copy is kept twice. But the Mac edits the
     app's live folders, deletions included, so a sync bug can damage the
     app's own data. Files and prefs also land at different moments (the
     files now, the prefs at launch).
-  - *Stage only the difference* (recommended): the changed files and
+  - *Stage only the difference* (chosen): the changed files and
     `changes.json` go into `Documents/dev_library/`, and the app moves them
     into place at launch, prefs at the same moment, then empties the
     staging folder. The app stays the only writer of its own data, and a
