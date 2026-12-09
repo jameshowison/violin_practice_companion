@@ -434,7 +434,8 @@ class MediaPlaybackService extends PlaybackServiceBase {
     // pauses in rests were excused would otherwise stay up until a realign.
     alignmentLooksUncertain.value = alignment != null &&
         ScoreAligner.looksCompressed(alignment.anchors,
-            generator.generate(piece, alignment.generationBpm));
+            generator.generate(piece, alignment.generationBpm,
+                plan: media.playingPlan));
 
     try {
       if (audio.isAsset) {
@@ -507,7 +508,9 @@ class MediaPlaybackService extends PlaybackServiceBase {
     // invalidated when [alignmentProfile] changes (see
     // InstrumentProfile.alignment). Realign to apply a new one.
     final cached = await _store.load(media.alignmentKey);
-    if (cached != null) return cached;
+    // Anchors made for another playing plan are on another timeline: as
+    // good as none (a plan synced from another device lands here).
+    if (cached != null && cached.isForPlan(media.playingPlan)) return cached;
 
     final analysis = media.analysis;
     if (analysis == null) return null;
@@ -520,6 +523,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
         anchors: result.anchors,
         generationBpm: result.generationBpm,
         hasCompressedAnchors: result.hasCompressedAnchors,
+        playingPlan: media.playingPlan?.key ?? '',
       );
       // Fewer than two anchors is not a usable alignment and must not be
       // cached — caching it would make every later load skip straight to a
@@ -558,7 +562,10 @@ class MediaPlaybackService extends PlaybackServiceBase {
         if (pcm == null || pcm.samples.isEmpty) return null;
       }
       Future<AutoAlignmentResult> alignWith(MidiGenerator g) =>
-          AudioScoreAutoAligner(midiGenerator: g, profile: alignmentProfile)
+          AudioScoreAutoAligner(
+                  midiGenerator: g,
+                  profile: alignmentProfile,
+                  plan: media.playingPlan)
               .alignInBackground(
             piece,
             wavBytes: wavBytes,
@@ -600,6 +607,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
       anchors: result.anchors,
       generationBpm: result.generationBpm,
       hasCompressedAnchors: result.hasCompressedAnchors,
+      playingPlan: media.playingPlan?.key ?? '',
     );
     await _store.save(media.alignmentKey, alignment);
     return alignment;
@@ -811,6 +819,10 @@ class MediaPlaybackService extends PlaybackServiceBase {
 
   @override
   bool get supportsCountIn => isAligned;
+
+  /// The loaded recording's plan: its anchors are on that timeline.
+  @override
+  PlayingPlan? get playingPlan => _media?.playingPlan;
 
   static double _wallNow() => DateTime.now().microsecondsSinceEpoch / 1e6;
 

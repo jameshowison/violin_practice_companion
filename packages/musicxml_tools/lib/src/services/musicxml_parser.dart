@@ -222,6 +222,7 @@ class MusicXmlParser {
       var repeatStart = false;
       var repeatEnd = false;
       var doubleBarEnd = false;
+      int? repeatTimes;
       // Volta brackets: <barline><ending number="1" type="start"/> opens one,
       // type="stop" (closed hook) or "discontinue" (open end) closes it, on
       // this measure or a later one. A new start also closes any still open.
@@ -243,9 +244,15 @@ class MusicXmlParser {
       if (closesEnding) openEnding = null;
 
       for (final barlineEl in measureEl.findElements('barline')) {
-        final dir = barlineEl.findElements('repeat').firstOrNull?.getAttribute('direction');
+        final repeatEl = barlineEl.findElements('repeat').firstOrNull;
+        final dir = repeatEl?.getAttribute('direction');
         if (dir == 'forward') repeatStart = true;
-        if (dir == 'backward') repeatEnd = true;
+        if (dir == 'backward') {
+          repeatEnd = true;
+          // `times`: how often the section is played in all (Measure.repeatTimes).
+          final t = int.tryParse(repeatEl?.getAttribute('times') ?? '');
+          if (t != null && t >= 1) repeatTimes = t;
+        }
         final style = barlineEl.findElements('bar-style').firstOrNull?.innerText.trim();
         if ((barlineEl.getAttribute('location') ?? 'right') == 'right' &&
             const {'light-light', 'heavy-heavy', 'light-heavy', 'heavy-light'}
@@ -309,6 +316,7 @@ class MusicXmlParser {
                 .trim() ??
             ''),
         endings: endings ?? const {},
+        repeatTimes: repeatTimes,
       ));
     }
 

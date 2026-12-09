@@ -28,6 +28,7 @@ PieceMedia demo(String pieceId, String id, {String label = 'Teacher demo'}) =>
       video: MediaRef.appFile('media/$pieceId/$id/video.mp4'),
       avOffsetMs: 42,
       contentStartSeconds: 1.5,
+      playingPlan: const PlayingPlan(repeatTimes: {16: 6}),
     );
 
 /// An imported .mp4: one file is the audio, the analysis and the video.
@@ -59,6 +60,7 @@ void main() {
       expect(d.video, const MediaRef.appFile('media/demo_1/video.mp4'));
       expect(d.avOffsetMs, 42);
       expect(d.contentStartSeconds, 1.5);
+      expect(d.playingPlan, const PlayingPlan(repeatTimes: {16: 6}));
     });
 
     test('leaving the video out drops it, and its offset, but not the audio',
@@ -179,6 +181,7 @@ void main() {
           'media/tune_9/demo_1/video.mp4');
       expect(d.alignment, '{"a":1}');
       expect(plan.media[1].alignment, isNull);
+      expect(d.media.playingPlan, const PlayingPlan(repeatTimes: {16: 6}));
     });
 
     test('skips a recording already here; renames a different one sharing '

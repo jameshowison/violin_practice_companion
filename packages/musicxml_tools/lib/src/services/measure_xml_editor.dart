@@ -488,6 +488,8 @@ class MeasureXmlEditor {
     // barlines in place. A volta bracket shares the repeat's barline, so its
     // `<ending>` is kept and put back.
     final kept = <(bool, XmlElement)>[];
+    // A `times` on the :| (how often it is played) stays with it.
+    final times = _repeatTimesOf(measureEl);
     for (final n in measureEl.children.toList()) {
       if (_isRepeatBarline(n, 'forward') || _isRepeatBarline(n, 'backward')) {
         final b = n as XmlElement;
@@ -500,7 +502,7 @@ class MeasureXmlEditor {
     }
 
     if (start) _addRepeat(measureEl, forward: true);
-    if (end) _addRepeat(measureEl, forward: false);
+    if (end) _addRepeat(measureEl, forward: false, times: times);
     for (final (left, e) in kept) {
       _addEnding(measureEl, e.getAttribute('number') ?? '1',
           e.getAttribute('type') ?? 'start',
@@ -1012,7 +1014,7 @@ class MeasureXmlEditor {
         _addRepeat(next, forward: true);
       }
       if (_hasRepeat(target, 'backward') && prev != null) {
-        _addRepeat(prev, forward: false);
+        _addRepeat(prev, forward: false, times: _repeatTimesOf(target));
       }
       if (next != null) _carryHarmony(target, next);
 
@@ -1039,10 +1041,20 @@ class MeasureXmlEditor {
   static bool _hasRepeat(XmlElement measure, String direction) =>
       measure.children.any((n) => _isRepeatBarline(n, direction));
 
+  /// The `times` attribute of [measure]'s backward repeat, if it has one.
+  static String? _repeatTimesOf(XmlElement measure) => measure
+      .findElements('barline')
+      .expand((b) => b.findElements('repeat'))
+      .where((r) => r.getAttribute('direction') == 'backward')
+      .map((r) => int.tryParse(r.getAttribute('times') ?? '')?.toString())
+      .nonNulls
+      .firstOrNull;
+
   /// Adds a forward (left edge) or backward (right edge) repeat barline to
   /// [measure]. No-op when that repeat is already there, so moving a repeat onto
   /// a bar that already carries one can't double it up.
-  static void _addRepeat(XmlElement measure, {required bool forward}) {
+  static void _addRepeat(XmlElement measure,
+      {required bool forward, String? times}) {
     if (_hasRepeat(measure, forward ? 'forward' : 'backward')) return;
     // A barline already on that edge (a volta's) takes the repeat itself:
     // two barlines on one edge is not MusicXML.
@@ -1058,6 +1070,7 @@ class MeasureXmlEditor {
               [XmlText(forward ? 'heavy-light' : 'light-heavy')]));
       existing.children.add(XmlElement(XmlName.parts('repeat'), [
         XmlAttribute(XmlName.parts('direction'), forward ? 'forward' : 'backward'),
+        if (!forward && times != null) XmlAttribute(XmlName.parts('times'), times),
       ]));
       return;
     }
@@ -1076,7 +1089,8 @@ class MeasureXmlEditor {
       measure.children.add(
           XmlDocument.parse('<barline location="right">'
                   '<bar-style>light-heavy</bar-style>'
-                  '<repeat direction="backward"/></barline>')
+                  '<repeat direction="backward"'
+                  '${times == null ? '' : ' times="$times"'}/></barline>')
               .rootElement
               .copy());
     }

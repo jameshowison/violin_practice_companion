@@ -261,6 +261,7 @@ class SectionDetector {
           timeChange: measures[i].timeChange,
           keyChange: measures[i].keyChange,
           endings: measures[i].endings,
+          repeatTimes: measures[i].repeatTimes,
         ),
     ];
   }

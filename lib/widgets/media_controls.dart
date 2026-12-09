@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:musicxml_tools/musicxml_tools.dart'
+    show ParsedPiece, PlayingPlan, RepeatSpan;
 
 import '../models/piece.dart';
 import '../models/piece_media.dart';
@@ -22,6 +24,7 @@ import '../services/video_shrinker.dart';
 import '../services/second_screen.dart';
 import '../ui/adaptive/adaptive.dart';
 import 'alignment_rating.dart';
+import 'playing_plan_controls.dart';
 import 'take_limit_dialog.dart';
 import 'practice_bar.dart' show PracticeToggleButton;
 import 'tempo_controls.dart';
@@ -328,23 +331,42 @@ class _MediaPicker extends ConsumerWidget {
   /// aligner has to guess for it.
   Future<void> _realign(
       BuildContext context, WidgetRef ref, PieceMedia media) async {
+    // The score's repeats, for the "played N times" steppers.
+    final parsed = media.isRemovable
+        ? await ref.read(parsedPieceProvider.future)
+        : null;
+    if (!context.mounted) return;
+    final repeats = parsed == null
+        ? const <RepeatSpan>[]
+        : ParsedPiece.repeatsOf(parsed.measures);
     final window = await showDialog<_ContentWindow>(
       context: context,
-      builder: (_) => _RealignDialog(media: media),
+      builder: (_) => _RealignDialog(media: media, repeats: repeats),
     );
     if (window == null || !context.mounted) return;
-    final changed = media.isRemovable &&
+    final windowChanged = media.isRemovable &&
         (window.startSeconds != media.contentStartSeconds ||
             window.endSeconds != media.contentEndSeconds);
-    if (changed) {
+    final planChanged = media.isRemovable &&
+        (window.plan ?? PlayingPlan.asWritten) !=
+            (media.playingPlan ?? PlayingPlan.asWritten);
+    if (windowChanged || planChanged) {
       // New alignment inputs: the transport sees a different medium and
       // re-runs the alignment itself (see _MediaTransport.didUpdateWidget).
-      await ref.read(mediaActionsProvider).setContentWindow(
-            piece.id,
-            media,
-            startSeconds: window.startSeconds,
-            endSeconds: window.endSeconds,
-          );
+      final actions = ref.read(mediaActionsProvider);
+      var current = media;
+      if (planChanged) {
+        await actions.setPlayingPlan(piece.id, current, window.plan);
+        current = current.withPlayingPlan(window.plan);
+      }
+      if (windowChanged) {
+        await actions.setContentWindow(
+          piece.id,
+          current,
+          startSeconds: window.startSeconds,
+          endSeconds: window.endSeconds,
+        );
+      }
     } else {
       // Same inputs, so the cached alignment would just be reused: ask the
       // transport to throw it away. Set before selecting, so a transport that
@@ -573,7 +595,10 @@ class _ContentWindow {
   final double? startSeconds;
   final double? endSeconds;
 
-  const _ContentWindow(this.startSeconds, this.endSeconds);
+  /// How the recording plays the repeats; null as written.
+  final PlayingPlan? plan;
+
+  const _ContentWindow(this.startSeconds, this.endSeconds, [this.plan]);
 }
 
 /// Confirms a realign. For a medium that can keep a content window (the
@@ -585,7 +610,10 @@ class _ContentWindow {
 class _RealignDialog extends StatefulWidget {
   final PieceMedia media;
 
-  const _RealignDialog({required this.media});
+  /// The score's backward repeats ([ParsedPiece.repeatsOf]).
+  final List<RepeatSpan> repeats;
+
+  const _RealignDialog({required this.media, this.repeats = const []});
 
   @override
   State<_RealignDialog> createState() => _RealignDialogState();
@@ -597,6 +625,7 @@ class _RealignDialogState extends State<_RealignDialog> {
       text: _format(widget.media.contentStartSeconds));
   late final _end =
       TextEditingController(text: _format(widget.media.contentEndSeconds));
+  late PlayingPlan _plan = widget.media.playingPlan ?? PlayingPlan.asWritten;
 
   static String _format(double? seconds) =>
       seconds == null ? '' : seconds.toStringAsFixed(1);
@@ -634,13 +663,17 @@ class _RealignDialogState extends State<_RealignDialog> {
           content: Text('The tune has to end after it starts.')));
       return;
     }
-    Navigator.of(context).pop(_ContentWindow(start, end));
+    Navigator.of(context)
+        .pop(_ContentWindow(start, end, _plan.isAsWritten ? null : _plan));
   }
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Realign to the score?'),
+      // Scrolls: with the repeat steppers it can outgrow a small phone,
+      // more so with the keyboard up.
+      scrollable: true,
       content: Form(
         key: _formKey,
         child: Column(
@@ -681,6 +714,12 @@ class _RealignDialogState extends State<_RealignDialog> {
                 suffixText: 'seconds',
                 helperText: 'Leave blank for the end of the file',
               ),
+            ),
+            const SizedBox(height: 16),
+            PlayingPlanControls(
+              repeats: widget.repeats,
+              plan: _plan,
+              onChanged: (p) => setState(() => _plan = p),
             ),
             ],
           ],

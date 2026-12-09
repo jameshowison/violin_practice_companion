@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:score_sync/score_sync.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
@@ -21,11 +22,19 @@ class HighlightEvent {
   final double onsetSeconds; // absolute from piece start (BPM-dependent)
   final double offsetSeconds;
   final double beatPosition; // absolute beats from piece start (BPM-independent)
-  // Position in the expanded performance order (which unfolded measure-slot this
-  // note plays in). On a repeat, the SAME measure plays at a LATER performance
-  // index, so the minimap can light the exact pass (1st vs 2nd A). Folded
-  // notation keys off measureNumber; the unfolded minimap keys off this.
+  // Position in the expanded performance order AS WRITTEN (which unfolded
+  // measure-slot this note plays in). On a repeat, the SAME measure plays at a
+  // LATER performance index, so the minimap can light the exact pass (1st vs
+  // 2nd A). Folded notation keys off measureNumber; the unfolded minimap keys
+  // off this. Under a recording's [PlayingPlan] the timeline can hold more
+  // passes than the score writes; each is folded back onto the written order
+  // (see [MidiData.writtenIndexOfSlot]), so this always indexes
+  // `ParsedPiece.performanceOrder(measures)`.
   final int performanceIndex;
+  // The measure-slot of THIS timeline ([MidiData.measureNumbers]' index):
+  // the same as [performanceIndex] unless a plan changed the order. What
+  // playback resumes from.
+  final int slot;
   // This note continues a tie: it is held, not struck — its sound belongs to
   // an earlier [ScheduledNote]. Kept as an event all the same (it has its own
   // notehead, and a bar that opens with one would otherwise have no event to
@@ -53,7 +62,8 @@ class HighlightEvent {
     this.restBeat,
     this.restSlice = 0,
     this.restSlices = 0,
-  });
+    int? slot,
+  }) : slot = slot ?? performanceIndex;
 }
 
 class MidiData implements TimedScore {
@@ -72,6 +82,21 @@ class MidiData implements TimedScore {
   final List<List<(double, double)>> measureNoteTimings;
   final List<HighlightEvent> highlightEvents; // sorted by onset, one entry per note/rest (per beat of a long rest)
 
+  /// Under a [PlayingPlan] that changes the order, each slot's index in the
+  /// order as written (`ParsedPiece.performanceOrder(measures)`, what the
+  /// staff, the section bar and a selection's `startPerf` index), or -1 for
+  /// a bar the written order never plays. The k-th time a bar is played
+  /// maps to its (k mod n)-th written occurrence, n the times it is written
+  /// to play: a round written twice and sung six times goes 1st, 2nd, 1st...
+  /// Null when the order is the one written, so every index is its own.
+  final List<int>? writtenIndexOfSlot;
+
+  /// With [writtenIndexOfSlot], the plan pass each slot is in, from 0: a new
+  /// pass starts wherever a bar comes round again that the current pass has
+  /// already played. How a seek or a selection picks which time round to
+  /// play a bar (see `PlaybackServiceBase.play`).
+  final List<int>? passOfSlot;
+
   const MidiData({
     required this.notes,
     required this.measureOnsetSeconds,
@@ -79,7 +104,18 @@ class MidiData implements TimedScore {
     required this.totalDurationSeconds,
     required this.measureNoteTimings,
     required this.highlightEvents,
+    this.writtenIndexOfSlot,
+    this.passOfSlot,
   });
+
+  /// Whether a [PlayingPlan] changed this timeline from the written order.
+  bool get isPlanned => writtenIndexOfSlot != null;
+
+  /// [slot]'s index in the written order (itself when not [isPlanned]).
+  int writtenIndexOf(int slot) {
+    final w = writtenIndexOfSlot;
+    return w == null || slot < 0 || slot >= w.length ? slot : w[slot];
+  }
 
   /// Array index of the FIRST occurrence of [measureNumber], or -1 if absent.
   /// With repeats a measure can appear more than once in performance order.
@@ -147,7 +183,12 @@ class MidiGenerator {
   /// every note still advances the cursor, so measure onsets, the total length
   /// and every highlight are exactly what they were without ties — which is
   /// what keeps a saved audio alignment, keyed to measure onsets, valid.
-  MidiData generate(ParsedPiece piece, int bpm) {
+  ///
+  /// [plan] is a recording's own reading of the repeats ([PlayingPlan]): the
+  /// timeline then follows the planned order, as the aligner's reference
+  /// does, while [HighlightEvent.performanceIndex] stays an index into the
+  /// written order (see [MidiData.writtenIndexOfSlot]).
+  MidiData generate(ParsedPiece piece, int bpm, {PlayingPlan? plan}) {
     assert(_initialized, 'Call init() before generate()');
     final secsPerTick = 60.0 / (bpm * _tpb);
     final notes = <ScheduledNote>[];
@@ -180,8 +221,12 @@ class MidiGenerator {
     }
 
     final meters = piece.meters;
-    final order = ParsedPiece.performanceOrder(piece.measures);
+    final order = ParsedPiece.performanceOrder(piece.measures, plan: plan);
+    final written = plan == null || plan.isAsWritten
+        ? null
+        : _foldOntoWritten(order, ParsedPiece.performanceOrder(piece.measures));
     for (var oi = 0; oi < order.length; oi++) {
+      final wi = written == null ? oi : written[oi];
       final idx = order[oi];
       final measure = piece.measures[idx];
       // Counted beats, as the count-in counts them (a 6/8 bar in two), for
@@ -265,7 +310,8 @@ class MidiGenerator {
               onsetSeconds: onset + dur * b / slices,
               offsetSeconds: onset + dur * (b + 1) / slices,
               beatPosition: (chordScoreTick + beatTicks * b) / (_tpb * 4),
-              performanceIndex: oi,
+              performanceIndex: wi,
+              slot: oi,
               restBeat: (barTick ~/ beatTicks + b) % counting.perBar,
               restSlice: b,
               restSlices: slices,
@@ -279,7 +325,8 @@ class MidiGenerator {
             onsetSeconds: onset,
             offsetSeconds: offset,
             beatPosition: chordScoreTick / (_tpb * 4),
-            performanceIndex: oi,
+            performanceIndex: wi,
+            slot: oi,
             isTieContinuation: continuesTie,
           ));
         }
@@ -300,7 +347,49 @@ class MidiGenerator {
       totalDurationSeconds: cursor,
       measureNoteTimings: measureNoteTimings,
       highlightEvents: highlightEvents,
+      writtenIndexOfSlot: written,
+      passOfSlot: written == null ? null : _passes(order),
     );
+  }
+
+  /// [MidiData.writtenIndexOfSlot] for [order] against the [written] order;
+  /// null when they are the same.
+  static List<int>? _foldOntoWritten(List<int> order, List<int> written) {
+    if (listEquals(order, written)) return null;
+    final at = <int, List<int>>{};
+    for (var k = 0; k < written.length; k++) {
+      (at[written[k]] ??= []).add(k);
+    }
+    final seen = <int, int>{};
+    final out = <int>[];
+    for (final d in order) {
+      final occ = at[d];
+      if (occ == null) {
+        out.add(-1);
+        continue;
+      }
+      final k = seen[d] ?? 0;
+      seen[d] = k + 1;
+      out.add(occ[k % occ.length]);
+    }
+    return out;
+  }
+
+  /// [MidiData.passOfSlot] for [order].
+  static List<int> _passes(List<int> order) {
+    var pass = 0;
+    final inPass = <int>{};
+    final out = <int>[];
+    for (final d in order) {
+      if (!inPass.add(d)) {
+        pass++;
+        inPass
+          ..clear()
+          ..add(d);
+      }
+      out.add(pass);
+    }
+    return out;
   }
 
   int _ticks(NoteEvent note) {
