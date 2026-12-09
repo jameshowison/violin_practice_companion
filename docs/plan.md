@@ -1259,3 +1259,117 @@ numbers. The work is in homr_flutter: tag it and bump the app.
   engrave.
 - After each commit, the CLAUDE.md smell check, including its method-name grep, whose list must
   show only the known exceptions.
+
+---
+
+## 9. Dev library sync: send only what changed, merge with git on the Mac (proposed 2026-12-08)
+
+**Why.** Syncing PaperT over Wi-Fi on 2026-12-08 took about 2½ minutes to
+carry 3 changed items. The pull streamed a tar of the whole app folder (about
+2 min). The push sent the whole library, 340 MB, in 29 s. Only the iOS
+device pull copies just what changed (`4168557`). And the sync carries its
+own version control: a three-way merge per item, written twice (Python in
+`pull_dev_library.sh`, Dart in `dev_library_io.dart`), whose fingerprints
+must match byte for byte (`test/dev_library_test.dart`), plus a per-device
+base in the `devLibrary.base` pref. `../violin_dev_library` is already a git
+repo, so git can do that job.
+
+**Not git on the device.** That would mean libgit2 in the app through FFI
+(thin mobile support, and a dev-only flavor to keep it out of store builds).
+It would also need a network path from the device to a git server on the
+Mac, which `adb reverse` gives Android but a cabled iPhone lacks. And the
+titles, media rows, alignments and library blob live in prefs, not files.
+The slow part is the transfer, not the bookkeeping, so the device stays
+plain and git runs on the Mac.
+
+### 9.1 The design
+
+- **Each device has a branch** in `../violin_dev_library`: `device/<name>`
+  (`device/PaperT`, `device/dev-iphone-se`), holding exactly what that device
+  held at its last sync. Its tip replaces `devLibrary.base`: it is the merge
+  base, so the device keeps no sync state of its own.
+- **Prefs-held items become files** in the library, one per item:
+  `state/titles/<pieceId>`, `state/media/<pieceId>/<mediaId>.json`,
+  `state/alignments/<key>`, `state/display/<name>.<pieceId>`,
+  `state/pieceLibrary.json`. Then git merges every item per path, as it
+  already would a score. One big `state.json` would merge line by line,
+  which is fragile even sorted.
+- **A sync, step by step** (the app stopped, as today):
+  1. *List* the device's synced folders with size and modification time per
+     file. iOS device: `devicectl device info files` (done). Android: one
+     `run-as … find … -exec stat -c '%s %Y %n'`. Simulator: the disk.
+  2. *Copy the changed files* into the per-device mirror
+     (`~/Library/Caches/vpc_dev_library/<device>/`, as the iOS pull does
+     now). Android: one tar of just the changed paths. Read the prefs file
+     (small) and write its items out as the `state/` files above.
+  3. *Commit the mirror* onto `device/<name>`, parent its previous tip.
+     Exercises are filtered out here, in Python only.
+  4. *Merge* `device/<name>` into `main`. A conflict is resolved for the
+     device (today's rule), logged as `CONFLICT`, and the library's version
+     stays in history. Binary media conflicts take `--theirs`.
+  5. *Push the difference*: `git diff --name-status device/<name> main` is
+     exactly what the device lacks. Files are written straight into the
+     app's Documents (the app is stopped, and the files are its own),
+     deletions included. Prefs items go as a small
+     `Documents/dev_library/changes.json` (set and remove per key), which
+     the app applies at launch and then deletes.
+  6. *Move `device/<name>` to `main`* once the push has landed. If the
+     device has not yet applied `changes.json`, the next listing shows it,
+     so the next sync still sees the right base.
+- **The app's part shrinks** to applying `changes.json`: no merge, no
+  fingerprints, no base, no manifest, no staged copy of the whole library.
+  `DevLibraryIngester` goes down from about 550 lines to a changeset
+  applier, and the Dart/Python parity test goes. Only Python decides what
+  is an exercise.
+- **Nothing changed means nothing sent.** With no change on either side,
+  steps 2 to 5 do nothing; the sync costs one listing and one prefs read.
+
+### 9.2 Phases
+
+1. **Android pull copies only what changed.** It stands alone, uses the iOS
+   pull's mirror and plan, and is the biggest single saving on PaperT.
+2. **Branches, per-item state files and git merge on the Mac**, with the
+   push still staging the whole library and the app still merging it. The
+   library's layout changes, and the Python pull now reads and writes it.
+   A one-time migration: sync each device to convergence the old way (dry
+   run, `0 taken`), split `state.json` into `state/`, and start every
+   `device/<name>` at `main`.
+3. **Push the difference and apply `changes.json`.** Files go straight into
+   Documents; the app's three-way merge, `devLibrary.base`, `manifest.json`
+   and the fingerprint pair are removed.
+4. **Docs**: README "Dev library", CLAUDE.md "Dev library", and the
+   comments in the scripts.
+
+### 9.3 Decisions
+
+- **(decision)** Write files straight into the app's Documents while it is
+  stopped (recommended: no staged copy, and it only sends changes), or keep
+  staging everything for the app to copy in at launch.
+- **(decision)** Push the `device/*` branches to GitHub with the library
+  (another Mac could then sync too), or keep them local.
+- Keep today's conflict rule (device wins, library version in history)
+  unless there is a reason to change it.
+
+### 9.4 Traps already known, to keep
+
+- A copy that failed must stop the sync, never read as "the user deleted
+  it" (the current `copy_from` and `android_pull_docs` rule).
+- A device with no prefs file but synced before has been wiped: stop
+  (today's check, 2026-11-03).
+- Never `devicectl copy to --remove-existing-content` (it emptied a whole
+  container on iOS 27).
+- `adb push` keeps the Mac's file times, so compare the device's listing
+  with the one from its own last pull, never device time with Mac time.
+- A file changed at the same size within the same second is missed by a
+  size-and-time listing; `DEV_LIBRARY_FULL_PULL=1` stays as the way out.
+
+### 9.5 Verification
+
+- Script tests for listing → plan (changed, gone, new) and for the merge
+  rules on a scratch repo: device change, library change, both (conflict),
+  delete against edit.
+- A Dart test that applies a `changes.json` to the prefs.
+- End to end on two simulators: edit on one, sync, sync the other, check;
+  then a dry run on each says `0 taken`.
+- Timed on PaperT over Wi-Fi: nothing changed (target a few seconds), and
+  one edited score (target well under 30 s, against about 2½ min today).
