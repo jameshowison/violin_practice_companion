@@ -8,6 +8,8 @@ enum PlaybackState { playing, paused, stopped }
 
 /// A play-through's range, for starting it again part-way
 /// ([PlaybackServiceBase.resumePoint]).
+/// [fromIndex]/[toIndex] are slots of the loaded timeline
+/// ([MidiData.measureNumbers]' indices), not written-order indices.
 typedef ResumePoint = ({
   int fromMeasure,
   int fromNote,
@@ -83,6 +85,11 @@ abstract class PlaybackServiceBase {
   // Which pass of those measures, as performance-order indices; -1 = the
   // first occurrence at or after the start.
   int _fromIndex = -1;
+  // Under a playing plan ([MidiData.isPlanned]), the plan pass a bar asked
+  // for by number is played in: the pass last heard, or -1 for the first
+  // occurrence. Kept through a pause and a selection's end, dropped by
+  // [stop], a load and the end of the piece.
+  int _passRef = -1;
   int _toIndex = -1;
   // [clockNow] reading at which [_startOffset] sounds.
   double? _t0;
@@ -142,8 +149,15 @@ abstract class PlaybackServiceBase {
     await generator.init();
     _piece = piece;
     _bpm = bpm;
-    _data = generator.generate(piece, bpm);
+    _passRef = -1;
+    _data = generator.generate(piece, bpm, plan: playingPlan);
   }
+
+  /// How the loaded recording plays the score's repeats ([PlayingPlan]), or
+  /// null for the score as written. The timeline is generated with it, so it
+  /// matches the one the recording's anchors were aligned on.
+  @protected
+  PlayingPlan? get playingPlan => null;
 
   /// Starts (or resumes) playback of measures [fromMeasure]…[toMeasure].
   /// [fromNote] starts part-way into [fromMeasure]; [toNote] stops before that
@@ -151,6 +165,14 @@ abstract class PlaybackServiceBase {
   /// [fromIndex]/[toIndex] pin those measures to one pass, as indices into
   /// the performance order (`MeasureSelection.startPerf`/`endPerf`); `-1`
   /// takes the first occurrence.
+  ///
+  /// Under a playing plan ([MidiData.isPlanned]) those indices are into the
+  /// order as WRITTEN, while the timeline may go round more often, so the
+  /// bar is placed by pass instead: [fromMeasure] plays in the plan pass being
+  /// heard (the cursor's, or the last play's start, through a pause or a
+  /// selection's end), and from a [stop] in the first pass that has it; the
+  /// written pin decides only when that pass doesn't have the bar. The end is
+  /// then the first [toMeasure] after the start, as for an unpinned range.
   ///
   /// [countIn], when given, is counted off before the first note sounds; null
   /// starts immediately. Only the Play buttons ask for a count — a loop
@@ -167,6 +189,68 @@ abstract class PlaybackServiceBase {
   }) {
     final d = _data;
     if (d == null) return;
+    if (d.isPlanned) {
+      final heard = currentHighlightNotifier.value?.slot;
+      final passes = d.passOfSlot!;
+      if (heard != null && heard >= 0 && heard < passes.length) {
+        _passRef = passes[heard];
+      }
+      fromIndex = slotForBar(d, fromMeasure, fromIndex, _passRef);
+      toIndex = -1;
+    }
+    _playSlots(
+        fromMeasure: fromMeasure,
+        fromNote: fromNote,
+        toMeasure: toMeasure,
+        toNote: toNote,
+        fromIndex: fromIndex,
+        toIndex: toIndex,
+        countIn: countIn);
+  }
+
+  /// Under a plan, the slot of [d]'s timeline that plays bar [measure]: in
+  /// plan pass [pass] if it has the bar, else the first slot from that pass
+  /// on that is the written occurrence [writtenIndex] (or, failing that,
+  /// the bar), else the first anywhere; -1 when the bar never plays. See
+  /// [play].
+  @visibleForTesting
+  static int slotForBar(MidiData d, int measure, int writtenIndex, int pass) {
+    final passes = d.passOfSlot!;
+    final n = d.measureNumbers.length;
+    if (pass >= 0) {
+      for (var s = 0; s < n; s++) {
+        if (passes[s] == pass && d.measureNumbers[s] == measure) return s;
+      }
+    }
+    final from = pass < 0 ? 0 : passes.indexWhere((p) => p >= pass);
+    if (from >= 0) {
+      for (var s = from; s < n; s++) {
+        if (d.writtenIndexOf(s) == writtenIndex &&
+            d.measureNumbers[s] == measure) {
+          return s;
+        }
+      }
+      for (var s = from; s < n; s++) {
+        if (d.measureNumbers[s] == measure) return s;
+      }
+    }
+    return d.measureNumbers.indexOf(measure);
+  }
+
+  /// [play] with [fromIndex]/[toIndex] as slots of the loaded timeline: the
+  /// path a play-through re-enters by (a loop, a resume, a moved end), which
+  /// already knows the slot it is on.
+  void _playSlots({
+    required int fromMeasure,
+    required int fromNote,
+    required int? toMeasure,
+    required int toNote,
+    required int fromIndex,
+    required int toIndex,
+    CountInPlan? countIn,
+  }) {
+    final d = _data;
+    if (d == null) return;
     _stopInternal(silent: true);
     _fromMeasure = fromMeasure;
     _toMeasure = toMeasure;
@@ -175,6 +259,7 @@ abstract class PlaybackServiceBase {
     final pinned = _isPinned(d, fromMeasure, fromIndex);
     _fromIndex = pinned ? fromIndex : -1;
     _toIndex = pinned && toIndex >= fromIndex ? toIndex : -1;
+    if (d.isPlanned && _fromIndex >= 0) _passRef = d.passOfSlot![_fromIndex];
     _startOffset = _startOffsetIn(d, fromMeasure, fromNote, _fromIndex);
     // A player that can't place a count (an unaligned recording has no entry
     // to count back from) starts as if none were asked for — rather than
@@ -239,7 +324,10 @@ abstract class PlaybackServiceBase {
     onStopped();
   }
 
-  void stop() => _stopInternal();
+  void stop() {
+    _passRef = -1;
+    _stopInternal();
+  }
 
   /// Rebuilds the player's audio after the session was reconfigured (the mic
   /// calibration switches it to play-and-record and back). Nothing by default.
@@ -249,7 +337,9 @@ abstract class PlaybackServiceBase {
     final resume = _state == PlaybackState.playing ? resumePoint() : null;
     _stopInternal(silent: true);
     _bpm = bpm;
-    if (_piece != null) _data = generator.generate(_piece!, bpm);
+    if (_piece != null) {
+      _data = generator.generate(_piece!, bpm, plan: playingPlan);
+    }
     if (resume != null) resumeAt(resume);
   }
 
@@ -265,7 +355,7 @@ abstract class PlaybackServiceBase {
       toMeasure: _toMeasure,
       toNote: _toNote,
       fromIndex: _lastEmittedMeasure > 0
-          ? currentHighlightNotifier.value?.performanceIndex ?? -1
+          ? currentHighlightNotifier.value?.slot ?? -1
           : _fromIndex,
       toIndex: _toIndex,
     );
@@ -273,7 +363,7 @@ abstract class PlaybackServiceBase {
 
   /// Plays from [p] at once, with no count: the practice is already going.
   @protected
-  void resumeAt(ResumePoint p) => play(
+  void resumeAt(ResumePoint p) => _playSlots(
       fromMeasure: p.fromMeasure,
       fromNote: p.fromNote,
       toMeasure: p.toMeasure,
@@ -287,11 +377,13 @@ abstract class PlaybackServiceBase {
   /// end, does nothing; the next Play takes the new end from its caller.
   void setEnd({int? toMeasure, int toNote = -1, int toIndex = -1}) {
     if (_state != PlaybackState.playing) return;
+    final d = _data;
+    if (d == null) return;
+    // A written-order index; under a plan the end is found by bar (see [play]).
+    if (d.isPlanned) toIndex = -1;
     if (toMeasure == _toMeasure && toNote == _toNote && toIndex == _toIndex) {
       return;
     }
-    final d = _data;
-    if (d == null) return;
     var fromMeasure = _fromMeasure;
     var fromNote = _fromNote;
     var fromIndex = _fromIndex;
@@ -316,7 +408,7 @@ abstract class PlaybackServiceBase {
         fromNote = i;
       }
     }
-    play(
+    _playSlots(
         fromMeasure: fromMeasure,
         fromNote: fromNote,
         toMeasure: toMeasure,
@@ -502,6 +594,15 @@ abstract class PlaybackServiceBase {
       {required int fromMeasure, int fromNote = 0, int fromIndex = -1}) {
     final d = _data;
     if (d == null || d.measureOnsetSeconds.isEmpty) return null;
+    if (d.isPlanned) {
+      // Where [play] would put it, without moving the pass it remembers.
+      final heard = currentHighlightNotifier.value?.slot;
+      final passes = d.passOfSlot!;
+      final pass = heard != null && heard >= 0 && heard < passes.length
+          ? passes[heard]
+          : _passRef;
+      fromIndex = slotForBar(d, fromMeasure, fromIndex, pass);
+    }
     return _startOffsetIn(d, fromMeasure, fromNote,
         _isPinned(d, fromMeasure, fromIndex) ? fromIndex : -1);
   }
@@ -656,7 +757,7 @@ abstract class PlaybackServiceBase {
     if (_state != PlaybackState.playing) return;
     if (loopEnabled) {
       loopPassNotifier.value++;
-      play(
+      _playSlots(
           fromMeasure: _fromMeasure,
           fromNote: _fromNote,
           toMeasure: _toMeasure,
@@ -664,6 +765,10 @@ abstract class PlaybackServiceBase {
           fromIndex: _fromIndex,
           toIndex: _toIndex);
     } else {
+      // At the piece's own end the next Play starts over, on the first pass;
+      // at a selection's end it replays the pass it was in.
+      final d = _data;
+      if (d == null || !_end(d).beforePieceEnd) _passRef = -1;
       _stopInternal();
     }
   }

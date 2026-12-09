@@ -219,6 +219,20 @@ class SyncTest(unittest.TestCase):
         p = os.path.join(self.lib, rel)
         return open(p).read() if os.path.exists(p) else None
 
+    def test_media_row_fields_travel_verbatim(self):
+        # A field the sync has never heard of (a recording's playing plan,
+        # its content window) reaches the other device as written.
+        a, b = self.device("a"), self.device("b")
+        a.write("scanned_pieces/tune_1.musicxml", "<v1/>")
+        a.set_title("tune_1", "Tune")
+        planned = dict(row("m1"), contentStartSeconds=3.0,
+                       playingPlan={"repeatTimes": {"16": 6}})
+        a.set_pref("pieceMedia.tune_1", json.dumps([planned]))
+        self.sync(a)
+        self.sync(b)
+        b.launch()
+        self.assertEqual(json.loads(b.get_prefs()["flutter.pieceMedia.tune_1"]), [planned])
+
     def test_two_devices_converge(self):
         a, b = self.device("a"), self.device("b")
         a.write("scanned_pieces/tune_1.musicxml", "<v1/>")

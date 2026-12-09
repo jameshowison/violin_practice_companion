@@ -1,5 +1,6 @@
 import 'clef.dart';
 import 'note_event.dart';
+import 'playing_plan.dart';
 import 'transpose.dart';
 
 /// A time signature: [beats] of [beatType] notes per bar.
@@ -102,6 +103,12 @@ class Measure {
   /// set names.
   final Set<int> endings;
 
+  /// The `times` of this bar's backward repeat (`<repeat direction=
+  /// "backward" times="3"/>`): how many times the section is played in all.
+  /// Null when the score doesn't say, which is the usual twice (or once per
+  /// ending). A recording's [PlayingPlan] overrides it.
+  final int? repeatTimes;
+
   const Measure({
     required this.number,
     required this.notes,
@@ -122,6 +129,7 @@ class Measure {
     this.timeChange,
     this.keyChange,
     this.endings = const {},
+    this.repeatTimes,
   });
 
   /// Returns a copy with replaced [notes], carrying the measure number, hidden
@@ -150,6 +158,7 @@ class Measure {
         timeChange: timeChange,
         keyChange: keyChange,
         endings: endings,
+        repeatTimes: repeatTimes,
       );
 
   /// True when this measure's visible notes don't sum to the expected number of
@@ -280,6 +289,7 @@ class ParsedPiece {
         timeChange: meter,
         keyChange: m.keyChange,
         endings: m.endings,
+        repeatTimes: m.repeatTimes,
       );
 
   /// The meter the piece opens in: [beatsPerMeasure]/[beatType].
@@ -399,8 +409,81 @@ class ParsedPiece {
   ///
   /// Shared by MIDI generation (audio order) and the section-organized layout /
   /// staff unfold (so a `|: A :|` span shows up as two `A`s on the staff).
-  static List<int> performanceOrder(List<Measure> measures) =>
-      _unfold(measures).order;
+  ///
+  /// A `:|` whose score gives `times` ([Measure.repeatTimes]) plays its
+  /// section that many times. [plan], a recording's own reading
+  /// ([PlayingPlan]), overrides those counts per repeat and can play the
+  /// whole order more than once; null (or [PlayingPlan.asWritten]) is the
+  /// score as written. Only playback and alignment of that recording pass a
+  /// plan: the staff and the section bar always show the order as written.
+  static List<int> performanceOrder(List<Measure> measures,
+          {PlayingPlan? plan}) =>
+      _unfold(measures, plan).order;
+
+  /// The backward repeats a [PlayingPlan] can count, in score order: one per
+  /// plain `:|`, and one per group of first/second endings (keyed by its
+  /// first `:|`, or by the last bar of the first ending when none is
+  /// marked). For the realign dialog's "played N×" controls.
+  static List<RepeatSpan> repeatsOf(List<Measure> measures) {
+    final out = <RepeatSpan>[];
+    var back = 0; // document index a :| returns to
+    for (var i = 0; i < measures.length; i++) {
+      final m = measures[i];
+      if (m.repeatStart) back = i;
+      if (m.endings.isNotEmpty) {
+        final g = _voltaGroup(measures, i);
+        if (i == g.lo) {
+          out.add(RepeatSpan(
+            measureNumber: measures[g.key].number,
+            backToNumber: measures[back].number,
+            writtenTimes: measures[g.key].repeatTimes ?? g.last,
+            hasEndings: true,
+          ));
+        }
+        if (i == g.hi) back = i + 1;
+        continue;
+      }
+      if (m.repeatEnd) {
+        out.add(RepeatSpan(
+          measureNumber: m.number,
+          backToNumber: measures[back].number,
+          writtenTimes: m.repeatTimes ?? 2,
+        ));
+      }
+    }
+    return out;
+  }
+
+  /// The run of volta measures around document index [i] ([lo]..[hi]), the
+  /// highest ending it names ([last]), and the bar whose measure number keys
+  /// its count in a [PlayingPlan] ([key]): the group's first `:|`, else the
+  /// last bar of its first bracket.
+  static ({int lo, int hi, int last, int key}) _voltaGroup(
+      List<Measure> measures, int i) {
+    var lo = i, hi = i;
+    while (lo > 0 && measures[lo - 1].endings.isNotEmpty) {
+      lo--;
+    }
+    while (hi + 1 < measures.length && measures[hi + 1].endings.isNotEmpty) {
+      hi++;
+    }
+    var key = -1;
+    for (var k = lo; k <= hi; k++) {
+      if (measures[k].repeatEnd) {
+        key = k;
+        break;
+      }
+    }
+    if (key < 0) {
+      key = lo;
+      while (key + 1 <= hi &&
+          measures[key + 1].endings.length == measures[lo].endings.length &&
+          measures[key + 1].endings.containsAll(measures[lo].endings)) {
+        key++;
+      }
+    }
+    return (lo: lo, hi: hi, last: _lastEndingOfGroup(measures, i), key: key);
+  }
 
   /// The D.C./D.S. jump, if the piece has one: [perfIndex] is the position in
   /// [performanceOrder] of the first bar played after it, and [label] is
@@ -421,13 +504,42 @@ class ParsedPiece {
     return (perfIndex: at.perfIndex, label: '$sign$suffix');
   }
 
-  /// [performanceOrder]'s walk, also reporting where its one jump happened:
-  /// the document index of the D.C./D.S. bar and the order position after it.
+  /// [performanceOrder]'s walk, also reporting where its one jump happened
+  /// (on the first time through, when the [PlayingPlan.passes] repeat it).
   static ({List<int> order, ({int from, int perfIndex})? jumpAt}) _unfold(
-      List<Measure> measures) {
+      List<Measure> measures,
+      [PlayingPlan? plan]) {
+    final once = _unfoldOnce(measures, plan);
+    final passes = (plan?.passes ?? 1).clamp(1, PlayingPlan.maxCount);
+    if (passes == 1) return once;
+    return (
+      order: [for (var p = 0; p < passes; p++) ...once.order],
+      jumpAt: once.jumpAt,
+    );
+  }
+
+  /// One time through: the document index of the D.C./D.S. bar and the order
+  /// position after it.
+  ///
+  /// Repeat counts: a plain `:|` jumps back while it has been taken fewer
+  /// than its times − 1 (the plan's, else the score's `times`, else 2). A
+  /// group of endings whose count is given (by the plan or `times`) plays
+  /// that many passes: every pass but the last takes the ending of its
+  /// number, or the second-to-last ending once past it, and the last pass
+  /// takes the last ending; so `|: A [1 B :| [2 C` three times plays A B A B
+  /// A C, and once plays A C. A group with no count given is walked exactly
+  /// as it always was, one pass per ending.
+  static ({List<int> order, ({int from, int perfIndex})? jumpAt}) _unfoldOnce(
+      List<Measure> measures, PlayingPlan? plan) {
     final order = <int>[];
     ({int from, int perfIndex})? jumpAt;
-    final endRepeatTaken = <int>{};
+    // Times each :| has sent playing back, by document index.
+    final taken = <int, int>{};
+    // The :|s taken before the D.C./D.S.: on the pass after it they fall
+    // straight through.
+    var takenBeforeJump = const <int>{};
+    int? timesAt(int i) =>
+        plan?.repeatTimes[measures[i].number] ?? measures[i].repeatTimes;
     var returnIndex = 0;
     var jumped = false;
     var pass = 1; // which time through the current repeat (for endings)
@@ -442,10 +554,26 @@ class ParsedPiece {
         if (!arrivedByJump) pass = 1;
       }
       arrivedByJump = false;
-      // A measure under a volta for another pass is skipped. After a D.C. or
-      // D.S. the player takes the last ending of each group.
-      if (m.endings.isNotEmpty &&
-          !m.endings.contains(jumped ? _lastEndingOfGroup(measures, i) : pass)) {
+      // Under a volta: the ending this pass takes, and the group's count when
+      // one is given (null: one pass per ending, as always).
+      var ending = pass;
+      int? groupTimes;
+      var lastEnding = 1;
+      if (m.endings.isNotEmpty) {
+        final g = _voltaGroup(measures, i);
+        lastEnding = g.last;
+        groupTimes = timesAt(g.key);
+        if (jumped) {
+          // After a D.C. or D.S. the player takes the last ending of each group.
+          ending = lastEnding;
+        } else if (groupTimes != null && lastEnding > 1) {
+          ending = pass >= groupTimes
+              ? lastEnding
+              : (pass < lastEnding - 1 ? pass : lastEnding - 1);
+        }
+      }
+      // A measure under a volta for another pass is skipped.
+      if (m.endings.isNotEmpty && !m.endings.contains(ending)) {
         i = _advance(measures, i, (r) => returnIndex = r, () => pass = 1);
         continue;
       }
@@ -455,17 +583,24 @@ class ParsedPiece {
           m.endings.isNotEmpty &&
           next != null &&
           next.endings.isNotEmpty &&
-          !next.endings.contains(pass) &&
-          next.endings.any((p) => p > pass);
-      // A :| under an ending repeats on every pass a later ending is
-      // waiting for (`[1,2 :| [3` repeats twice); others repeat once.
-      final voltaRepeat = !jumped &&
-          m.repeatEnd &&
-          m.endings.isNotEmpty &&
-          _lastEndingOfGroup(measures, i) > pass;
-      if (voltaRepeat ||
-          ((m.repeatEnd || implicitEnd) && !endRepeatTaken.contains(i))) {
-        endRepeatTaken.add(i);
+          !next.endings.contains(ending) &&
+          next.endings.any((p) => p > ending);
+      final count = taken[i] ?? 0;
+      final bool goBack;
+      if (m.endings.isNotEmpty && groupTimes != null) {
+        goBack = !jumped && (m.repeatEnd || implicitEnd) && pass < groupTimes;
+      } else if (m.endings.isNotEmpty) {
+        // A :| under an ending repeats on every pass a later ending is
+        // waiting for (`[1,2 :| [3` repeats twice); others repeat once.
+        final voltaRepeat = !jumped && m.repeatEnd && lastEnding > pass;
+        goBack = voltaRepeat || ((m.repeatEnd || implicitEnd) && count == 0);
+      } else {
+        goBack = m.repeatEnd &&
+            (!jumped || !takenBeforeJump.contains(i)) &&
+            count < (timesAt(i) ?? 2) - 1;
+      }
+      if (goBack) {
+        taken[i] = count + 1;
         i = returnIndex;
         pass++;
         arrivedByJump = true;
@@ -482,6 +617,7 @@ class ParsedPiece {
         }
       } else if (m.daCapo || m.dalSegno) {
         jumped = true;
+        takenBeforeJump = taken.keys.toSet();
         jumpAt = (from: i, perfIndex: order.length);
         var target = 0;
         if (!m.daCapo) {

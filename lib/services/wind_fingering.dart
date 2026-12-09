@@ -11,8 +11,10 @@ import 'midi_generator.dart' show HighlightEvent;
 /// the notes in the order they are played, which one is current, and each
 /// note's group (docs/family/windlings-app.md, step W2).
 
-/// One struck note in playing order. [performanceIndex] is the pass
-/// ([HighlightEvent.performanceIndex]); -1 when the order is the document's.
+/// One struck note in playing order. [performanceIndex] is the pass: the
+/// slot of the player's timeline ([HighlightEvent.slot], which under a
+/// recording's playing plan can go round the written order more than once);
+/// -1 when the order is the document's.
 typedef PlayedNote = ({
   int measureNumber,
   int noteIndex,
@@ -41,7 +43,7 @@ List<PlayedNote> playingOrder(ParsedPiece parsed, List<HighlightEvent> events) {
       if (n.isRest || n.tieStop) continue;
       if (out.isNotEmpty) {
         final last = out.last;
-        if (last.performanceIndex == e.performanceIndex &&
+        if (last.performanceIndex == e.slot &&
             last.measureNumber == m.number &&
             last.noteIndex == k) {
           continue;
@@ -52,7 +54,7 @@ List<PlayedNote> playingOrder(ParsedPiece parsed, List<HighlightEvent> events) {
         noteIndex: k,
         midi: n.midiNumber,
         pitch: n.pitch,
-        performanceIndex: e.performanceIndex,
+        performanceIndex: e.slot,
       ));
     }
     if (out.isNotEmpty) return out;
@@ -96,7 +98,7 @@ int? focusIndex(
     final byPass = order.first.performanceIndex >= 0;
     int cmp(PlayedNote o) {
       if (byPass) {
-        final c = o.performanceIndex.compareTo(playing.performanceIndex);
+        final c = o.performanceIndex.compareTo(playing.slot);
         if (c != 0) return c;
       } else if (o.measureNumber != playing.measureNumber) {
         return -1; // unknown order: only the same bar compares

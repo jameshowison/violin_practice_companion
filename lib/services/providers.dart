@@ -879,6 +879,22 @@ class MediaActions {
     _ref.invalidate(pieceMediaProvider(pieceId));
   }
 
+  /// Sets how [media] plays the score's repeats ([PlayingPlan]; null is as
+  /// written) and, like [setContentWindow], throws the cached alignment away:
+  /// the plan is an input to DTW and lays out the timeline the anchors are
+  /// on. (A cached alignment for another plan is also refused on load, so a
+  /// plan changed on another device and synced here realigns too.)
+  Future<void> setPlayingPlan(
+      String pieceId, PieceMedia media, PlayingPlan? plan) async {
+    assert(media.isRemovable,
+        'Only imported or recorded media have a stored row to annotate');
+    final updated = media.withPlayingPlan(plan);
+    if (updated == media) return;
+    await _ref.read(pieceMediaStoreProvider).update(pieceId, updated);
+    await _ref.read(mediaAlignmentStoreProvider).clear(media.alignmentKey);
+    _ref.invalidate(pieceMediaProvider(pieceId));
+  }
+
   /// Stores [rating] on [media] (null clears it). Unlike [setContentWindow]
   /// the alignment is kept: a rating judges it, it doesn't change its inputs.
   Future<void> rateAlignment(
@@ -1955,7 +1971,7 @@ final pieceRecordingBpmProvider =
   for (final m in media) {
     if (m.isSynthesized || !m.canAlign) continue;
     final a = await store.load(m.alignmentKey);
-    if (a == null) continue;
+    if (a == null || !a.isForPlan(m.playingPlan)) continue;
     final bpm = MediaPlaybackService.recordingBpmFrom(
         MediaPlaybackService.dropDegenerateSegments(
             MediaPlaybackService.sortAnchors(a.anchors)),

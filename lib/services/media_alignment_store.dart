@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:musicxml_tools/musicxml_tools.dart' show PlayingPlan;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:score_sync/score_sync.dart';
@@ -23,12 +24,24 @@ class MediaAlignment {
   /// written before versioning existed parse as 1 (see there for why).
   final int alignerVersion;
 
+  /// The [PlayingPlan.key] of the plan the anchors were computed with: `''`
+  /// as written, which is also what every entry from before plans reads as.
+  /// The anchors' `scoreMs` are on that plan's timeline, so an alignment is
+  /// usable only with the same plan ([isForPlan]); a plan changed on another
+  /// device and synced here is caught by this, not just one changed here.
+  final String playingPlan;
+
   const MediaAlignment({
     required this.anchors,
     required this.generationBpm,
     this.hasCompressedAnchors = false,
     this.alignerVersion = MediaAlignmentStore.alignerVersion,
+    this.playingPlan = '',
   });
+
+  /// Whether these anchors describe the timeline [plan] lays out (null: as
+  /// written).
+  bool isForPlan(PlayingPlan? plan) => playingPlan == (plan?.key ?? '');
 }
 
 /// Persists alignments by [PieceMedia.alignmentKey], so alignment runs once
@@ -70,6 +83,8 @@ class MediaAlignmentStore {
         // The alignment's own version, not the current one: a legacy blob
         // re-encoded by MediaMigration must stay recognisably old.
         'alignerVersion': alignment.alignerVersion,
+        if (alignment.playingPlan.isNotEmpty)
+          'playingPlan': alignment.playingPlan,
         'anchors': alignment.anchors
             .map((a) => {'scoreMs': a.scoreMs, 'audioSec': a.audioSec})
             .toList(),
@@ -113,6 +128,7 @@ class MediaAlignmentStore {
         // Entries cached before this field existed.
         hasCompressedAnchors: json['hasCompressedAnchors'] as bool? ?? false,
         alignerVersion: json['alignerVersion'] as int? ?? 1,
+        playingPlan: json['playingPlan'] as String? ?? '',
       );
     } catch (_) {
       return null;

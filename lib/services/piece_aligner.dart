@@ -20,6 +20,12 @@ class AudioScoreAutoAligner extends ScoreAligner<ParsedPiece> {
   /// test's) can't.
   final bool _defaultParts;
 
+  /// The recording's own reading of the repeats (`PieceMedia.playingPlan`),
+  /// or null for the score as written. The reference timeline, and so the
+  /// tempo estimate and every anchor's `scoreMs`, follow it: playback must
+  /// lay the score out with the same plan. Travels to the isolate.
+  final PlayingPlan? plan;
+
   /// [profile] is the instrument's (`InstrumentProfile.alignment`); it
   /// travels to the isolate with the generator.
   AudioScoreAutoAligner({
@@ -27,21 +33,24 @@ class AudioScoreAutoAligner extends ScoreAligner<ParsedPiece> {
     AlignmentProfile profile = AlignmentProfile.bowedStrings,
     AudioChromaExtractor? extractor,
     DtwAligner? dtw,
+    PlayingPlan? plan,
   }) : this._with(
             midiGenerator ?? MidiGenerator(), profile, extractor, dtw,
-            extractor == null && dtw == null);
+            extractor == null && dtw == null, plan);
 
   AudioScoreAutoAligner._with(this._generator, AlignmentProfile profile,
-      AudioChromaExtractor? extractor, DtwAligner? dtw, this._defaultParts)
+      AudioChromaExtractor? extractor, DtwAligner? dtw, this._defaultParts,
+      this.plan)
       : super(
-          timing: _timingOf(_generator),
+          timing: _timingOf(_generator, plan),
           profile: profile,
           extractor: extractor,
           dtw: dtw,
         );
 
-  static ScoreTiming<ParsedPiece> _timingOf(MidiGenerator generator) =>
-      (piece, bpm) => generator.generate(piece, bpm);
+  static ScoreTiming<ParsedPiece> _timingOf(
+          MidiGenerator generator, PlayingPlan? plan) =>
+      (piece, bpm) => generator.generate(piece, bpm, plan: plan);
 
   /// [ScoreAligner.alignSamples] on audio an `AudioDecoder` has read.
   AutoAlignmentResult alignPcm(
@@ -75,6 +84,7 @@ class AudioScoreAutoAligner extends ScoreAligner<ParsedPiece> {
     return compute(_alignJob, (
       generator: _generator,
       profile: profile,
+      plan: plan,
       piece: piece,
       wavBytes: wavBytes,
       pcm: pcm,
@@ -88,6 +98,7 @@ class AudioScoreAutoAligner extends ScoreAligner<ParsedPiece> {
       ({
         MidiGenerator generator,
         AlignmentProfile profile,
+        PlayingPlan? plan,
         ParsedPiece piece,
         Uint8List? wavBytes,
         PcmAudio? pcm,
@@ -95,7 +106,7 @@ class AudioScoreAutoAligner extends ScoreAligner<ParsedPiece> {
         double? end,
       }) job) {
     final aligner = AudioScoreAutoAligner(
-        midiGenerator: job.generator, profile: job.profile);
+        midiGenerator: job.generator, profile: job.profile, plan: job.plan);
     final wav = job.wavBytes;
     return wav != null
         ? aligner.align(job.piece, wav,

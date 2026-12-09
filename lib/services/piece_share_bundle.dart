@@ -231,6 +231,7 @@ ShareExportPlan planShareExport(List<ShareMediaChoice> choices) {
       avOffsetMs: video == null ? 0 : m.avOffsetMs,
       contentStartSeconds: m.contentStartSeconds,
       contentEndSeconds: m.contentEndSeconds,
+      playingPlan: m.playingPlan,
     ));
   }
   return ShareExportPlan(media, files);
@@ -346,6 +347,7 @@ ShareImportPlan planShareImport(
       avOffsetMs: m.avOffsetMs,
       contentStartSeconds: m.contentStartSeconds,
       contentEndSeconds: m.contentEndSeconds,
+      playingPlan: m.playingPlan,
     );
     planned.add(PlannedShareMedia(row, files, manifest.alignments[m.id]));
   }

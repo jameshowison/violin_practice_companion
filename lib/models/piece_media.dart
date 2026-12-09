@@ -18,6 +18,8 @@
 /// a fix by construction rather than by patch — see its doc comment.
 library;
 
+import 'package:musicxml_tools/musicxml_tools.dart' show PlayingPlan;
+
 /// Where a medium's bytes live, and hence how [MediaRef.path] is read.
 enum MediaStorage {
   /// A `rootBundle` asset key, e.g. `assets/library/lightly_row/audio/melody.mp3`.
@@ -296,6 +298,15 @@ class PieceMedia {
   final double? contentStartSeconds;
   final double? contentEndSeconds;
 
+  /// How this recording plays the score's repeats, where that differs from
+  /// what is written: a round sung six times, a strain played once. Null is
+  /// as written. Like the content window, a fact about the recording that a
+  /// person supplied, an input to the aligner that survives a realign, and
+  /// per recording rather than in the score, which several recordings share.
+  /// Playback lays the score out with it too, so the cursor goes round the
+  /// written bars once per pass. See [PlayingPlan].
+  final PlayingPlan? playingPlan;
+
   /// The key this medium's anchors are cached under.
   ///
   /// Deliberately not the media id: a piece's bundled `melody`/`chords` are
@@ -324,6 +335,7 @@ class PieceMedia {
     this.avOffsetMs = 0,
     this.contentStartSeconds,
     this.contentEndSeconds,
+    this.playingPlan,
     this.alignmentRating,
     this.playerId,
   });
@@ -378,6 +390,7 @@ class PieceMedia {
         avOffsetMs: avOffsetMs,
         contentStartSeconds: contentStartSeconds,
         contentEndSeconds: contentEndSeconds,
+        playingPlan: playingPlan,
         alignmentRating: alignmentRating,
         playerId: playerId,
       );
@@ -401,6 +414,26 @@ class PieceMedia {
         avOffsetMs: avOffsetMs,
         contentStartSeconds: startSeconds,
         contentEndSeconds: endSeconds,
+        playingPlan: playingPlan,
+        alignmentRating: alignmentRating,
+        playerId: playerId,
+      );
+
+  /// This medium played by [plan]; null (or [PlayingPlan.asWritten]) is the
+  /// score as written. A separate method for the same reason as
+  /// [withContentWindow]: null has to be able to clear it.
+  PieceMedia withPlayingPlan(PlayingPlan? plan) => PieceMedia(
+        id: id,
+        label: label,
+        kind: kind,
+        alignmentKey: alignmentKey,
+        audio: audio,
+        analysis: analysis,
+        video: video,
+        avOffsetMs: avOffsetMs,
+        contentStartSeconds: contentStartSeconds,
+        contentEndSeconds: contentEndSeconds,
+        playingPlan: plan == null || plan.isAsWritten ? null : plan,
         alignmentRating: alignmentRating,
         playerId: playerId,
       );
@@ -417,6 +450,7 @@ class PieceMedia {
         avOffsetMs: avOffsetMs,
         contentStartSeconds: contentStartSeconds,
         contentEndSeconds: contentEndSeconds,
+        playingPlan: playingPlan,
         alignmentRating: rating,
         playerId: playerId,
       );
@@ -442,6 +476,7 @@ class PieceMedia {
       avOffsetMs: avOffsetMs,
       contentStartSeconds: contentStartSeconds,
       contentEndSeconds: contentEndSeconds,
+      playingPlan: playingPlan,
       alignmentRating: alignmentRating,
       playerId: playerId,
     );
@@ -459,6 +494,7 @@ class PieceMedia {
         avOffsetMs: avOffsetMs,
         contentStartSeconds: contentStartSeconds,
         contentEndSeconds: contentEndSeconds,
+        playingPlan: playingPlan,
         alignmentRating: alignmentRating,
         playerId: id,
       );
@@ -481,6 +517,8 @@ class PieceMedia {
         if (contentStartSeconds != null)
           'contentStartSeconds': contentStartSeconds,
         if (contentEndSeconds != null) 'contentEndSeconds': contentEndSeconds,
+        // Omitted as written, like the window.
+        'playingPlan': ?playingPlan?.toJson(),
         if (alignmentRating != null)
           'alignmentRating': alignmentRating!.toJson(),
         // Only when limited: a shared recording's row is the same bytes as
@@ -514,6 +552,7 @@ class PieceMedia {
       // which is the "infer it" default, so no schema version is needed.
       contentStartSeconds: (json['contentStartSeconds'] as num?)?.toDouble(),
       contentEndSeconds: (json['contentEndSeconds'] as num?)?.toDouble(),
+      playingPlan: PlayingPlan.fromJson(json['playingPlan']),
       alignmentRating: AlignmentRating.fromJson(json['alignmentRating']),
       playerId: json['playerId'] is String ? json['playerId'] as String : null,
     );
@@ -532,13 +571,14 @@ class PieceMedia {
       other.avOffsetMs == avOffsetMs &&
       other.contentStartSeconds == contentStartSeconds &&
       other.contentEndSeconds == contentEndSeconds &&
+      other.playingPlan == playingPlan &&
       other.alignmentRating == alignmentRating &&
       other.playerId == playerId;
 
   @override
   int get hashCode => Object.hash(id, label, kind, alignmentKey, audio,
       analysis, video, avOffsetMs, contentStartSeconds, contentEndSeconds,
-      alignmentRating, playerId);
+      playingPlan, alignmentRating, playerId);
 
   @override
   String toString() => 'PieceMedia($id, ${kind.name}, "$label")';
