@@ -1308,11 +1308,9 @@ plain and git runs on the Mac.
      device (today's rule), logged as `CONFLICT`, and the library's version
      stays in history. Binary media conflicts take `--theirs`.
   5. *Push the difference*: `git diff --name-status device/<name> main` is
-     exactly what the device lacks. Files are written straight into the
-     app's Documents (the app is stopped, and the files are its own),
-     deletions included. Prefs items go as a small
-     `Documents/dev_library/changes.json` (set and remove per key), which
-     the app applies at launch and then deletes.
+     exactly what the device lacks. Only those files travel, with a small
+     `changes.json` listing deletions and the prefs items to set or remove;
+     how they land is the open decision in 9.3.
   6. *Move `device/<name>` to `main`* once the push has landed. If the
      device has not yet applied `changes.json`, the next listing shows it,
      so the next sync still sees the right base.
@@ -1334,19 +1332,29 @@ plain and git runs on the Mac.
    A one-time migration: sync each device to convergence the old way (dry
    run, `0 taken`), split `state.json` into `state/`, and start every
    `device/<name>` at `main`.
-3. **Push the difference and apply `changes.json`.** Files go straight into
-   Documents; the app's three-way merge, `devLibrary.base`, `manifest.json`
+3. **Push the difference and apply `changes.json`.** The app's three-way merge, `devLibrary.base`, `manifest.json`
    and the fingerprint pair are removed.
 4. **Docs**: README "Dev library", CLAUDE.md "Dev library", and the
    comments in the scripts.
 
 ### 9.3 Decisions
 
-- **(decision)** Write files straight into the app's Documents while it is
-  stopped (recommended: no staged copy, and it only sends changes), or keep
-  staging everything for the app to copy in at launch.
-- **(decision)** Push the `device/*` branches to GitHub with the library
-  (another Mac could then sync too), or keep them local.
+- **(decision)** How the difference lands on the device. Either way, only
+  changed files travel.
+  - *Mac writes into Documents* while the app is stopped. The device is
+    up to date at once and no copy is kept twice. But the Mac edits the
+    app's live folders, deletions included, so a sync bug can damage the
+    app's own data. Files and prefs also land at different moments (the
+    files now, the prefs at launch).
+  - *Stage only the difference* (recommended): the changed files and
+    `changes.json` go into `Documents/dev_library/`, and the app moves them
+    into place at launch, prefs at the same moment, then empties the
+    staging folder. The app stays the only writer of its own data, and a
+    move within one disk costs nothing. Deletions are listed in
+    `changes.json` for the app to do. Today's staging was slow only
+    because it held the whole library.
+- **Decided 2026-12-08:** the `device/*` branches are pushed to the private
+  GitHub repo with the library, so another Mac can sync too.
 - Keep today's conflict rule (device wins, library version in history)
   unless there is a reason to change it.
 
