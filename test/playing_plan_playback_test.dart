@@ -201,13 +201,15 @@ void main() {
       service.stop();
     });
 
-    testWidgets('a bar asked for while paused plays in the pass being heard',
+    testWidgets('a bar asked for after Stop plays in the pass being heard',
         (tester) async {
       service.play(fromMeasure: 1);
       service.fakeSeconds = 12.0 * 3 + 7.5; // pass 4, bar 3
       await tester.pump(const Duration(milliseconds: 50));
       expect(service.currentHighlightNotifier.value!.slot, 14);
-      service.pause();
+      service.stopKeepingPass();
+      expect(service.currentHighlightNotifier.value, isNull,
+          reason: 'the pass is remembered, not read off a left-over cursor');
 
       // Bar 2 as written (the first time through, index 1): pass 4 still.
       expect(service.startOffsetFor(fromMeasure: 2, fromIndex: 1),
@@ -217,6 +219,22 @@ void main() {
       // The selection ends after bar 3 of that same pass.
       expect(service.selectionEnd, 12.0 * 3 + 9);
       service.stop();
+    });
+
+    testWidgets('Stop leaves no cursor behind, and the hard stop forgets the pass',
+        (tester) async {
+      // A cursor left on the bar a stop was in misled every reader of it:
+      // the chord-melody panel ignored taps on other bars.
+      service.play(fromMeasure: 1);
+      service.fakeSeconds = 12.0 * 3 + 7.5; // pass 4, bar 3
+      await tester.pump(const Duration(milliseconds: 50));
+      service.stopKeepingPass();
+      expect(service.playbackState, PlaybackState.stopped);
+      expect(service.currentHighlightNotifier.value, isNull);
+      expect(service.currentMeasureNotifier.value, isNull);
+      // stop() (a source switch, a bar edit) starts over on the first pass.
+      service.stop();
+      expect(service.startOffsetFor(fromMeasure: 2, fromIndex: 1), 3.0);
     });
 
     test('from a stop, the first pass', () {

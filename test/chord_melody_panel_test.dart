@@ -97,6 +97,20 @@ void main() {
     expect(find.byKey(const ValueKey('chord_melody_spot')), findsOneWidget);
   });
 
+  testWidgets('a tap on another bar moves the panel to that bar', (tester) async {
+    final c = await _pump(tester);
+    expect(_text(tester, 'chord_melody_note'), 'A');
+    // As the staff's tap does: the bar selected, and the note tapped.
+    c.read(measureSelectionProvider.notifier).state =
+        MeasureSelection.afterTap(null, 2);
+    c.read(fingeringFocusProvider.notifier).state = (measure: 2, note: 0);
+    await tester.pump();
+    expect(_text(tester, 'chord_melody_note'), 'G');
+    expect(find.text('BAR 2'), findsOneWidget);
+    expect(tester.widget<ChordNamePill>(find.byKey(const ValueKey('chord_melody_chord'))).chord,
+        'A7');
+  });
+
   testWidgets('the badge makes a note a chord spot, alongside the others, and back',
       (tester) async {
     final c = await _pump(tester);

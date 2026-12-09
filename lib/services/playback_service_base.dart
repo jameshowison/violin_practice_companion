@@ -4,7 +4,10 @@ import 'package:score_sync/score_sync.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
 import 'midi_generator.dart';
 
-enum PlaybackState { playing, paused, stopped }
+/// Playing or stopped: there is no pause. Play always starts again from the
+/// selection, so a pause was a stop that left the cursor behind, on a note
+/// the next Play wouldn't start from.
+enum PlaybackState { playing, stopped }
 
 /// A play-through's range, for starting it again part-way
 /// ([PlaybackServiceBase.resumePoint]).
@@ -87,8 +90,8 @@ abstract class PlaybackServiceBase {
   int _fromIndex = -1;
   // Under a playing plan ([MidiData.isPlanned]), the plan pass a bar asked
   // for by number is played in: the pass last heard, or -1 for the first
-  // occurrence. Kept through a pause and a selection's end, dropped by
-  // [stop], a load and the end of the piece.
+  // occurrence. Kept through the Stop button ([stopKeepingPass]) and a
+  // selection's end, dropped by [stop], a load and the end of the piece.
   int _passRef = -1;
   int _toIndex = -1;
   // [clockNow] reading at which [_startOffset] sounds.
@@ -320,13 +323,17 @@ abstract class PlaybackServiceBase {
     onPlayStarted(d, _startOffset);
   }
 
-  void pause() {
+  /// The Stop button: stops, but remembers the plan pass being heard, so
+  /// the next Play of a bar asked for by number stays in that pass.
+  void stopKeepingPass() {
     if (_state != PlaybackState.playing) return;
-    _timer?.cancel();
-    _timer = null;
-    countInNotifier.value = null;
-    _emitState(PlaybackState.paused);
-    onStopped();
+    final d = _data;
+    final heard = currentHighlightNotifier.value?.slot;
+    if (d != null && d.isPlanned && heard != null && heard >= 0 &&
+        heard < d.passOfSlot!.length) {
+      _passRef = d.passOfSlot![heard];
+    }
+    _stopInternal();
   }
 
   void stop() {

@@ -335,7 +335,7 @@ class _MediaPicker extends ConsumerWidget {
         : null;
     if (!context.mounted) return;
     final service = ref.read(mediaPlaybackServiceProvider);
-    if (service.playbackState == PlaybackState.playing) service.pause();
+    if (service.playbackState == PlaybackState.playing) service.stopKeepingPass();
     final outcome = await Navigator.of(context).push<AlignmentOutcome>(
       MaterialPageRoute(
         builder: (_) => RecordingAlignmentScreen(
@@ -748,21 +748,21 @@ class _SynthesizedTransportState extends ConsumerState<_SynthesizedTransport> {
     final rendered = service is RenderedScorePlaybackService ? service : null;
 
     Widget playButton({required bool ready}) => IconButton(
-          icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+          icon: Icon(isPlaying ? Icons.stop : Icons.play_arrow),
           iconSize: 26,
-          tooltip: isPlaying ? 'Pause' : 'Play',
+          tooltip: isPlaying ? 'Stop' : 'Play',
           onPressed: !ready && !isPlaying
               ? null
               : () {
                   if (isPlaying) {
-                    service.pause();
+                    service.stopKeepingPass();
                   } else {
                     // A start mid-piece is counted in as a recording's is.
                     if (rendered != null) {
                       rendered.leadInMode = ref.read(recordingLeadInProvider);
                     }
-                    // Paused and stopped both resume with a fresh count-off:
-                    // the instrument has come down either way.
+                    // Every Play starts from the selection with a fresh
+                    // count-off: the instrument has come down after a stop.
                     playSelection(ref, service);
                   }
                 },
@@ -983,7 +983,7 @@ class _MediaTransportState extends ConsumerState<_MediaTransport> {
 
         return Row(
           children: [
-            // One button that is whichever of Play and Pause makes sense now,
+            // One button that is whichever of Play and Stop makes sense now,
             // as on the synthesized transport — two side by side cost the
             // phone's play bar 40pt of slider.
             StreamBuilder<PlaybackState>(
@@ -992,15 +992,15 @@ class _MediaTransportState extends ConsumerState<_MediaTransport> {
               builder: (context, snap) {
                 final isPlaying = snap.data == PlaybackState.playing;
                 return IconButton(
-                  icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+                  icon: Icon(isPlaying ? Icons.stop : Icons.play_arrow),
                   iconSize: 26,
-                  tooltip: isPlaying ? 'Pause' : 'Play',
+                  tooltip: isPlaying ? 'Stop' : 'Play',
                   // Counted in like the synthesized score: back from the
                   // entry at the recording's own tempo (see
                   // MediaPlaybackService.recordingLeadIn). An unaligned
                   // recording ignores the count — it has no entry to land on.
                   onPressed: isPlaying
-                      ? service.pause
+                      ? service.stopKeepingPass
                       : () {
                           service.leadInMode =
                               ref.read(recordingLeadInProvider);
