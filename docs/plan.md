@@ -1281,8 +1281,11 @@ numbers. The work is in homr_flutter: tag it and bump the app.
 - Files the last push staged are recognised at the next pull by their
   staged size and time (the app's move keeps them), so they are not copied
   back.
-- Still to verify: a physical iOS device (`devicectl copy to` of the
-  staging folder, the staging listing), and the PaperT timings in 9.5.
+- Verified 2026-12-08 on Jamz (first sync via the old base; dry run after
+  launch 5.6 s, 0 taken, 0 to send, 27 pushed files known without copying)
+  and PaperT over Wi-Fi: the first sync took 2 min (no mirror yet, every
+  folder copied whole, once); a sync with nothing new now takes 3.3 s,
+  against about 2½ min before.
 
 
 **Why.** Syncing PaperT over Wi-Fi on 2026-12-08 took about 2½ minutes to

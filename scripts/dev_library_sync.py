@@ -505,7 +505,9 @@ class Device:
         prune_empty(docs)
         # Only now, with every copy done, is the mirror as the listing says.
         write_json(listing_path, now)
-        if os.path.exists(expected_path):
+        # The record of the last push is spent once the app has applied it;
+        # while its changeset is still staged, the files haven't moved yet.
+        if not pending and os.path.exists(expected_path):
             os.remove(expected_path)
         log(f"pull: copied {len(get)} changed file(s), {len(whole)} whole folder(s)"
             f"{f', {len(from_git)} known from the last push' if from_git else ''}"
