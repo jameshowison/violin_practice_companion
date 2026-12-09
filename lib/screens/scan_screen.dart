@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/omr_service.dart';
 import '../services/providers.dart';
+import '../services/piece_activity_store.dart';
 import '../services/scan_saver.dart';
 import '../ui/adaptive/adaptive.dart';
 import 'lyrics_editor_screen.dart';
@@ -70,7 +71,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
       // The editor opens on verse 1 of any lyrics read, to tidy them (plan.md
       // §8, Phase 4.7).
-      final (:piece, :musicXml, others: _) = await saveScan(
+      final (:piece, :musicXml, :others) = await saveScan(
         ref.read(pieceRepositoryProvider),
         ref.read(scanSourceStoreProvider),
         result,
@@ -80,6 +81,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         keepOtherParts: keepOtherParts,
       );
       ref.invalidate(piecesProvider);
+      // The other parts go on Recents too, to be found beside the one that
+      // opens (which is put there by its screen, so stays first).
+      markScannedPartsOpened(ref.read(pieceActivityProvider.notifier), others);
 
       if (!mounted) return;
       ref.read(selectedPieceProvider.notifier).state = piece;

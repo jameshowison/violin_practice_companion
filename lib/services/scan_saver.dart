@@ -6,6 +6,7 @@ import 'package:xml/xml.dart';
 
 import '../models/piece.dart';
 import 'omr_service.dart';
+import 'piece_activity_store.dart';
 import 'piece_repository.dart';
 import 'scan_source_store.dart';
 
@@ -17,8 +18,9 @@ import 'scan_source_store.dart';
 /// `scanFiles` extension both save through here.
 ///
 /// With [keepOtherParts], each of the result's [OmrScanResult.otherParts] is
-/// saved too, as a piece of its own titled "<title> (part 2)" and on, with
-/// the same scan sources; they are [others]. Lyrics go with the first only.
+/// saved too, as a piece of its own with the same scan sources; they are
+/// [others]. Every part is then titled by [partTitle]. Lyrics go with the
+/// first only.
 Future<({Piece piece, String musicXml, List<Piece> others})> saveScan(
   PieceRepository repo,
   ScanSourceStore store,
@@ -36,11 +38,14 @@ Future<({Piece piece, String musicXml, List<Piece> others})> saveScan(
       debugPrint('[lyrics] could not lay the scan\'s lyrics: $e');
     }
   }
-  final piece = await repo.savePiece(result.title, musicXml);
+  final named = keepOtherParts && result.otherParts.isNotEmpty;
+  final piece = named
+      ? await _savePart(repo, partTitle(result, 0), musicXml)
+      : await repo.savePiece(result.title, musicXml);
   final others = [
-    if (keepOtherParts)
+    if (named)
       for (final (i, part) in result.otherParts.indexed)
-        await _savePart(repo, '${result.title} (part ${i + 2})', part),
+        await _savePart(repo, partTitle(result, i + 1), part),
   ];
   // Best-effort: losing the diagnostics must never lose the piece.
   if (sources != null) {
@@ -51,6 +56,18 @@ Future<({Piece piece, String musicXml, List<Piece> others})> saveScan(
     }
   }
   return (piece: piece, musicXml: musicXml, others: others);
+}
+
+/// The title of part [index] of [result] saved as a piece: the scan's
+/// title followed by the name printed beside that part's staff, "I Love
+/// The Mountains (Violin 1-4)". "Part 2" stands in where no name was read,
+/// or where two parts would share one.
+String partTitle(OmrScanResult result, int index) {
+  final names = result.partNames;
+  final name = index < names.length ? names[index] : null;
+  final unique = name != null &&
+      names.where((n) => n?.toLowerCase() == name.toLowerCase()).length == 1;
+  return '${result.title} (${unique ? name : 'Part ${index + 1}'})';
 }
 
 /// Saves [xml] as a piece titled [title], its own `<work-title>` (which the
@@ -67,4 +84,13 @@ Future<Piece> _savePart(PieceRepository repo, String title, String xml) {
     // Saved as it is: the title index still names it.
   }
   return repo.savePiece(title, xml);
+}
+
+/// Puts a scan's [others] (its other parts, saved as pieces) on Recents, as
+/// if opened a moment before the piece the scan opens.
+void markScannedPartsOpened(PieceActivityNotifier activity, List<Piece> others) {
+  final before = DateTime.now().subtract(const Duration(seconds: 1));
+  for (final p in others) {
+    activity.opened(p.id, before);
+  }
 }

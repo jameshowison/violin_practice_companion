@@ -59,17 +59,31 @@ void main() {
         keepOtherParts: true);
     expect(saved.others, hasLength(1));
     final part2 = saved.others.single;
-    expect(part2.title, 'Round (part 2)');
+    expect(saved.piece.title, 'Round (Part 1)');
+    expect(part2.title, 'Round (Part 2)');
     expect(part2.id, isNot(saved.piece.id));
 
     // The score's own title matches, as the library falls back on it.
     final xml = await repo.loadMusicXml(part2);
-    expect(MusicXmlParser.titleOf(xml), 'Round (part 2)');
+    expect(MusicXmlParser.titleOf(xml), 'Round (Part 2)');
+    expect(MusicXmlParser.titleOf(await repo.loadMusicXml(saved.piece)),
+        'Round (Part 1)');
     expect(MusicXmlParser().parse(xml).measures.single.notes.single.pitch, 'E5');
 
     for (final p in [saved.piece, part2]) {
       expect(Directory('${root.path}/scan_sources/${p.id}').existsSync(), isTrue,
           reason: p.title);
     }
+  });
+
+  test('parts are titled by the names printed beside their staves', () {
+    OmrScanResult named(List<String?> names) => OmrScanResult(
+        musicXml: '', title: 'Round', otherParts: const [''], partNames: names);
+    expect(partTitle(named(['Violin 1-4', 'Violin']), 0), 'Round (Violin 1-4)');
+    expect(partTitle(named(['Violin 1-4', 'Violin']), 1), 'Round (Violin)');
+    // A name not read, or read twice, is a number instead.
+    expect(partTitle(named(['Violin 1-4', null]), 1), 'Round (Part 2)');
+    expect(partTitle(named(['Violin', 'violin']), 0), 'Round (Part 1)');
+    expect(partTitle(named(const []), 1), 'Round (Part 2)');
   });
 }

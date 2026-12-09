@@ -13,6 +13,7 @@ import 'package:pdfx/pdfx.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
 import 'bundled_asset_path.dart';
 import 'chord_reader.dart';
+import 'part_name_reader.dart';
 import 'lyric_reader.dart';
 import 'omr_service_base.dart';
 import 'storage_cleanup_io.dart';
@@ -122,8 +123,15 @@ class OmrService implements OmrServiceBase {
     // for the lyrics editor to open on. Never fails the scan.
     onProgress?.call(OmrScanStage.readingLyrics);
     final lyrics = await LyricReader.read(croppedPages, recognised.staves);
+    final partNames = otherParts.isEmpty
+        ? const <String?>[]
+        : await PartNameReader.read(croppedPages, recognised.staves);
     return OmrScanResult(
-        musicXml: withChords.first, title: title, lyrics: lyrics, otherParts: otherParts);
+        musicXml: withChords.first,
+        title: title,
+        lyrics: lyrics,
+        otherParts: otherParts,
+        partNames: partNames);
   }
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

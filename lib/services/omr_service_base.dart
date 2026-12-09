@@ -49,11 +49,17 @@ class OmrScanResult {
   /// a piece of its own ([saveScan]'s `keepOtherParts`).
   final List<String> otherParts;
 
+  /// The names printed beside the joined staves, one per part ([musicXml]
+  /// first, then [otherParts]), null where none was read. Empty when none
+  /// were read at all.
+  final List<String?> partNames;
+
   const OmrScanResult(
       {required this.musicXml,
       required this.title,
       this.lyrics = const [],
-      this.otherParts = const []});
+      this.otherParts = const [],
+      this.partNames = const []});
 }
 
 /// Scans one or more pages of printed sheet music and recognises them as a

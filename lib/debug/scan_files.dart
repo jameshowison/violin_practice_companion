@@ -11,6 +11,7 @@ import '../models/piece.dart';
 import '../screens/piece_detail_screen.dart';
 import '../services/omr_service.dart';
 import '../services/providers.dart';
+import '../services/piece_activity_store.dart';
 import '../services/scan_saver.dart';
 import '../widgets/incoming_share_handler.dart' show appNavigatorKey;
 
@@ -114,6 +115,7 @@ Future<void> _scanFiles(ProviderContainer c, List<String> paths, List<String> or
         keepOtherParts: allParts,
       );
       c.invalidate(piecesProvider);
+      markScannedPartsOpened(c.read(pieceActivityProvider.notifier), others);
       final parsed = MusicXmlParser().parse(musicXml);
       final chords = [
         for (final m in parsed.measures)

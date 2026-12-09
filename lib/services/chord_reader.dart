@@ -83,7 +83,7 @@ class ChordReader {
           final read = <OcrLine>[];
           if (band.height > 0) {
             for (final tile in tiles(band, image.width / image.height)) {
-              read.addAll(await _readStretched(reader, image, tile));
+              read.addAll(await readStretched(reader, image, tile));
             }
           }
           final line = lineFor(box, image.width, image.height,
@@ -143,7 +143,7 @@ class ChordReader {
   /// its contrast stretched, paper to white and ink to black: a photo's
   /// thin grey chord letters are otherwise lost to the detector (Salt
   /// Creek). Boxes come back normalised to the whole page.
-  static Future<List<OcrLine>> _readStretched(
+  static Future<List<OcrLine>> readStretched(
       TextReader reader, img.Image page, ui.Rect region) async {
     final x = (region.left * page.width).round(), y = (region.top * page.height).round();
     final w = (region.width * page.width).round(), h = (region.height * page.height).round();
