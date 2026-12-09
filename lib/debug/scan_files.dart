@@ -28,6 +28,12 @@ import '../widgets/incoming_share_handler.dart' show appNavigatorKey;
 /// Mac's disk. Each file is one piece (a PDF is all its pages). Returns at
 /// once; progress is one `[scan-files]` log line per piece, then
 /// `[scan-files] done`.
+///
+/// `originals` (optional): for each path in turn, the photo it was cropped
+/// from, comma-separated, empty for none. The title is read from the
+/// original around the crop, as on a device, where it is often above the
+/// crop: a dev-library scan's `page_1_original.jpg` beside its
+/// `page_1_crop.jpg`. Without one, the crop stands in for it.
 void registerScanFiles(ProviderContainer container) {
   var running = false;
   registerMarionetteExtension(
@@ -42,9 +48,10 @@ void registerScanFiles(ProviderContainer container) {
           .where((p) => p.isNotEmpty)
           .toList();
       if (paths.isEmpty) return const MarionetteExtensionResult.error(0, 'no paths');
+      final originals = (params['originals'] ?? '').split(',').map((p) => p.trim()).toList();
       if (running) return const MarionetteExtensionResult.error(0, 'already running');
       running = true;
-      _scanFiles(container, paths).whenComplete(() => running = false);
+      _scanFiles(container, paths, originals).whenComplete(() => running = false);
       return MarionetteExtensionResult.success({'started': paths.length});
     },
   );
@@ -76,20 +83,27 @@ void registerScanFiles(ProviderContainer container) {
   );
 }
 
-Future<void> _scanFiles(ProviderContainer c, List<String> paths) async {
+Future<void> _scanFiles(
+    ProviderContainer c, List<String> paths, List<String> originals) async {
   final omr = OmrService();
   final sw = Stopwatch()..start();
-  for (final path in paths) {
+  for (final (i, path) in paths.indexed) {
     try {
       final bytes = await File(path).readAsBytes();
       final isPdf = path.toLowerCase().endsWith('.pdf');
       final pages = await omr.pagesOf(bytes);
-      final result = await omr.recognise(pages);
+      final originalPath = i < originals.length ? originals[i] : '';
+      final original =
+          originalPath.isEmpty ? null : await File(originalPath).readAsBytes();
+      final result = await omr.recognise(pages, firstOriginal: original);
       final (:piece, :musicXml) = await saveScan(
         c.read(pieceRepositoryProvider),
         c.read(scanSourceStoreProvider),
         result,
-        sources: [for (final p in pages) ScanSourcePage(original: p, cropped: p)],
+        sources: [
+          for (final (j, p) in pages.indexed)
+            ScanSourcePage(original: j == 0 ? original ?? p : p, cropped: p),
+        ],
         source: OmrImageSource.file,
         pdfs: isPdf ? [bytes] : const [],
       );

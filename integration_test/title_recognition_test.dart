@@ -36,8 +36,16 @@ void main() {
 
   testWidgets('title recognition over the dev library scan sources', (tester) async {
     final root = Directory('$_corpusDir/scan_sources');
-    final titles = (jsonDecode(File('$_corpusDir/state.json').readAsStringSync())['titles'] as Map)
-        .cast<String, String>();
+    // One file per title under state/titles/ (the git-backed library), or
+    // the older single state.json.
+    final titleDir = Directory('$_corpusDir/state/titles');
+    final titles = titleDir.existsSync()
+        ? {
+            for (final f in titleDir.listSync().whereType<File>())
+              f.uri.pathSegments.last: f.readAsStringSync().trim(),
+          }
+        : (jsonDecode(File('$_corpusDir/state.json').readAsStringSync())['titles'] as Map)
+            .cast<String, String>();
     final dirs = root.listSync().whereType<Directory>().toList()
       ..sort((a, b) => a.path.compareTo(b.path));
 
