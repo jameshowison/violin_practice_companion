@@ -50,6 +50,7 @@ score checked against a corrected one). See CLAUDE.md, "Android emulator".
 | Teacher demo: camera + mic → decodable video | skipped (no camera) | ✔ 8 kHz | ✔ 48 kHz | The 8 kHz was the emulator's virtual mic only |
 | Video shrink to 720p, sound intact | ✔ HEVC | ✔ H.264 | ✔ HEVC 1.5 s | Android had been falling back to 512×288. Fixed below |
 | Loudness levelling: gain + peak limiter, timing kept (2026-12-10) | ✔ in step first time | ✔ after one remake (448 frames late) | not yet | `levelAudio`; +14 dB on noise with bursts: 13.7–13.9 dB louder, peaks −0.7 dBFS, 4.5 dB limited. See below |
+| Recording slowed: clock at speed, end reached (2026-12-10) | not yet | ✔ 0.747 at 0.75×, 0.499 at 0.5× | not yet | Android stretches with SoundTouch now, not Sonic (below). 12 s of struck chords; the last second at 0.75× completes |
 | Speaker route reported (speaker button shows) | ✔ | ✔ new | ✔ new | `AudioRoutePlugin.kt` |
 | Calibration mic envelope on the wall clock | ✔ | ✔ new | ✔ new | `AudioCalibrationPlugin.kt`, hardware timestamps; PaperT has no UNPROCESSED source, so MIC |
 | Scan from photos (native picker + crop + OMR) | — | ✔ | ✔ | `android_scan_flow.sh`; PaperT 51 s cold, emulator 26 s warm |
@@ -160,6 +161,14 @@ Found by driving the Android UI (all fixed, 2026-11-30):
   player steered after it for the picture. Bundled assets still play through
   just_audio. A video that isn't the sound's own file (old two-file demos)
   still gets the steered second player.
+- **Slowed recordings** (2026-12-10). iOS: AVPlayer's `.timeDomain`
+  time-stretch. Android: SoundTouch 2.4.1 (LGPL, vendored in
+  `android/app/src/main/cpp/soundtouch/`), as a Media3 audio processor
+  (`TimeStretchAudioProcessor.kt`) in place of ExoPlayer's default Sonic.
+  Sonic is built for speech and made a piano backing track sound stretched
+  and fuzzy below 100% on PaperT. SoundTouch sounded as good as the iPad, though
+  neither is perfect. At 100% the processor is off, so the decoder's samples
+  play untouched. Bundled assets on just_audio still go through Sonic.
 - **Video on a TV.** iOS: choosing an AirPlay screen (Apple TV, Roku, AirPlay
   TV) in the speaker picker sends picture and sound there through the one
   player (`allowsExternalPlayback`), while the score stays on the device.

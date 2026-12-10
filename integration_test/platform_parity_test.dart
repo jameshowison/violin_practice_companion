@@ -26,6 +26,7 @@ import 'package:violin_practice_companion/services/audio_output.dart';
 import 'package:violin_practice_companion/services/drone_player.dart';
 import 'package:violin_practice_companion/services/loudness_normalizer_io.dart';
 import 'package:violin_practice_companion/services/media_tools.dart';
+import 'package:violin_practice_companion/services/media_transport.dart';
 import 'package:violin_practice_companion/services/providers.dart';
 import 'package:violin_practice_companion/services/rendered_score_playback_service.dart';
 import 'package:violin_practice_companion/services/sync_calibrator.dart';
@@ -274,6 +275,69 @@ void main() {
       expect(media / wall, closeTo(rate, 0.05 * rate));
     });
   });
+  // A recording slowed down: Android stretches it with SoundTouch
+  // (TimeStretchAudioProcessor.kt), iOS with AVPlayer's .timeDomain. The
+  // sound is judged by ear; what a test can hold is the clock the cursor
+  // follows, which must move at the speed asked for, and the end, which
+  // must still arrive (SoundTouch's flush at the end of the stream).
+  testWidgets('recording: slowed playback keeps time and reaches the end',
+      (tester) async {
+    await tester.runAsync(() async {
+      final dir = await _scratch('slowed');
+      // 12 s of a stereo A-major chord, struck every half second.
+      const rate = 44100, seconds = 12.0;
+      final n = (rate * seconds).round();
+      final left = Float64List(n), right = Float64List(n);
+      for (var i = 0; i < n; i++) {
+        final t = i / rate;
+        final env = math.exp(-6 * (t % 0.5));
+        final s = math.sin(2 * math.pi * 220 * t) +
+            math.sin(2 * math.pi * 277.18 * t) +
+            math.sin(2 * math.pi * 329.63 * t);
+        left[i] = 0.2 * env * s;
+        right[i] = 0.18 * env * s;
+      }
+      final wav = '${dir.path}/chords.wav';
+      await Wav([left, right], rate, WavFormat.pcm16bit).writeFile(wav);
+
+      final transport = await NativeTransport.open(wav, picture: false);
+      expect(transport, isNotNull, reason: 'no native transport');
+      addTearDown(transport!.dispose);
+      await transport.setSource(file: wav);
+
+      for (final speed in [0.75, 0.5]) {
+        await transport.seek(Duration.zero);
+        await transport.setSpeed(speed);
+        await transport.play();
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        final p0 = transport.position;
+        final t0 = DateTime.now();
+        await Future<void>.delayed(const Duration(milliseconds: 2500));
+        final p1 = transport.position;
+        final t1 = DateTime.now();
+        await transport.pause();
+        final wall = t1.difference(t0).inMilliseconds / 1000;
+        final media = (p1 - p0).inMilliseconds / 1000;
+        debugPrintParity('slowed ${speed}x: ${media.toStringAsFixed(3)} s '
+            'of audio in ${wall.toStringAsFixed(3)} s '
+            '(${(media / wall).toStringAsFixed(3)}), from ${p0.inMilliseconds} ms');
+        expect(p0, greaterThan(Duration.zero), reason: 'never started');
+        expect(transport.failed, isFalse);
+        expect(media / wall, closeTo(speed, 0.03 * speed));
+      }
+
+      // The tail: the last second at 0.75 takes ~1.33 s and must complete.
+      await transport.seek(const Duration(seconds: 11));
+      await transport.setSpeed(0.75);
+      await transport.play();
+      await Future<void>.delayed(const Duration(milliseconds: 2500));
+      debugPrintParity('slowed tail: completed ${transport.completed} '
+          'at ${transport.position.inMilliseconds} ms');
+      expect(transport.completed, isTrue, reason: 'never reached the end');
+      await transport.pause();
+    });
+  });
+
   // The tuner's microphone (`record`, 48 kHz): frames must arrive, and their
   // timestamps must keep pace with the wall clock, or every pitch is off by
   // the same ratio (the decoder's wrong-sample-rate trap, for the mic). With

@@ -166,7 +166,10 @@ class VideoTransportPlugin(
         private val path: String,
         private val wantsPicture: Boolean,
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback, TvPicture {
-        private val player: ExoPlayer = ExoPlayer.Builder(context).build().apply {
+        // Slowed by SoundTouch, not Sonic: Sonic smears music below 1×
+        // (TimeStretchAudioProcessor.kt).
+        private val player: ExoPlayer =
+            ExoPlayer.Builder(context, TimeStretchRenderersFactory(context)).build().apply {
             // Focus is audio_session's (app_audio_session.dart), as it is
             // for just_audio; music, as `.music()` gives it on Android.
             setAudioAttributes(
