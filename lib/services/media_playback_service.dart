@@ -1300,7 +1300,10 @@ class MediaPlaybackService extends PlaybackServiceBase {
   ({Future<void> done, bool reclipped}) _seekClipped(double audioSec) {
     final target = Duration(microseconds: (audioSec * 1e6).round());
     final endScore = isAligned ? selectionEndSeconds : null;
-    final end = isAligned ? _clipEndFor(endScore) : null;
+    // Unaligned (an orchestra, a piano part): no bars to clip to, but still
+    // the trim's end.
+    final end =
+        isAligned ? _clipEndFor(endScore) : _media?.contentEndSeconds;
     if (end == _clipEndAudioSec ||
         (_sourceAsset == null && _sourceFile == null)) {
       // Stopped at the end (a loop going round, Play after a stop at the

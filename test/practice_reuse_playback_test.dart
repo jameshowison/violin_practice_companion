@@ -271,4 +271,50 @@ void main() {
       await finish(tester);
     });
   });
+  // A noise cut off the start (a button push) and a tail cut off the end.
+  group('a trimmed recording', () {
+    late _FakeTransport player;
+    late MediaPlaybackService service;
+
+    Future<void> load(List<ScoreAudioAnchor> anchors) async {
+      player = _FakeTransport();
+      service = MediaPlaybackService(MidiGenerator.forTest(),
+          heardDelay: () => 0, transport: player);
+      await service.debugLoad(
+          piece: _round(),
+          media: _media(PlayingPlan.asWritten)
+              .withContentWindow(startSeconds: 1.2, endSeconds: 30),
+          anchors: anchors,
+          generationBpm: 60);
+    }
+
+    Future<void> finish(WidgetTester tester) async {
+      service.stop();
+      await tester.pump(const Duration(seconds: 5));
+      service.dispose();
+    }
+
+    testWidgets('aligned: the whole piece plays the trim only',
+        (tester) async {
+      await load(const [ScoreAudioAnchor(0, 10), ScoreAudioAnchor(24000, 22)]);
+      service.play(fromMeasure: 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(player.pos, 1.2);
+      expect(player.ends.last, 30);
+      await finish(tester);
+    });
+
+    testWidgets('unaligned (an orchestra, a piano part): the trim still holds',
+        (tester) async {
+      await load(const []);
+      expect(service.isAligned, isFalse);
+      service.play(fromMeasure: 1);
+      await tester.pump(const Duration(milliseconds: 1));
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(player.pos, 1.2);
+      expect(player.ends.last, 30);
+      await finish(tester);
+    });
+  });
 }
