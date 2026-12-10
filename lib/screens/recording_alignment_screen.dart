@@ -142,6 +142,11 @@ class _RecordingAlignmentScreenState
   late AlignmentHints _hints =
       widget.media.alignmentHints ?? AlignmentHints.none;
 
+  /// The repeats and the agent, folded under "Advanced alignment tweaks…"
+  /// so the trim is all a first look shows. Open from the start once the
+  /// recording has been said to differ from the score.
+  late bool _advanced = !_plan.isAsWritten || !_hints.isEmpty;
+
   bool get _storedShortens {
     final piece = widget.piece, stored = widget.media.playingPlan;
     if (piece == null || stored == null) return false;
@@ -520,12 +525,16 @@ class _RecordingAlignmentScreenState
                 const SizedBox(height: 16),
               ],
               if (widget.piece != null) ...[
+                _advancedToggle(theme),
+                const SizedBox(height: 8),
+              ],
+              if (widget.piece != null && _advanced) ...[
                 ..._repeatsSection(theme, note),
                 const SizedBox(height: 16),
-              ],
-              if (widget.piece != null && widget.entry != null) ...[
-                ..._agentSection(theme, note),
-                const SizedBox(height: 16),
+                if (widget.entry != null) ...[
+                  ..._agentSection(theme, note),
+                  const SizedBox(height: 16),
+                ],
               ],
               DefaultTextStyle.merge(style: note, child: realignNote),
               const SizedBox(height: 16),
@@ -602,8 +611,10 @@ class _RecordingAlignmentScreenState
           seconds: w.end,
           onNudge: (by) => _nudge(TrimEdge.end, by)),
       const SizedBox(height: 4),
-      Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      // One line on a phone; wraps only where the words can't fit.
+      Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
         children: [
           IconButton.filled(
             key: const Key('trim_play'),
@@ -612,21 +623,44 @@ class _RecordingAlignmentScreenState
             icon: Icon(_wantPlay ? Icons.pause : Icons.play_arrow),
             onPressed: _transport == null ? null : _togglePlay,
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 8),
           TextButton.icon(
             key: const Key('trim_play_from_start'),
             icon: const Icon(Icons.skip_previous),
             label: const Text('Play from start'),
             onPressed: _transport == null ? null : _playFromStart,
           ),
+          TextButton.icon(
+            key: const Key('trim_reset'),
+            icon: const Icon(Icons.restore),
+            label: const Text('Reset'),
+            onPressed: w == w.whole ? null : _reset,
+          ),
         ],
       ),
-      TextButton(
-        key: const Key('trim_reset'),
-        onPressed: w == w.whole ? null : _reset,
-        child: const Text('Reset to whole recording'),
-      ),
     ];
+  }
+
+  /// The fold over the repeats and the agent.
+  Widget _advancedToggle(ThemeData theme) {
+    final scheme = theme.colorScheme;
+    return InkWell(
+      key: const Key('align_advanced'),
+      borderRadius: BorderRadius.circular(8),
+      onTap: () => setState(() => _advanced = !_advanced),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+        child: Row(children: [
+          Expanded(
+            child: Text('Advanced alignment tweaks…',
+                style: theme.textTheme.titleSmall
+                    ?.copyWith(color: scheme.primary)),
+          ),
+          Icon(_advanced ? Icons.expand_less : Icons.expand_more,
+              color: scheme.primary),
+        ]),
+      ),
+    );
   }
 
   /// The repeats, folded: what the recording plays in a line, and the way

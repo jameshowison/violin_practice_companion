@@ -167,7 +167,8 @@ void main() {
   Future<void> open(WidgetTester tester,
       {PieceMedia? media,
       ParsedPiece? piece,
-      TargetPlatform platform = TargetPlatform.iOS}) async {
+      TargetPlatform platform = TargetPlatform.iOS,
+      bool unfold = true}) async {
     tester.view.physicalSize = const Size(750, 1334); // iPhone SE, 2x
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -207,6 +208,15 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
+    // Unfold "Advanced alignment tweaks…" unless it opened unfolded.
+    final fold = find.byKey(const Key('align_advanced'));
+    if (unfold &&
+        fold.evaluate().isNotEmpty &&
+        find.byKey(const Key('repeats_summary')).evaluate().isEmpty) {
+      await tester.ensureVisible(fold);
+      await tester.tap(fold);
+      await tester.pumpAndSettle();
+    }
   }
 
   Future<void> settle(WidgetTester tester) async {
@@ -221,7 +231,7 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(_secondsOf(tester, 'trim_start_value'), 0);
     expect(_secondsOf(tester, 'trim_end_value'), 60);
-    expect(find.text('Reset to whole recording'), findsOneWidget);
+    expect(find.byKey(const Key('trim_reset')), findsOneWidget);
     expect(find.byKey(const Key('trim_play')), findsOneWidget);
   });
 
@@ -398,6 +408,27 @@ void main() {
       tester.widget<Text>(find.byKey(Key(key))).data!;
 
   group('repeats, folded', () {
+    testWidgets('folded under Advanced alignment tweaks until asked',
+        (tester) async {
+      await open(tester, piece: _round(), unfold: false);
+      expect(find.byKey(const Key('repeats_summary')), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('align_advanced')));
+      await tester.tap(find.byKey(const Key('align_advanced')));
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'repeats_summary_title'),
+          'Plays the repeats as the score does');
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('opens unfolded when the recording differs',
+        (tester) async {
+      await open(tester,
+          piece: _round(),
+          unfold: false,
+          media: _media(plan: const PlayingPlan(repeatTimes: {4: 1})));
+      expect(find.byKey(const Key('repeats_summary')), findsOneWidget);
+    });
+
     testWidgets('as written: one line saying so, no steppers',
         (tester) async {
       await open(tester, piece: _round());
