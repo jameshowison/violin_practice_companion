@@ -97,7 +97,8 @@ class AudioDecoder implements AudioDecoderBase {
       for (var i = 0; i < samples.length; i++) {
         widened[i] = samples[i];
       }
-      return PcmAudio(widened, sampleRate);
+      return PcmAudio(widened, sampleRate,
+          mixGain: (result['mixGain'] as num?)?.toDouble() ?? 1);
     } on MissingPluginException {
       // The plugin isn't registered — an older build of the native side, or a
       // platform this was never wired up for. Same outcome as an unreadable

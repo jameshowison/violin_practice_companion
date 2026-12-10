@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:violin_practice_companion/services/loudness.dart';
 import 'package:violin_practice_companion/services/midi_generator.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
 import 'package:violin_practice_companion/services/score_renderer.dart';
@@ -22,6 +23,16 @@ void main() {
     }
     return math.sqrt(sum / n);
   }
+
+  test('every render comes out at the loudness recordings are brought to', () {
+    for (final bpm in [60, 120]) {
+      final r = renderer.render(
+          piece, MidiGenerator.forTest().generate(piece, bpm), bpm);
+      final l = Loudness.measure(r.samples, r.sampleRate.toDouble());
+      expect(l.lufs, closeTo(Loudness.targetLufs, 0.1), reason: '$bpm bpm');
+      expect(l.peakDb, lessThanOrEqualTo(-1.0 + 1e-6));
+    }
+  });
 
   test('an exercise in 2/4 counts one bar, the whole pre-roll', () {
     final exercise = MusicXmlParser().parse(ExerciseGenerator.generate(

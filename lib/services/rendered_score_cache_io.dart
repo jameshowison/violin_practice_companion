@@ -62,7 +62,8 @@ class RenderedScoreCache {
   // 2: an .mp4 by AVAssetWriter on iOS (an edit list, not iTunes gapless
   // metadata), so the old .m4a files, which stalled AirPlay loops, are
   // replaced.
-  static const rendererVersion = 2;
+  // 3: each render scaled to Loudness.targetLufs, to match recordings.
+  static const rendererVersion = 3;
 
   /// Bars of woodblock before the score.
   static const introBars = 3;

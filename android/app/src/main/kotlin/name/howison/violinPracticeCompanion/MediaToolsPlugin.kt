@@ -9,7 +9,8 @@ import kotlin.concurrent.thread
 /**
  * The app's own native media helpers, on `violin_practice_companion/media_tools`
  * (lib/services/media_tools.dart): `shrinkVideo` (handed to [VideoShrinker])
- * and `encodeAac` ([AacEncoder]). They once shared the decoder's channel; the
+ * `encodeAac` ([AacEncoder]) and `levelAudio` ([AudioLeveler]). They once
+ * shared the decoder's channel; the
  * decoder is a library now (packages/audio_decoder) and these write files in
  * the app's own formats, so they stay here.
  *
@@ -21,6 +22,7 @@ class MediaToolsPlugin(messenger: BinaryMessenger, context: Context) :
         setMethodCallHandler(this@MediaToolsPlugin)
     }
     private val videoShrinker = VideoShrinker(context)
+    private val audioLeveler = AudioLeveler(context)
 
     fun dispose() = channel.setMethodCallHandler(null)
 
@@ -28,6 +30,7 @@ class MediaToolsPlugin(messenger: BinaryMessenger, context: Context) :
         when (call.method) {
             "shrinkVideo" -> videoShrinker.handle(call, result)
             "encodeAac" -> encodeAac(call, result)
+            "levelAudio" -> audioLeveler.handle(call, result)
             else -> result.notImplemented()
         }
     }

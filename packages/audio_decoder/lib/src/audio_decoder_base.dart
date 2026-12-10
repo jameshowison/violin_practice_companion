@@ -7,7 +7,13 @@ class PcmAudio {
   final Float64List samples;
   final double sampleRate;
 
-  const PcmAudio(this.samples, this.sampleRate);
+  /// How much louder the mono mix is than the average of the source's
+  /// channels, as a linear factor: 1 where the platform averages (Android,
+  /// WAV), √2 for stereo on iOS, whose mixdown is an equal-power sum. Only a
+  /// level measurement needs it; alignment is indifferent to scale.
+  final double mixGain;
+
+  const PcmAudio(this.samples, this.sampleRate, {this.mixGain = 1});
 
   double get durationSeconds =>
       sampleRate <= 0 ? 0 : samples.length / sampleRate;

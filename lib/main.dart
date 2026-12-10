@@ -15,6 +15,7 @@ import 'services/launch_timing.dart';
 import 'services/piece_display_prefs.dart';
 import 'services/providers.dart';
 import 'services/storage_cleanup.dart';
+import 'services/loudness_normalizer.dart';
 import 'services/video_shrinker.dart';
 
 Future<void> main() async {
@@ -62,6 +63,12 @@ Future<void> main() async {
         .applyFinishedShrinks()
         .timeout(const Duration(milliseconds: 300));
   } catch (_) {}
+  // And recordings brought to the common loudness, likewise.
+  try {
+    await LoudnessNormalizer.instance
+        .applyFinishedLevels()
+        .timeout(const Duration(milliseconds: 300));
+  } catch (_) {}
   if (kDebugMode) {
     registerRealignAll(container);
     registerScanFiles(container);
@@ -77,6 +84,7 @@ Future<void> main() async {
     LaunchTiming.mark('first frame');
     VerovioEngraver.instance.warmUp();
     VideoShrinker.instance.scheduleLaunchPass();
+    LoudnessNormalizer.instance.scheduleLaunchPass();
     StorageCleanup.instance.scheduleLaunchSweep();
   });
 }

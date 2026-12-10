@@ -13,6 +13,7 @@ import '../services/media_migration.dart';
 import '../services/piece_media_store.dart';
 import '../services/providers.dart';
 import '../services/teacher_recording_capture.dart';
+import '../services/loudness_normalizer.dart';
 import '../services/video_shrinker.dart';
 import '../services/players.dart';
 import '../widgets/take_limit_dialog.dart';
@@ -175,6 +176,7 @@ class _RecordTeacherDemoScreenState
     await ref.read(pieceMediaStoreProvider).add(pieceId, media);
     // As after an import; at 720p the shrinker normally leaves it as is.
     VideoShrinker.instance.enqueue(pieceId, media);
+    LoudnessNormalizer.instance.enqueue(pieceId, media);
     return media;
   }
 

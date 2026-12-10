@@ -19,6 +19,7 @@ import '../services/providers.dart';
 import '../services/rendered_score_playback_service.dart';
 import '../services/sync_calibrator.dart';
 import '../services/teacher_recording_capture.dart';
+import '../services/loudness_normalizer.dart';
 import '../services/video_shrinker.dart';
 import '../services/second_screen.dart';
 import '../ui/adaptive/adaptive.dart';
@@ -313,6 +314,7 @@ class _MediaPicker extends ConsumerWidget {
     // A phone video is 5-6x bigger than it needs to be for the window it
     // plays in; the smaller copy takes over at the next launch.
     VideoShrinker.instance.enqueue(piece.id, imported);
+    LoudnessNormalizer.instance.enqueue(piece.id, imported);
     // Select it straight away: importing a file is a request to use it, and
     // leaving the user to then pick it out of a menu would be asking twice.
     ref.read(selectedMediaIdProvider(piece.id).notifier).state = imported.id;

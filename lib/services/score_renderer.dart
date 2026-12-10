@@ -1,8 +1,11 @@
 
+import 'dart:math' as math;
+
 import 'package:dart_melty_soundfont/dart_melty_soundfont.dart';
 
 import 'package:score_sync/score_sync.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
+import 'loudness.dart';
 import 'midi_generator.dart';
 
 /// The synthesized score rendered offline to PCM, so it can play like a
@@ -181,6 +184,7 @@ class ScoreRenderer {
       }
     }
     renderTo(end);
+    _matchLoudness(out, sampleRate);
 
     return ScoreRender(
       samples: out,
@@ -193,6 +197,22 @@ class ScoreRenderer {
       ],
       clickSamples: [for (final (t, _) in clicks) at(t)],
     );
+  }
+}
+
+/// Scales [samples] in place to [Loudness.targetLufs], the level recordings
+/// are brought to (LoudnessNormalizer), so switching between the score and a
+/// recording keeps the volume. Every render is matched, tempo by tempo: the
+/// tolerance recordings get is for sparing a re-encode, and there is none
+/// here. The peak is exact, so it may come within 1 dB of full scale.
+void _matchLoudness(Float32List samples, int sampleRate) {
+  // [_gain]'s fixed level left a single line at about −25 LUFS.
+  final gain = Loudness.measure(samples, sampleRate.toDouble())
+      .gainToTarget(tolerance: 0, ceiling: -1.0);
+  if (gain == 0) return;
+  final scale = math.pow(10, gain / 20).toDouble();
+  for (var i = 0; i < samples.length; i++) {
+    samples[i] = (samples[i] * scale).clamp(-1.0, 1.0);
   }
 }
 

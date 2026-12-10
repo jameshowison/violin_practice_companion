@@ -24,6 +24,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:violin_practice_companion/services/app_audio_session.dart';
 import 'package:violin_practice_companion/services/audio_output.dart';
 import 'package:violin_practice_companion/services/drone_player.dart';
+import 'package:violin_practice_companion/services/loudness_normalizer_io.dart';
 import 'package:violin_practice_companion/services/media_tools.dart';
 import 'package:violin_practice_companion/services/providers.dart';
 import 'package:violin_practice_companion/services/rendered_score_playback_service.dart';
@@ -100,6 +101,125 @@ void main() {
           (pcm.sampleRate * 0.5).round(), (pcm.sampleRate * 2.5).round());
       expect(_zeroCrossingHz(mid, pcm.sampleRate), closeTo(hz, 3));
       expect(_rms(mid), closeTo(0.5 / math.sqrt2, 0.08));
+    });
+  });
+
+  // Every recording is brought to one loudness by the native leveler
+  // (MediaToolsPlugin levelAudio: AVAssetWriter on iOS, Media3 Transformer on
+  // Android): a gain, then a look-ahead peak limiter for the peaks the gain
+  // would push past full scale. Here: quiet noise with three sharp bursts,
+  // turned up 14 dB, which takes the clicks ~5 dB past the ceiling. The copy
+  // must be that much louder, keep its peaks under full scale, and keep
+  // every sample where it was, or the cached alignment would drift.
+  testWidgets('loudness leveling: gain, peaks limited, timing kept',
+      (tester) async {
+    await tester.runAsync(() async {
+      final dir = await _scratch('level');
+      const rate = 44100, seconds = 4.0, gainDb = 14.0;
+      final n = (rate * seconds).round();
+      // Noise, low-passed (an 8-tap average, so nothing near the top of the
+      // band that AAC would drop), with a 5 ms burst of 1 kHz at 0.3 peak at
+      // 1, 2 and 3 s: everything inside what the encoder keeps.
+      final x = Float64List(n);
+      var seed = 12345;
+      final taps = List<double>.filled(8, 0);
+      for (var i = 0; i < n; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        taps[i % 8] = seed / 0x7fffffff * 2 - 1;
+        x[i] = 0.12 * taps.reduce((a, b) => a + b) / 8;
+      }
+      for (final t in [1.0, 2.0, 3.0]) {
+        final at = (rate * t).round();
+        for (var i = 0; i < (rate * 0.005).round(); i++) {
+          x[at + i] = 0.3 * math.sin(2 * math.pi * 1000 * i / rate);
+        }
+      }
+      final wav = '${dir.path}/source.wav', out = '${dir.path}/level.m4a';
+      await Wav([x], rate, WavFormat.pcm16bit).writeFile(wav);
+
+      final sw = Stopwatch()..start();
+      var info = await MediaTools.channel.invokeMapMethod<String, Object?>(
+          'levelAudio', {'source': wav, 'destination': out, 'gainDb': gainDb});
+      debugPrintParity('level: ${sw.elapsedMilliseconds} ms, $info');
+      // As LoudnessNormalizer does: check the copy's timing with the app's
+      // decoder, and make it again moved by what was found if it is off.
+      final first = await LoudnessNormalizer.decodeAndCompareTiming(wav, out);
+      debugPrintParity('level: first copy ${first?.frames} frames late');
+      expect(first, isNotNull, reason: "the copy's timing couldn't be checked");
+      if (first!.frames != 0) {
+        info = await MediaTools.channel.invokeMapMethod<String, Object?>(
+            'levelAudio', {
+          'source': wav,
+          'destination': out,
+          'gainDb': gainDb,
+          'advanceFrames': first.frames,
+          'advanceRate': first.rate,
+        });
+        debugPrintParity('level: made again, $info');
+      }
+      final second = await LoudnessNormalizer.decodeAndCompareTiming(wav, out);
+      expect(second?.frames, 0, reason: 'the levelled copy moved the sound');
+      expect(File(out).existsSync(), isTrue, reason: 'no levelled file');
+      final limited = (info?['limitedDb'] as num?)?.toDouble() ?? 0;
+      // 0.3 × 5.01 = 1.5, held under −1 dBFS (0.89): about 4.5 dB.
+      expect(limited, inInclusiveRange(4.0, 5.5));
+      expect(info?['clipped'], 0);
+
+      final before = await const AudioDecoder().decodeFile(wav);
+      final after = await const AudioDecoder().decodeFile(out);
+      expect(before, isNotNull);
+      expect(after, isNotNull, reason: 'the levelled file does not decode');
+      expect(after!.sampleRate, before!.sampleRate);
+      expect(after.durationSeconds, closeTo(before.durationSeconds, 0.1));
+
+      // Timing: noise between the bursts (out of the limiter's reach)
+      // cross-correlated against the original, over ±100 ms.
+      final a = before.samples, b = after.samples;
+      final from = (rate * 1.4).round(), len = (rate * 0.4).round();
+      final reach = (rate * 0.1).round();
+      var best = 0.0, lag = 0;
+      for (var d = -reach; d <= reach; d++) {
+        var sum = 0.0;
+        for (var i = 0; i < len; i++) {
+          sum += a[from + i] * b[from + i + d];
+        }
+        if (sum > best) {
+          best = sum;
+          lag = d;
+        }
+      }
+      final rmsA = _rms(Float64List.sublistView(a, from, from + len));
+      final rmsB = _rms(Float64List.sublistView(b, from + lag, from + lag + len));
+      final levelDb = 20 * math.log(rmsB / rmsA) / math.ln10;
+      var peak = 0.0;
+      for (final v in b) {
+        peak = math.max(peak, v.abs());
+      }
+      final peakDb = 20 * math.log(peak) / math.ln10;
+      debugPrintParity('level: lag $lag samples, '
+          '${levelDb.toStringAsFixed(2)} dB louder, peak '
+          '${peakDb.toStringAsFixed(2)} dBFS, limited '
+          '${limited.toStringAsFixed(2)} dB');
+      expect(lag, 0, reason: 'the levelled copy moved the sound');
+      expect(levelDb, closeTo(gainDb, 0.5));
+      // The limiter holds −1 dBFS; AAC may overshoot it a little.
+      expect(peakDb, lessThan(0));
+      expect(peakDb, greaterThan(-3), reason: 'the peaks were not turned up');
+
+      // A video: the picture copied across, the sound levelled.
+      if (_video.isNotEmpty) {
+        final source = '${dir.path}/video.mp4';
+        File(_video).copySync(source);
+        final videoOut = '${dir.path}/level.mp4';
+        final v = await MediaTools.channel.invokeMapMethod<String, Object?>(
+            'levelAudio', {'source': source, 'destination': videoOut, 'gainDb': -6.0});
+        debugPrintParity('level video: $v');
+        final pcm = await const AudioDecoder().decodeFile(videoOut);
+        expect(pcm, isNotNull, reason: 'the levelled video lost its sound');
+        final mid = Float64List.sublistView(pcm!.samples,
+            (pcm.sampleRate * 1).round(), (pcm.sampleRate * 3).round());
+        expect(_zeroCrossingHz(mid, pcm.sampleRate), closeTo(440, 5));
+      }
     });
   });
 

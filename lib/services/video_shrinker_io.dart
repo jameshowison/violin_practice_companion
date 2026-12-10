@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/piece_media.dart';
 import 'media_paths.dart';
+import 'deferred_media_swaps_io.dart';
 import 'media_tools.dart';
 import 'piece_media_store.dart';
 
@@ -31,15 +32,9 @@ typedef NativeVideoShrink = Future<Map<String, Object?>?> Function(
 /// samples (0.8 ms) where the source's priming trim was not carried over.
 ///
 /// **The swap waits for the next launch.** Shrinking runs in the background
-/// as soon as a video is imported, but pointing the medium at the new file
-/// mid-session would reload the transport under whoever is playing it
-/// (`_MediaTransport.didUpdateWidget` compares media by value), and the
-/// session-long media list would then hand the old paths back to the next
-/// edit. So a finished shrink is recorded, and [applyFinishedShrinks] makes
-/// the swap at launch, before any piece is open. The original is deleted one
-/// launch later still, once nothing can be holding its path: a session that
-/// read the media list before the swap landed would otherwise find its file
-/// gone mid-play.
+/// as soon as a video is imported; a finished shrink is recorded, and
+/// [applyFinishedShrinks] makes the swap at launch, before any piece is open
+/// ([DeferredMediaSwaps] has why).
 class VideoShrinker {
   VideoShrinker({
     PieceMediaStore? store,
@@ -47,7 +42,13 @@ class VideoShrinker {
     Future<String> Function(String relativePath)? resolve,
   })  : _store = store ?? PieceMediaStore(),
         _native = nativeShrink ?? _channelShrink,
-        _resolve = resolve ?? resolveMediaPath;
+        _resolve = resolve ?? resolveMediaPath {
+    _swaps = DeferredMediaSwaps(
+        keyPrefix: 'videoShrink',
+        logTag: 'video_shrink',
+        store: _store,
+        resolve: _resolve);
+  }
 
   static final VideoShrinker instance = VideoShrinker();
 
@@ -69,14 +70,13 @@ class VideoShrinker {
   /// The replacement's name, next to the original in the medium's folder.
   static const String shrunkFilename = 'video_720.mp4';
 
-  static const String _readyKey = 'videoShrink.ready';
-  static const String _retiredKey = 'videoShrink.retired';
   static const String _attemptsKey = 'videoShrink.attempts';
   static const String _mediaPrefix = 'pieceMedia.'; // PieceMediaStore's key prefix
 
   final PieceMediaStore _store;
   final NativeVideoShrink _native;
   final Future<String> Function(String) _resolve;
+  late final DeferredMediaSwaps _swaps;
 
   Future<void> _queue = Future.value();
 
@@ -140,79 +140,30 @@ class VideoShrinker {
     debugPrint('[video_shrink] ${media.id}: ${_mb(before)} → '
         '${_mb(await shrunk.length())} (${outcome?['width']}x${outcome?['height']} '
         '${outcome?['codec']}); swapped in at next launch');
-    final ready = _ready(prefs)
-      ..add({'pieceId': pieceId, 'mediaId': media.id, 'from': video.path, 'to': target});
-    await prefs.setString(_readyKey, jsonEncode(ready));
+    await _swaps.record(prefs,
+        pieceId: pieceId, mediaId: media.id, from: video.path, to: target);
+  }
+
+  /// Whether this medium's video is done with: none to shrink, or shrunk,
+  /// skipped or given up on, and no swap waiting for the next launch. Another
+  /// pass that rewrites the medium's file (LoudnessNormalizer) waits for this,
+  /// so the two never race to replace the same file.
+  Future<bool> isSettled(String pieceId, PieceMedia media) async {
+    final video = media.video;
+    if (video == null || video.isAsset) return true;
+    final prefs = await SharedPreferences.getInstance();
+    if (_swaps.pendingPaths(prefs).contains(video.path)) return false;
+    if (video.path.endsWith('/$shrunkFilename') || video.path == shrunkFilename) {
+      return true;
+    }
+    final attemptKey = '$pieceId/${media.id}/${video.path}';
+    return (_attempts(prefs)[attemptKey] ?? 0) >= maxAttempts;
   }
 
   /// Points each medium a finished shrink belongs to at its new file, and
   /// deletes the originals the previous launch's swaps retired. Call at
   /// launch, before any piece's media are read.
-  ///
-  /// Checks the medium still names the original first: in between, it may
-  /// have been deleted, or replaced by a dev-library sync. Then the new file
-  /// is the orphan and is the one removed.
-  Future<void> applyFinishedShrinks() async {
-    final prefs = await SharedPreferences.getInstance();
-    await _deleteRetired(prefs);
-    final ready = _ready(prefs);
-    if (ready.isEmpty) return;
-    final retired = prefs.getStringList(_retiredKey) ?? [];
-    for (final entry in ready) {
-      final pieceId = entry['pieceId'] as String?;
-      final mediaId = entry['mediaId'] as String?;
-      final from = entry['from'] as String?;
-      final to = entry['to'] as String?;
-      if (pieceId == null || mediaId == null || from == null || to == null) continue;
-      final fromRef = MediaRef.appFile(from);
-      final toRef = MediaRef.appFile(to);
-      final media =
-          (await _store.load(pieceId)).where((m) => m.id == mediaId).firstOrNull;
-      final names = media == null
-          ? const <MediaRef?>[]
-          : [media.audio, media.analysis, media.video];
-      final newFile = File(await _resolve(to));
-      try {
-        if (names.contains(fromRef) && await newFile.exists()) {
-          await _store.update(pieceId, media!.withFileReplaced(fromRef, toRef));
-          retired.add(from);
-          debugPrint('[video_shrink] $mediaId now plays $to');
-        } else if (!names.contains(toRef) && await newFile.exists()) {
-          await newFile.delete();
-        }
-      } catch (e) {
-        debugPrint('[video_shrink] swap for $mediaId failed: $e');
-      }
-    }
-    await prefs.setStringList(_retiredKey, retired);
-    await prefs.remove(_readyKey);
-  }
-
-  /// Deletes retired originals that no stored medium names any more. One a
-  /// row names again (a dev-library sync can bring the old row back) is kept.
-  Future<void> _deleteRetired(SharedPreferences prefs) async {
-    final retired = prefs.getStringList(_retiredKey);
-    if (retired == null || retired.isEmpty) return;
-    final named = <String>{};
-    for (final key in prefs.getKeys()) {
-      if (!key.startsWith(_mediaPrefix)) continue;
-      for (final m in await _store.load(key.substring(_mediaPrefix.length))) {
-        for (final ref in [m.audio, m.analysis, m.video]) {
-          if (ref != null && !ref.isAsset) named.add(ref.path);
-        }
-      }
-    }
-    for (final path in retired) {
-      if (named.contains(path)) continue;
-      try {
-        final file = File(await _resolve(path));
-        if (await file.exists()) await file.delete();
-      } catch (e) {
-        debugPrint('[video_shrink] could not delete $path: $e');
-      }
-    }
-    await prefs.remove(_retiredKey);
-  }
+  Future<void> applyFinishedShrinks() => _swaps.apply();
 
   /// After [launchPassDelay], queues every stored medium with a video. The
   /// attempt record keeps this to a quick no-op for videos already done.
@@ -231,16 +182,6 @@ class VideoShrinker {
         debugPrint('[video_shrink] launch pass failed: $e');
       }
     });
-  }
-
-  static List<Map<String, dynamic>> _ready(SharedPreferences prefs) {
-    try {
-      final raw = prefs.getString(_readyKey);
-      if (raw == null) return [];
-      return (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-    } catch (_) {
-      return [];
-    }
   }
 
   static Map<String, int> _attempts(SharedPreferences prefs) {

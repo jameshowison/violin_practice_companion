@@ -49,6 +49,7 @@ score checked against a corrected one). See CLAUDE.md, "Android emulator".
 | Full calibration (`--hear`) | — | — | ✔ 61 ms, 10/10 clicks, spread 0.0 ms | The tablet's own speaker, through the new plugins |
 | Teacher demo: camera + mic → decodable video | skipped (no camera) | ✔ 8 kHz | ✔ 48 kHz | The 8 kHz was the emulator's virtual mic only |
 | Video shrink to 720p, sound intact | ✔ HEVC | ✔ H.264 | ✔ HEVC 1.5 s | Android had been falling back to 512×288. Fixed below |
+| Loudness levelling: gain + peak limiter, timing kept (2026-12-10) | ✔ in step first time | ✔ after one remake (448 frames late) | not yet | `levelAudio`; +14 dB on noise with bursts: 13.7–13.9 dB louder, peaks −0.7 dBFS, 4.5 dB limited. See below |
 | Speaker route reported (speaker button shows) | ✔ | ✔ new | ✔ new | `AudioRoutePlugin.kt` |
 | Calibration mic envelope on the wall clock | ✔ | ✔ new | ✔ new | `AudioCalibrationPlugin.kt`, hardware timestamps; PaperT has no UNPROCESSED source, so MIC |
 | Scan from photos (native picker + crop + OMR) | — | ✔ | ✔ | `android_scan_flow.sh`; PaperT 51 s cold, emulator 26 s warm |
@@ -62,6 +63,25 @@ test app is uninstalled afterwards). Still to do with sound: PaperT with
 iPhone.
 
 ## Fixed while getting here
+
+- **Levelled copies on Android came out 10 ms late** (2026-12-10). Media3's
+  AAC encoder delays the sound 2048 frames, but the file's edit list
+  declares 1600, so the copy plays 448 frames late, in ffmpeg and to the
+  app's decoder alike. `LoudnessNormalizer` now checks every copy's timing
+  with the app's decoder and makes it once more, moved by what it found
+  (`advanceFrames`); a copy that still doesn't match is thrown away. A first
+  copy more than 25 ms off is a different problem: a source whose sound starts
+  after an empty edit (the Book 1 video, 80 ms), which Android's decoder skips
+  and players don't. "Correcting" that moved the sound 48 ms against the
+  picture, so such a file is left as it is on Android.
+- **Media3 lost the export's end when a processor gave out frames at end of
+  stream.** The limiter holds 5 ms back while it looks ahead; handing those
+  over in `onQueueEndOfStream` cut the copy by ~116 ms (3.91 s for 4.03 s).
+  The Android limiter lets those last 5 ms go instead.
+- Still open: an Android-encoded AAC file decodes 2112 frames early through
+  AVFoundation, against ffmpeg and Android. It matters only if such a file
+  reaches an iPhone (a dev-library sync, a shared piece); it predates the
+  levelling (it is how Media3 marks the priming).
 
 - **Video shrink fell back to 288p on Android.** It chose HEVC whenever any
   HEVC encoder existed. With Media3's encoder fallback on, it then took the
