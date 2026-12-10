@@ -341,7 +341,7 @@ class _MediaPicker extends ConsumerWidget {
     final outcome = await Navigator.of(context).push<AlignmentOutcome>(
       MaterialPageRoute(
         builder: (_) => RecordingAlignmentScreen(
-            pieceId: piece.id, media: media, piece: parsed),
+            pieceId: piece.id, media: media, piece: parsed, entry: piece),
       ),
     );
     if (outcome == null || !context.mounted) return;

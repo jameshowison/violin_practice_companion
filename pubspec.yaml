@@ -194,6 +194,9 @@ flutter:
     - assets/engine/fonts/OFL-ComicNeue.txt
     # The briefing sent with a piece to a chat app (lib/services/agent_briefing.dart).
     - assets/engine/agent_briefing.md
+    # The briefing sent with a recording to a chat app to align it
+    # (lib/services/agent_alignment.dart).
+    - assets/engine/alignment_briefing.md
     # Licences for the bundled JS, soundfont and homr models — the parts no pub
     # package carries a LICENSE for. Registered in lib/services/bundled_licenses.dart.
     - assets/engine/licenses/

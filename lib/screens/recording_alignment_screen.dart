@@ -7,6 +7,7 @@ import 'package:musicxml_tools/musicxml_tools.dart'
     show ParsedPiece, PlayingPlan, RepeatSpan;
 
 import '../models/alignment_hints.dart';
+import '../models/piece.dart';
 import '../models/piece_media.dart';
 import '../services/media_paths.dart';
 import '../services/media_transport.dart';
@@ -16,6 +17,7 @@ import '../services/trim_window.dart';
 import '../ui/adaptive/adaptive.dart';
 import '../widgets/loudness_strip.dart';
 import '../widgets/playing_plan_controls.dart';
+import 'agent_alignment_screen.dart';
 import 'repeat_structure_screen.dart';
 
 /// What Realign on the [RecordingAlignmentScreen] did; null is Cancel.
@@ -58,6 +60,7 @@ class RecordingAlignmentScreen extends ConsumerStatefulWidget {
     required this.pieceId,
     required this.media,
     this.piece,
+    this.entry,
     this.loadEnvelope,
     this.openTransport,
   });
@@ -67,6 +70,10 @@ class RecordingAlignmentScreen extends ConsumerStatefulWidget {
 
   /// The score, for its repeats; null shows no repeat controls.
   final ParsedPiece? piece;
+
+  /// The piece in the library, for "Ask an agent" (its MusicXML and title);
+  /// null offers no agent.
+  final Piece? entry;
 
   /// For tests; [RecordingLoudness.envelopeFor] otherwise.
   final Future<LoudnessEnvelope?> Function(PieceMedia media)? loadEnvelope;
@@ -516,6 +523,10 @@ class _RecordingAlignmentScreenState
                 ..._repeatsSection(theme, note),
                 const SizedBox(height: 16),
               ],
+              if (widget.piece != null && widget.entry != null) ...[
+                ..._agentSection(theme, note),
+                const SizedBox(height: 16),
+              ],
               DefaultTextStyle.merge(style: note, child: realignNote),
               const SizedBox(height: 16),
             ],
@@ -687,6 +698,54 @@ class _RecordingAlignmentScreenState
         ),
       ),
     ];
+  }
+
+  /// "Still not lining up?": hand the recording to a chat agent.
+  List<Widget> _agentSection(ThemeData theme, TextStyle? note) {
+    final scheme = theme.colorScheme;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 6),
+        child: Text('STILL NOT LINING UP?',
+            style: note?.copyWith(letterSpacing: 0.6)),
+      ),
+      Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          key: const Key('align_ask_agent'),
+          leading: Icon(Icons.chat_bubble_outline, color: scheme.primary),
+          title: Text('Ask an agent to align it…',
+              style: TextStyle(color: scheme.primary)),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: _openAgent,
+        ),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+        child: Text(
+          "For a band, an orchestra or a piano part the app can't follow: "
+          "sends the score, the recording and what you've told us to a "
+          'chat app.',
+          style: note,
+        ),
+      ),
+    ];
+  }
+
+  void _openAgent() {
+    _pause();
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => AgentAlignmentScreen(
+        piece: widget.entry!,
+        parsed: widget.piece!,
+        media: widget.media,
+        repeats: _repeats,
+        plan: _planToSave,
+        hints: _hints,
+        onHintsChanged: (h) => setState(() => _hints = h),
+      ),
+    ));
   }
 
   void _openRepeatStructure() {
