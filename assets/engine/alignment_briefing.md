@@ -59,6 +59,7 @@ Keep bar numbers exactly as the score numbers them.
 {
   "format": "stringlings-alignment",
   "version": 1,
+  "for": "{{forId}}",
   "piece": "{{title}}",
   "audio": { "durationSeconds": {{durationSeconds}} },
   "transposeSemitones": 0,
@@ -78,6 +79,7 @@ Keep bar numbers exactly as the score numbers them.
 }
 ```
 
+- `for`: copy it exactly; it tells the app which recording this is.
 - `order`: one entry per bar as played, by bar number; `index` is a
   position in it, from 0.
 - `bars`: one entry per `order` entry, in order, times rising.

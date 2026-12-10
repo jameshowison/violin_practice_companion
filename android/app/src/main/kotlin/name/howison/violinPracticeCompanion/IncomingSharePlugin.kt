@@ -120,6 +120,7 @@ class IncomingSharePlugin(
             mime == "application/vnd.recordare.musicxml" -> "mxl"
             mime == "application/vnd.recordare.musicxml+xml" -> "musicxml"
             mime == "application/xml" || mime == "text/xml" -> "xml"
+            mime == "application/json" -> "json"
             else -> "stringlings"
         }
     }
@@ -150,7 +151,7 @@ class IncomingSharePlugin(
         const val CHANNEL_NAME = "stringlings/incoming_share"
 
         /** Extensions Dart's `IncomingFileKind` knows. */
-        private val KNOWN = setOf("stringlings", "musicxml", "mxl", "xml", "pdf", "jpg", "jpeg", "png")
+        private val KNOWN = setOf("stringlings", "musicxml", "mxl", "xml", "pdf", "jpg", "jpeg", "png", "json")
         private val IMAGES_TO_CONVERT = setOf("heic", "heif", "webp", "gif", "bmp", "tif", "tiff")
 
         /** A marker extension: the copy is an image to make JPEG. */

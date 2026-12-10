@@ -64,6 +64,8 @@ class IncomingSharePlugin: NSObject, FlutterPlugin, FlutterSceneLifeCycleDelegat
   /// The extensions taken, as Dart's `IncomingFileKind` sorts them.
   private static let accepted: Set<String> = [
     "stringlings", "musicxml", "mxl", "xml", "pdf", "jpg", "jpeg", "png",
+    // An agent's alignment of a recording (`.stringlings-align.json`).
+    "json",
   ]
   /// Images made JPEG on the way in.
   private static let convertible: Set<String> = [

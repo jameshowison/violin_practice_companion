@@ -1,10 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../screens/agent_reply_screen.dart';
 import '../screens/piece_detail_screen.dart';
 import '../screens/scan_screen.dart';
+import '../services/agent_alignment_reply.dart';
 import '../services/incoming_share.dart';
 import '../services/piece_list_providers.dart';
 import '../services/piece_share.dart';
@@ -82,6 +85,8 @@ class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
             await _importMusicXml(paths.single);
           case IncomingFileKind.scan:
             await _scan(paths);
+          case IncomingFileKind.alignment:
+            await _alignment(paths.single);
         }
       }
     } finally {
@@ -152,6 +157,42 @@ class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
       await _showError(nav.context, '$e');
     } finally {
       await share?.dispose();
+      await io.discardIncoming(path);
+    }
+  }
+
+  /// An agent's alignment of a recording (docs/plan.md §10.3): shown, and
+  /// when used, the piece opens on that recording to play it.
+  Future<void> _alignment(String path) async {
+    final io = PieceShareIo();
+    final nav = appNavigatorKey.currentState!;
+    try {
+      final reply = AgentAlignmentReply.parse(
+          utf8.decode(await io.readIncoming(path), allowMalformed: true));
+      final matched = await matchAgentReply(ref, reply);
+      if (!mounted) return;
+      final used = await nav.push<bool>(MaterialPageRoute(
+        builder: (_) => AgentReplyScreen(matched: matched),
+      ));
+      if (used != true || !mounted) return;
+      nav.popUntil((r) => r.isFirst);
+      ref.read(selectedPieceProvider.notifier).state = matched.piece;
+      ref.read(measureSelectionProvider.notifier).state = null;
+      ref.read(selectedMediaIdProvider(matched.piece.id).notifier).state =
+          matched.media.id;
+      unawaited(nav.push(
+        MaterialPageRoute<void>(builder: (_) => const PieceDetailScreen()),
+      ));
+      ScaffoldMessenger.maybeOf(nav.context)?.showSnackBar(const SnackBar(
+        content: Text("Using the agent's alignment. Realign brings back the "
+            "app's own."),
+      ));
+    } on FormatException catch (e) {
+      await _showError(nav.context, e.message,
+          title: 'Couldn’t use the alignment');
+    } catch (e) {
+      await _showError(nav.context, '$e', title: 'Couldn’t use the alignment');
+    } finally {
       await io.discardIncoming(path);
     }
   }

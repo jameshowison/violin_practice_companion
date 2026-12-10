@@ -55,7 +55,11 @@ enum IncomingFileKind {
   musicXml,
 
   /// An image or PDF of printed music, to scan.
-  scan;
+  scan,
+
+  /// An agent's alignment of a recording (`.stringlings-align.json`,
+  /// docs/plan.md §10.3).
+  alignment;
 
   static IncomingFileKind of(String path) {
     final name = path.split('/').last.toLowerCase();
@@ -63,6 +67,7 @@ enum IncomingFileKind {
     return switch (ext) {
       'musicxml' || 'mxl' || 'xml' => musicXml,
       'pdf' || 'jpg' || 'jpeg' || 'png' => scan,
+      'json' => alignment,
       _ => share,
     };
   }

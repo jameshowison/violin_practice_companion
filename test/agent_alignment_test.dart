@@ -109,6 +109,7 @@ void main() {
       title: 'Galopede',
       fileBase: 'Galopede',
       audioFile: 'Galopede.m4a',
+      forId: 'galopede/teacher_demo',
       instrument: 'Violin',
       parsed: piece,
       hints: '- It plays the score as written.',
@@ -120,6 +121,7 @@ void main() {
     expect(filled, contains('0:00 in this file is 0:01.2 in the original'));
     expect(filled, contains('app_alignment.csv'));
     expect(filled, contains('"durationSeconds": 106.8'));
+    expect(filled, contains('"for": "galopede/teacher_demo"'));
     expect(filled, contains('Galopede.stringlings-align.json'));
   });
 }

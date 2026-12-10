@@ -126,6 +126,7 @@ class _AgentAlignmentScreenState extends ConsumerState<AgentAlignmentScreen> {
         title: widget.piece.title,
         fileBase: fileBase,
         audioFile: export.audioFile,
+        forId: '${widget.piece.id}/${media.id}',
         instrument: ref.read(instrumentProfileProvider).displayName,
         parsed: widget.parsed,
         hints: AgentAlignment.describeHints(

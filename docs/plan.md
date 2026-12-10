@@ -1549,6 +1549,17 @@ guessed bars; Use it stores the trim, the plan (when the order fits one)
 and the bar starts as the alignment's anchors. An order no plan can
 describe is refused with a message for now.
 
+**Built 2026-12-10** (A e0fb6f3, B ccc8706, C next), checked on the iPhone
+SE simulator with Galopede's teacher demo: the export (a 54 s mono AAC of
+449 KB, both tables), the share sheet, and a reply opened through
+`simctl openurl` whose 33 bars became the stored anchors. The reply names
+its recording by a `"for": "pieceId/mediaId"` line the briefing asks the
+agent to copy; without it, a piece's title with one recording of its own
+is enough. A JSON file is now taken by "Open in" on both platforms
+(`public.json`, `application/json`). Not built from the design: playing or
+comparing the reply before Use it (Use it, then Realign, is the way back).
+Not yet tried: a real agent's reply, and the Android emulator.
+
 **Later:** aligning to part of the score; any order of bars; the sound
 answers as aligner inputs (melody weighting, a key search, a looser path
 for free tempo).
