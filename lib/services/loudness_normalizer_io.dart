@@ -125,6 +125,10 @@ class LoudnessNormalizer {
   Future<void> levelNow(String pieceId, PieceMedia media) async {
     final audio = media.audio;
     if (audio == null || audio.isAsset || media.isSynthesized) return;
+    // A copy this made, wherever it was made: one synced from another device
+    // is new here, and a capped one (Galopede's demo, −23.5) would otherwise
+    // be levelled again, its limiting stacked past maxLimitDb.
+    if (_isLevelledCopy(audio.path)) return;
     // A video waits until its shrink is done and swapped in, or the two
     // passes would each replace the same file.
     if (!await _isSettled(pieceId, media)) return;
@@ -238,6 +242,12 @@ class LoudnessNormalizer {
         debugPrint('[loudness] launch pass failed: $e');
       }
     });
+  }
+
+  /// `level.<ext>` or `level_<n>.<ext>`: a name only [_targetFor] gives.
+  static bool _isLevelledCopy(String path) {
+    final name = path.substring(path.lastIndexOf('/') + 1);
+    return RegExp('^$levelledStem(_\\d+)?\\.[a-z0-9]+\$').hasMatch(name);
   }
 
   /// `level.<ext>` in [path]'s folder, or `level_2.<ext>` if [path] is

@@ -203,6 +203,24 @@ void main() {
     expect((await stored()).audio, mp3, reason: 'never swapped in');
   });
 
+  test('a levelled copy synced from another device is never levelled again', () async {
+    const synced = PieceMedia(
+      id: 'import_1',
+      label: 'Orchestra',
+      kind: MediaKind.imported,
+      alignmentKey: 'media:p1:import_1',
+      audio: levelled,
+      analysis: levelled,
+    );
+    await File(await resolve(levelled.path)).writeAsBytes(List.filled(500, 3));
+    await store.save('p1', [synced]);
+    // Capped at −23.5 where it was made; measured fresh, it would want +3.5.
+    final n = normalizer(const Loudness(-23.5, -0.5));
+    await n.levelNow('p1', synced);
+    expect(measures, 0);
+    expect(gains, isEmpty);
+  });
+
   test('a copy far more off than an encoder delays is left alone for good', () async {
     lags = [1865]; // the Book 1 video on Android: an empty edit, not the encoder
     final n = normalizer(quiet);
