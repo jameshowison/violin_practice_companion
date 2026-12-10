@@ -743,6 +743,9 @@ class MediaPlaybackService extends PlaybackServiceBase {
   ///   the entry play under it (silence for whatever falls before the file's
   ///   start); otherwise the audio waits at the entry for the whole count.
   ///
+  /// The file's start is [fileStart]: where the user trimmed it to
+  /// ([PieceMedia.contentStartSeconds]), so nothing before the trim plays.
+  ///
   /// Null when there aren't two anchors to place anything with.
   static LeadInPlan? recordingLeadIn({
     required List<ScoreAudioAnchor> anchors,
@@ -751,6 +754,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
     required bool fromBeginning,
     required bool preroll,
     double speed = 1.0,
+    double fileStart = 0,
   }) {
     if (anchors.length < 2 || countScoreSec <= 0) return null;
     final entry = audioSecForScoreSec(anchors, startScoreSec);
@@ -759,10 +763,11 @@ class MediaPlaybackService extends PlaybackServiceBase {
     final countAudio = countScoreSec / slope;
     final countStart = entry - countAudio;
     final double seek;
+    final start = math.min(fileStart, entry);
     if (fromBeginning) {
-      seek = 0;
+      seek = start;
     } else if (preroll) {
-      seek = countStart < 0 ? 0 : countStart;
+      seek = countStart < start ? start : countStart;
     } else {
       seek = entry;
     }
@@ -944,8 +949,10 @@ class MediaPlaybackService extends PlaybackServiceBase {
   double? _clipEndFor(double? endScore) {
     final s = _seams;
     _clipAtSeam = false;
+    // The whole piece runs to the trim's end, or the file's (null).
+    final trimEnd = _media?.contentEndSeconds;
     if (s == null) {
-      return endScore == null ? null : _audioSecForScoreSec(endScore);
+      return endScore == null ? trimEnd : _audioSecForScoreSec(endScore);
     }
     final seg = _seg.clamp(0, s.segments.length - 1);
     final inThis =
@@ -955,7 +962,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
       return _audioSecForScoreSec(s.recordedEnd(seg));
     }
     return endScore == null
-        ? null
+        ? trimEnd
         : _audioSecForScoreSec(s.toRecorded(endScore, seg));
   }
 
@@ -1049,6 +1056,7 @@ class MediaPlaybackService extends PlaybackServiceBase {
             fromBeginning: _fromTheTop(startOffsetSeconds),
             preroll: leadInMode == RecordingLeadInMode.preroll,
             speed: playbackSpeed.value,
+            fileStart: _trimStart,
           );
   }
 
@@ -1104,9 +1112,11 @@ class MediaPlaybackService extends PlaybackServiceBase {
         startOffsetSeconds: _toRecorded(startOffsetSeconds),
         fromTheTop: fromTheTop ?? _fromTheTop(startOffsetSeconds),
         playsIntro: playsIntroWithoutCount,
+        fileStart: _trimStart,
       );
 
-  /// [_seekTargetAudioSec], pure, for tests.
+  /// [_seekTargetAudioSec], pure, for tests. An intro plays from
+  /// [fileStart], where the user trimmed the file to, never before it.
   @visibleForTesting
   static double seekTargetAudioSec({
     required List<ScoreAudioAnchor> anchors,
@@ -1114,10 +1124,16 @@ class MediaPlaybackService extends PlaybackServiceBase {
     required double startOffsetSeconds,
     required bool fromTheTop,
     required bool playsIntro,
-  }) =>
-      !isAligned || (fromTheTop && playsIntro)
-          ? 0.0
-          : audioSecForScoreSec(anchors, startOffsetSeconds);
+    double fileStart = 0,
+  }) {
+    if (!isAligned) return fileStart;
+    final target = audioSecForScoreSec(anchors, startOffsetSeconds);
+    return fromTheTop && playsIntro ? math.min(fileStart, target) : target;
+  }
+
+  /// The trim's start ([PieceMedia.contentStartSeconds]): a play from the
+  /// top starts here, not at the file's own start.
+  double get _trimStart => _media?.contentStartSeconds ?? 0;
 
   /// Whether this play-through is the whole piece from its first note: it
   /// starts at score 0 and runs to the piece's end ([selectionEndSeconds] is

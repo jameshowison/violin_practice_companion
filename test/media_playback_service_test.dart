@@ -122,6 +122,32 @@ void main() {
       expect(p.waitRealSec, closeTo(1, 1e-9));
     });
 
+    test('a trimmed file starts at the trim, topped up with silence', () {
+      final p = MediaPlaybackService.recordingLeadIn(
+          anchors: anchors,
+          startScoreSec: 0,
+          countScoreSec: 3, // count starts at 2.5
+          fromBeginning: true,
+          preroll: false,
+          fileStart: 3)!;
+      expect(p.seekAudioSec, 3);
+      expect(p.waitRealSec, closeTo(0.5, 1e-9));
+    });
+
+    test('pre-roll is clamped at the trim, not at 0', () {
+      final p = plan(start: 4, top: false, preroll: true);
+      expect(p.seekAudioSec, closeTo(4.5, 1e-9));
+      final trimmed = MediaPlaybackService.recordingLeadIn(
+          anchors: anchors,
+          startScoreSec: 4,
+          countScoreSec: 3,
+          fromBeginning: false,
+          preroll: true,
+          fileStart: 5)!;
+      expect(trimmed.seekAudioSec, 5);
+      expect(trimmed.waitRealSec, closeTo(0.5, 1e-9));
+    });
+
     test('no intro: the whole count is silent', () {
       final shifted = [
         for (final a in anchors) ScoreAudioAnchor(a.scoreMs, a.audioSec - 4)
@@ -202,6 +228,20 @@ void main() {
 
     test('the whole piece from the top plays the intro', () {
       expect(target(top: true), 0);
+    });
+
+    test('a trimmed recording plays its intro from the trim, not 0', () {
+      double trimmed(double fileStart) =>
+          MediaPlaybackService.seekTargetAudioSec(
+              anchors: anchors,
+              isAligned: true,
+              startOffsetSeconds: 0,
+              fromTheTop: true,
+              playsIntro: true,
+              fileStart: fileStart);
+      expect(trimmed(1.2), closeTo(1.2, 1e-9));
+      // A trim past bar 1 never skips the tune's start.
+      expect(trimmed(8), closeTo(6.9, 1e-9));
     });
 
     test('a selection starting on bar 1 starts on bar 1, every pass', () {

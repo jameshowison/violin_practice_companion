@@ -38,7 +38,10 @@ class PlayingPlanControls extends StatelessWidget {
             label: r.backToNumber == r.measureNumber
                 ? 'Bar ${r.measureNumber}'
                 : 'Bars ${r.backToNumber}–${r.measureNumber}',
-            detail: r.hasEndings ? 'with endings' : 'repeat',
+            // Say what the score has, so its own count shown here doesn't
+            // read as something someone set.
+            detail: '${r.hasEndings ? 'repeat with endings' : 'repeat'}: '
+                '${plan.repeatTimes[r.measureNumber] == null ? 'as in the score' : 'the score has ${r.writtenTimes}×'}',
             value: plan.repeatTimes[r.measureNumber] ?? r.writtenTimes,
             onChanged: (v) => onChanged(plan.withRepeatTimes(
                 r.measureNumber, v == r.writtenTimes ? null : v)),
@@ -46,7 +49,11 @@ class PlayingPlanControls extends StatelessWidget {
         _Stepper(
           id: 'passes',
           label: 'Whole piece',
-          detail: repeats.isEmpty ? 'played' : 'repeats included',
+          detail: plan.passes == 1
+              ? 'played once, as in the score'
+              : repeats.isEmpty
+                  ? 'played ${plan.passes} times'
+                  : 'played ${plan.passes} times, repeats included',
           value: plan.passes,
           onChanged: (v) => onChanged(plan.withPasses(v)),
         ),
