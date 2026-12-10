@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:musicxml_tools/musicxml_tools.dart'
     show ParsedPiece, PlayingPlan, RepeatSpan;
 
+import '../models/alignment_hints.dart';
 import '../models/piece_media.dart';
 import '../services/media_paths.dart';
 import '../services/media_transport.dart';
@@ -15,6 +16,7 @@ import '../services/trim_window.dart';
 import '../ui/adaptive/adaptive.dart';
 import '../widgets/loudness_strip.dart';
 import '../widgets/playing_plan_controls.dart';
+import 'repeat_structure_screen.dart';
 
 /// What Realign on the [RecordingAlignmentScreen] did; null is Cancel.
 enum AlignmentOutcome {
@@ -39,10 +41,12 @@ enum AlignmentOutcome {
 /// seeks there and plays a moment of it; letting go plays the kept part from
 /// its start (the start edge), or its last few seconds (the end edge).
 ///
-/// Below it, "What this recording plays": a stepper per repeat
-/// ([PlayingPlanControls]). Where the recording plays a repeat fewer times
-/// than the score, practice can still play it as the score does, hearing
-/// the recording's pass again (`PlayingPlan.practiceTimes`); that is
+/// Below it, the repeats, folded (docs/plan.md §10.3): one line saying what
+/// the recording plays ("Plays the repeats as the score does"), and "Custom
+/// repeat structure…", which opens [RepeatStructureScreen] to say what is
+/// different. Where the recording plays a repeat fewer times than the
+/// score, practice can still play it as the score does, hearing the
+/// recording's pass again (`PlayingPlan.practiceTimes`); that is
 /// preselected, and offered only where the recording holds every bar it
 /// needs ([practiceChoices]).
 ///
@@ -111,10 +115,6 @@ PlayingPlan planWithPractice(
   return out;
 }
 
-String _barsOf(RepeatSpan r) => r.backToNumber == r.measureNumber
-    ? 'bar ${r.measureNumber}'
-    : 'bars ${r.backToNumber}–${r.measureNumber}';
-
 class _RecordingAlignmentScreenState
     extends ConsumerState<RecordingAlignmentScreen> {
   bool get _editable => widget.media.isRemovable;
@@ -130,6 +130,10 @@ class _RecordingAlignmentScreenState
   /// Practice plays a shortened repeat as the score does. Preselected,
   /// unless the stored plan already shortens one and chose "as recorded".
   late bool _reuse = !_storedShortens || widget.media.playingPlan!.reusesPasses;
+
+  /// What else they have said about the recording.
+  late AlignmentHints _hints =
+      widget.media.alignmentHints ?? AlignmentHints.none;
 
   bool get _storedShortens {
     final piece = widget.piece, stored = widget.media.playingPlan;
@@ -397,13 +401,20 @@ class _RecordingAlignmentScreenState
     final windowChanged = stored != null &&
         (stored.start != media.contentStartSeconds ||
             stored.end != media.contentEndSeconds);
+    final hints = _hints.tidied;
+    final actions = ref.read(mediaActionsProvider);
+    var current = media;
+    // Hints don't change what the aligner does: kept, but no realign.
+    if (hints != (media.alignmentHints ?? AlignmentHints.none)) {
+      await actions.setAlignmentHints(widget.pieceId, current, hints);
+      current = current.withAlignmentHints(hints);
+    }
+    if (!mounted) return;
     if (!planChanged && !windowChanged) {
       Navigator.of(context).pop(AlignmentOutcome.realignAsIs);
       return;
     }
     _pause();
-    final actions = ref.read(mediaActionsProvider);
-    var current = media;
     if (planChanged) {
       await actions.setPlayingPlan(widget.pieceId, current, plan);
       current = current.withPlayingPlan(plan);
@@ -501,15 +512,8 @@ class _RecordingAlignmentScreenState
                 ),
                 const SizedBox(height: 16),
               ],
-              if (_repeats.isNotEmpty || widget.piece != null) ...[
-                Text('What this recording plays',
-                    style: theme.textTheme.titleMedium),
-                PlayingPlanControls(
-                  repeats: _repeats,
-                  plan: _plan,
-                  onChanged: (p) => setState(() => _plan = p.recorded),
-                ),
-                ..._practice(theme),
+              if (widget.piece != null) ...[
+                ..._repeatsSection(theme, note),
                 const SizedBox(height: 16),
               ],
               DefaultTextStyle.merge(style: note, child: realignNote),
@@ -614,67 +618,91 @@ class _RecordingAlignmentScreenState
     ];
   }
 
-  /// Under the steppers, when the recording shortens a repeat: how
-  /// practice plays it, or why it can only play it as recorded.
-  List<Widget> _practice(ThemeData theme) {
+  /// The repeats, folded: what the recording plays in a line, and the way
+  /// into [RepeatStructureScreen] to say what is different.
+  List<Widget> _repeatsSection(ThemeData theme, TextStyle? note) {
+    final asScore = _plan.isAsWritten && _hints.differences.isEmpty;
+    final title = asScore
+        ? (_repeats.isEmpty
+            ? 'Plays the tune as the score does'
+            : 'Plays the repeats as the score does')
+        : describeRecordedPlan(_repeats, _plan);
     final piece = widget.piece;
-    if (piece == null) return const [];
-    final c = practiceChoices(piece, _repeats, _plan);
-    if (c.shortened.isEmpty) return const [];
-    final refused = [
-      for (final r in c.shortened)
-        if (!c.reusable.contains(r)) r,
+    final reused = piece != null &&
+        _reuse &&
+        practiceChoices(piece, _repeats, _plan).reusable.isNotEmpty;
+    final extras = [
+      if (asScore) describeRecordedPlan(_repeats, _plan),
+      if (reused) 'practised as the score does',
+      if (_hints.has(RecordingDifference.partway) &&
+          (_hints.startBar != null || _hints.endBar != null))
+        'bars ${_hints.startBar ?? 1}–${_hints.endBar ?? 'end'}',
+      if (_hints.has(RecordingDifference.order) &&
+          (_hints.order ?? '').trim().isNotEmpty)
+        '“${_hints.order!.trim()}”',
+      if (_hints.has(RecordingDifference.other) &&
+          (_hints.notes ?? '').trim().isNotEmpty)
+        '“${_hints.notes!.trim()}”',
     ];
-    String times(RepeatSpan r) => '${_barsOf(r)} ${r.writtenTimes}×';
-    final reusable = c.reusable;
-    final once = reusable.length == 1 ? reusable.single : null;
+    final scheme = theme.colorScheme;
     return [
-      if (reusable.isNotEmpty) ...[
-        const SizedBox(height: 12),
-        Text(
-          'The score plays ${reusable.map(times).join(' and ')}. '
-          'When practising:',
-          key: const Key('align_reuse_line'),
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 6),
+        child: Text('REPEATS',
+            style: note?.copyWith(letterSpacing: 0.6)),
+      ),
+      Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          ListTile(
+            key: const Key('repeats_summary'),
+            leading: Icon(asScore ? Icons.check : Icons.repeat,
+                color: asScore ? Colors.green.shade700 : scheme.primary),
+            title: Text(title, key: const Key('repeats_summary_title')),
+            subtitle: extras.isEmpty
+                ? null
+                : Text(extras.join(' · '),
+                    key: const Key('repeats_summary_line'),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis),
+          ),
+          const Divider(height: 1, indent: 56),
+          ListTile(
+            key: const Key('repeats_custom'),
+            leading: Icon(Icons.repeat, color: scheme.primary),
+            title: Text('Custom repeat structure…',
+                style: TextStyle(color: scheme.primary)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: _openRepeatStructure,
+          ),
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
+        child: Text(
+          'Only if the recording plays the tune differently from the '
+          'score: skips a repeat, plays it all twice, starts partway…',
+          style: note,
         ),
-        RadioGroup<bool>(
-          groupValue: _reuse,
-          onChanged: (v) {
-            if (v != null) setState(() => _reuse = v);
-          },
-          child: Column(children: [
-            RadioListTile<bool>(
-              key: const Key('align_reuse_score'),
-              value: true,
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: Text(once == null
-                  ? 'Play this recording as the score does'
-                  : 'Play this recording ${once.writtenTimes}×, '
-                      'as the score does'),
-            ),
-            RadioListTile<bool>(
-              key: const Key('align_reuse_recorded'),
-              value: false,
-              dense: true,
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Play it as recorded'),
-            ),
-          ]),
-        ),
-      ],
-      for (final r in refused) ...[
-        const SizedBox(height: 12),
-        Text(
-          r.hasEndings
-              ? "This recording doesn't play the first ending of "
-                  "${_barsOf(r)}, so it can't be repeated."
-              : "This recording doesn't play every bar the score repeats "
-                  "in ${_barsOf(r)}, so it can't be repeated.",
-          key: Key('align_reuse_refused_${r.measureNumber}'),
-          style: theme.textTheme.bodyMedium,
-        ),
-      ],
+      ),
     ];
+  }
+
+  void _openRepeatStructure() {
+    _pause();
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => RepeatStructureScreen(
+        piece: widget.piece,
+        repeats: _repeats,
+        initial: (plan: _plan, reuse: _reuse, hints: _hints),
+        onChanged: (r) => setState(() {
+          _plan = r.plan.recorded;
+          _reuse = r.reuse;
+          _hints = r.hints;
+        }),
+      ),
+    ));
   }
 }
 

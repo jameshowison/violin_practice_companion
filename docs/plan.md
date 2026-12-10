@@ -1507,3 +1507,48 @@ None of these is wanted until a real recording needs it.
 
 Out of scope: sections played out of order, partial passes, and a change of
 key between passes.
+
+### 10.3 Ask what's different, and hand the hard ones to an agent (approved 2026-12-10)
+
+Design: the "Align recording — repeat questions & agent hand-off" design
+canvas (artifact, four phone screens, a question bank, the agent prompts).
+Approved as designed. The trigger: Galopede on Jamz showed "Bars 2–9 2×"
+under "What this recording plays", which read as a setting someone had made
+when it was only the score's own count.
+
+**Phase A: fold the repeats.** The alignment screen's bottom shows one
+line, "Plays the repeats as the score does" (or what the recording plays
+instead), then "Custom repeat structure…", which opens its own screen:
+"What's different about this recording?", choices that can be combined,
+each opening only its follow-up:
+
+- It skips the repeats: every repeat 1×.
+- It plays the whole tune more than once: the passes stepper.
+- It plays one part more or fewer times: today's per-repeat steppers, and
+  the practice choice when one is shortened.
+- It starts or stops partway: start and stop bars, kept as a hint for now
+  (aligning to part of the score is later work).
+- It plays the parts in another order: free text, a hint.
+- Something else: free text, a hint.
+
+The choices and the text are `AlignmentHints` on `PieceMedia`, a fact a
+person supplied, like the window and the plan.
+
+**Phase B: ask an agent.** "Still not lining up? Ask an agent to align it…"
+opens a sheet that asks the sound questions (who's playing, same key,
+introduction, steady speed, a gap between passes, where it goes wrong) and
+shares, through the share sheet: the MusicXML, the trimmed recording as
+mono AAC, `timeline.csv` (bars in playing order), `app_alignment.csv` (the
+app's bar times, when aligned) and the briefing
+(`assets/engine/alignment_briefing.md`) as the message, also on the
+clipboard. The video is never sent.
+
+**Phase C: the agent's reply.** A `.stringlings-align.json` (format on the
+canvas) opened in the app shows what the agent found and its sure and
+guessed bars; Use it stores the trim, the plan (when the order fits one)
+and the bar starts as the alignment's anchors. An order no plan can
+describe is refused with a message for now.
+
+**Later:** aligning to part of the score; any order of bars; the sound
+answers as aligner inputs (melody weighting, a key search, a looser path
+for free tempo).

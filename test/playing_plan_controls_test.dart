@@ -1,4 +1,4 @@
-// The realign dialog's "played N times" steppers, on both platforms' themes
+// The repeat structure screen's "played N times" steppers, on both platforms' themes
 // and at the iPhone SE's width.
 
 import 'package:flutter/material.dart';
@@ -26,11 +26,17 @@ void main() {
             body: Builder(
               builder: (context) => AlertDialog(
                 scrollable: true,
-                content: PlayingPlanControls(
-                  repeats: repeats,
-                  plan: plan,
-                  onChanged: (p) => setState(() => plan = p),
-                ),
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  RepeatSteppers(
+                    repeats: repeats,
+                    plan: plan,
+                    onChanged: (p) => setState(() => plan = p),
+                  ),
+                  PassesStepper(
+                    passes: plan.passes,
+                    onChanged: (v) => setState(() => plan = plan.withPasses(v)),
+                  ),
+                ]),
               ),
             ),
           ),
@@ -42,6 +48,8 @@ void main() {
           tester.widget<Text>(find.byKey(ValueKey('${id}_times')));
       expect(times('repeat_16').data, '2×');
       expect(times('passes').data, '1×');
+      // The score's own count says so, so it doesn't read as a setting.
+      expect(find.text('repeat: as in the score'), findsOneWidget);
 
       // Round six times.
       for (var i = 0; i < 4; i++) {
@@ -50,6 +58,7 @@ void main() {
       }
       expect(times('repeat_16').data, '6×');
       expect(plan.repeatTimes, {16: 6});
+      expect(find.text('repeat: the score has 2×'), findsOneWidget);
 
       // Back down to the written two is as written, not a stored 2.
       for (var i = 0; i < 4; i++) {
@@ -79,4 +88,21 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  test('describeRecordedPlan says what a recording holds in a line', () {
+    const two = [
+      RepeatSpan(measureNumber: 9, backToNumber: 2, writtenTimes: 2),
+      RepeatSpan(measureNumber: 4, backToNumber: 4, writtenTimes: 2),
+    ];
+    expect(describeRecordedPlan(two, PlayingPlan.asWritten),
+        'Bars 2–9 twice, bar 4 twice');
+    expect(
+        describeRecordedPlan(
+            two, const PlayingPlan(repeatTimes: {9: 1, 4: 3}, passes: 2)),
+        'Bars 2–9 once, bar 4 3 times, the whole tune twice');
+    expect(describeRecordedPlan(const [], PlayingPlan.asWritten),
+        'Once through');
+    expect(describeRecordedPlan(const [], const PlayingPlan(passes: 3)),
+        'The whole tune 3 times');
+  });
 }

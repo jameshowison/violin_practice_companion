@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
+import 'package:violin_practice_companion/models/alignment_hints.dart';
 import 'package:violin_practice_companion/models/piece_media.dart';
 import 'package:violin_practice_companion/screens/recording_alignment_screen.dart';
 import 'package:violin_practice_companion/services/media_transport.dart';
@@ -83,9 +84,22 @@ class _FakeActions extends MediaActions {
     given.add(media);
     plans.add(plan);
   }
+
+  final hints = <AlignmentHints?>[];
+
+  @override
+  Future<void> setAlignmentHints(
+      String pieceId, PieceMedia media, AlignmentHints? hints) async {
+    given.add(media);
+    this.hints.add(hints);
+  }
 }
 
-PieceMedia _media({double? start, double? end, PlayingPlan? plan}) =>
+PieceMedia _media(
+        {double? start,
+        double? end,
+        PlayingPlan? plan,
+        AlignmentHints? hints}) =>
     PieceMedia(
       id: 'imp1',
       label: 'Teacher',
@@ -96,6 +110,7 @@ PieceMedia _media({double? start, double? end, PlayingPlan? plan}) =>
       contentStartSeconds: start,
       contentEndSeconds: end,
       playingPlan: plan,
+      alignmentHints: hints,
     );
 
 final _envelope = LoudnessEnvelope(
@@ -359,6 +374,122 @@ void main() {
     await settle(tester);
   });
 
+  /// Opens "Custom repeat structure…" from the alignment screen.
+  Future<void> openCustom(WidgetTester tester) async {
+    await tester.ensureVisible(find.byKey(const Key('repeats_custom')));
+    await tester.tap(find.byKey(const Key('repeats_custom')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tick(WidgetTester tester, RecordingDifference d) async {
+    final f = find.byKey(Key('diff_${d.name}'));
+    await tester.ensureVisible(f);
+    await tester.tap(f);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.ensureVisible(find.byKey(Key(key)));
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  String textOf(WidgetTester tester, String key) =>
+      tester.widget<Text>(find.byKey(Key(key))).data!;
+
+  group('repeats, folded', () {
+    testWidgets('as written: one line saying so, no steppers',
+        (tester) async {
+      await open(tester, piece: _round());
+      expect(textOf(tester, 'repeats_summary_title'),
+          'Plays the repeats as the score does');
+      expect(textOf(tester, 'repeats_summary_line'), 'Bars 1–4 twice');
+      expect(find.byKey(const Key('repeat_4_minus')), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a piece with no repeats says the tune', (tester) async {
+      await open(tester, piece: _piece([
+        for (var b = 1; b <= 3; b++) Measure(number: b, notes: [_whole()]),
+      ]));
+      expect(textOf(tester, 'repeats_summary_title'),
+          'Plays the tune as the score does');
+      await openCustom(tester);
+      // Nothing to skip or count: those two choices aren't offered.
+      expect(find.byKey(const Key('diff_skipsRepeats')), findsNothing);
+      expect(find.byKey(const Key('diff_partCount')), findsNothing);
+      expect(find.byKey(const Key('diff_wholeMore')), findsOneWidget);
+    });
+
+    testWidgets('a stored plan opens with its choice ticked', (tester) async {
+      await open(tester,
+          piece: _round(),
+          media: _media(plan: const PlayingPlan(repeatTimes: {4: 6})));
+      expect(textOf(tester, 'repeats_summary_title'), 'Bars 1–4 6 times');
+      await openCustom(tester);
+      final box = tester.widget<CheckboxListTile>(
+          find.byKey(const Key('diff_partCount')));
+      expect(box.value, isTrue);
+      expect(textOf(tester, 'repeat_4_times'), '6×');
+    });
+
+    testWidgets('skipping the repeats, and unticking it, puts the counts '
+        'back', (tester) async {
+      await open(tester, piece: _round());
+      await openCustom(tester);
+      await tick(tester, RecordingDifference.skipsRepeats);
+      expect(textOf(tester, 'repeats_follows'), 'Bars 1–4 once');
+      await tick(tester, RecordingDifference.skipsRepeats);
+      expect(textOf(tester, 'repeats_follows'), 'Bars 1–4 twice');
+      await tick(tester, RecordingDifference.wholeMore);
+      expect(textOf(tester, 'repeats_follows'),
+          'Bars 1–4 twice, the whole tune twice');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'repeats_summary_title'),
+          'Bars 1–4 twice, the whole tune twice');
+      await tester.tap(find.byKey(const Key('align_realign')));
+      await tester.pumpAndSettle();
+      expect(actions!.plans, [const PlayingPlan(passes: 2)]);
+      expect(actions!.hints.single!.differences,
+          {RecordingDifference.wholeMore});
+      expect(popped, AlignmentOutcome.saved);
+    });
+
+    testWidgets('words alone are kept without a realign', (tester) async {
+      await open(tester, piece: _round());
+      await openCustom(tester);
+      await tick(tester, RecordingDifference.other);
+      await tester.enterText(find.byKey(const Key('diff_other_text')),
+          '  The piano plays 4 bars first  ');
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(textOf(tester, 'repeats_summary_line'),
+          '“The piano plays 4 bars first”');
+      await tester.tap(find.byKey(const Key('align_realign')));
+      await tester.pumpAndSettle();
+      expect(actions!.plans, isEmpty);
+      expect(actions!.hints.single,
+          const AlignmentHints(
+              differences: {RecordingDifference.other},
+              notes: 'The piano plays 4 bars first'));
+      expect(popped, AlignmentOutcome.realignAsIs);
+    });
+
+    testWidgets('Cancel throws the custom structure away', (tester) async {
+      await open(tester, piece: _round());
+      await openCustom(tester);
+      await tick(tester, RecordingDifference.skipsRepeats);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('align_cancel')));
+      await tester.pumpAndSettle();
+      expect(actions, isNull);
+      expect(popped, isNull);
+    });
+  });
+
   group('what the recording plays, and practice', () {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       testWidgets('${platform.name}: recorded once, practised twice as the '
@@ -368,21 +499,24 @@ void main() {
         // The strip and its tabs stay near the top of an iPhone SE.
         expect(tester.getRect(find.byKey(const Key('trim_strip'))).bottom,
             lessThan(667 / 2));
+        await openCustom(tester);
+        await tick(tester, RecordingDifference.partCount);
         expect(find.byKey(const Key('align_reuse_line')), findsNothing);
 
-        await tester.ensureVisible(find.byKey(const Key('repeat_4_minus')));
-        await tester.tap(find.byKey(const Key('repeat_4_minus')));
-        await tester.pump();
-        expect(tester.widget<Text>(find.byKey(const Key('repeat_4_times'))).data,
-            '1×');
-        expect(
-            tester.widget<Text>(find.byKey(const Key('align_reuse_line'))).data,
+        await tapKey(tester, 'repeat_4_minus');
+        expect(textOf(tester, 'repeat_4_times'), '1×');
+        expect(textOf(tester, 'align_reuse_line'),
             'The score plays bars 1–4 2×. When practising:');
         expect(find.text('Play this recording 2×, as the score does'),
             findsOneWidget);
         final group = tester.widget<RadioGroup<bool>>(
             find.byType(RadioGroup<bool>));
         expect(group.groupValue, isTrue);
+        expect(tester.takeException(), isNull);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(textOf(tester, 'repeats_summary_line'),
+            'practised as the score does');
 
         await tester.ensureVisible(find.byKey(const Key('trim_nudge_end_-1.0')));
         await tester.tap(find.byKey(const Key('trim_nudge_end_-1.0')));
@@ -402,12 +536,12 @@ void main() {
 
     testWidgets('"as recorded" stores no practice count', (tester) async {
       await open(tester, piece: _round());
-      await tester.ensureVisible(find.byKey(const Key('repeat_4_minus')));
-      await tester.tap(find.byKey(const Key('repeat_4_minus')));
-      await tester.pump();
-      await tester.ensureVisible(find.byKey(const Key('align_reuse_recorded')));
-      await tester.tap(find.byKey(const Key('align_reuse_recorded')));
-      await tester.pump();
+      await openCustom(tester);
+      await tick(tester, RecordingDifference.partCount);
+      await tapKey(tester, 'repeat_4_minus');
+      await tapKey(tester, 'align_reuse_recorded');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('align_realign')));
       await tester.pumpAndSettle();
       expect(actions!.plans, [const PlayingPlan(repeatTimes: {4: 1})]);
@@ -417,11 +551,16 @@ void main() {
       await open(tester,
           piece: _round(),
           media: _media(plan: const PlayingPlan(repeatTimes: {4: 1})));
+      await openCustom(tester);
       final group =
           tester.widget<RadioGroup<bool>>(find.byType(RadioGroup<bool>));
       expect(group.groupValue, isFalse);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('align_realign')));
       await tester.pumpAndSettle();
+      // The choice ticked to show the stored plan is now said, as a hint.
+      expect(actions!.plans, isEmpty);
       expect(popped, AlignmentOutcome.realignAsIs);
     });
 
@@ -430,8 +569,8 @@ void main() {
       await open(tester,
           piece: _round(),
           media: _media(plan: const PlayingPlan(repeatTimes: {4: 6})));
-      expect(tester.widget<Text>(find.byKey(const Key('repeat_4_times'))).data,
-          '6×');
+      await openCustom(tester);
+      expect(textOf(tester, 'repeat_4_times'), '6×');
       expect(find.byKey(const Key('align_reuse_line')), findsNothing);
       expect(find.byType(RadioGroup<bool>), findsNothing);
     });
@@ -440,17 +579,17 @@ void main() {
       testWidgets('${platform.name}: endings recorded once are refused',
           (tester) async {
         await open(tester, piece: _endings(), platform: platform);
-        await tester.ensureVisible(find.byKey(const Key('repeat_3_minus')));
-        await tester.tap(find.byKey(const Key('repeat_3_minus')));
-        await tester.pump();
+        await openCustom(tester);
+        await tick(tester, RecordingDifference.partCount);
+        await tapKey(tester, 'repeat_3_minus');
         expect(tester.takeException(), isNull);
         expect(find.byType(RadioGroup<bool>), findsNothing);
         expect(
-            tester
-                .widget<Text>(find.byKey(const Key('align_reuse_refused_3')))
-                .data,
+            textOf(tester, 'align_reuse_refused_3'),
             "This recording doesn't play the first ending of bars 1–3, so it "
             "can't be repeated.");
+        await tester.pageBack();
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('align_realign')));
         await tester.pumpAndSettle();
         expect(actions!.plans, [const PlayingPlan(repeatTimes: {3: 1})]);
@@ -469,7 +608,7 @@ void main() {
             audio: MediaRef.asset('assets/x.mp3'),
           ));
       expect(find.byKey(const Key('trim_strip')), findsNothing);
-      expect(find.byKey(const Key('repeat_4_minus')), findsNothing);
+      expect(find.byKey(const Key('repeats_custom')), findsNothing);
       await tester.tap(find.byKey(const Key('align_realign')));
       await tester.pumpAndSettle();
       expect(popped, AlignmentOutcome.realignAsIs);

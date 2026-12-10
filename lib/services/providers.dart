@@ -18,6 +18,7 @@ import '../models/piece.dart';
 import '../models/piece_layout.dart';
 import '../models/piece_library.dart';
 import '../models/piece_media.dart';
+import '../models/alignment_hints.dart';
 // Four of the notifier's methods share a name with the free function they wrap
 // (renameCollection, reorderInCollection, setHidden, forgetPiece), where the
 // method would otherwise shadow it.
@@ -892,6 +893,19 @@ class MediaActions {
     if (updated == media) return;
     await _ref.read(pieceMediaStoreProvider).update(pieceId, updated);
     await _ref.read(mediaAlignmentStoreProvider).clear(media.alignmentKey);
+    _ref.invalidate(pieceMediaProvider(pieceId));
+  }
+
+  /// Stores what a person said about [media] ([AlignmentHints]; null clears
+  /// it). Unlike [setContentWindow] the alignment is kept: the aligner
+  /// doesn't read the hints.
+  Future<void> setAlignmentHints(
+      String pieceId, PieceMedia media, AlignmentHints? hints) async {
+    assert(media.isRemovable,
+        'Only imported or recorded media have a stored row to annotate');
+    final updated = media.withAlignmentHints(hints);
+    if (updated == media) return;
+    await _ref.read(pieceMediaStoreProvider).update(pieceId, updated);
     _ref.invalidate(pieceMediaProvider(pieceId));
   }
 

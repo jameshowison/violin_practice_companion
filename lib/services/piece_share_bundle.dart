@@ -232,6 +232,7 @@ ShareExportPlan planShareExport(List<ShareMediaChoice> choices) {
       contentStartSeconds: m.contentStartSeconds,
       contentEndSeconds: m.contentEndSeconds,
       playingPlan: m.playingPlan,
+      alignmentHints: m.alignmentHints,
     ));
   }
   return ShareExportPlan(media, files);
@@ -348,6 +349,7 @@ ShareImportPlan planShareImport(
       contentStartSeconds: m.contentStartSeconds,
       contentEndSeconds: m.contentEndSeconds,
       playingPlan: m.playingPlan,
+      alignmentHints: m.alignmentHints,
     );
     planned.add(PlannedShareMedia(row, files, manifest.alignments[m.id]));
   }

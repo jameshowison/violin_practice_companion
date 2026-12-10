@@ -20,6 +20,8 @@ library;
 
 import 'package:musicxml_tools/musicxml_tools.dart' show PlayingPlan;
 
+import 'alignment_hints.dart';
+
 /// Where a medium's bytes live, and hence how [MediaRef.path] is read.
 enum MediaStorage {
   /// A `rootBundle` asset key, e.g. `assets/library/lightly_row/audio/melody.mp3`.
@@ -320,6 +322,12 @@ class PieceMedia {
   /// so it lives on the medium and survives a realign.
   final AlignmentRating? alignmentRating;
 
+  /// What a person said about how this recording differs from the score,
+  /// beyond [playingPlan] (docs/plan.md §10.3). Null is nothing said. Kept
+  /// for them and for an agent; the aligner reads none of it, so changing
+  /// it keeps the alignment.
+  final AlignmentHints? alignmentHints;
+
   /// The player this recording is limited to (`Player.id`), or null: shared
   /// with every player of the piece, the default (docs/family/layers.md).
   final String? playerId;
@@ -337,6 +345,7 @@ class PieceMedia {
     this.contentEndSeconds,
     this.playingPlan,
     this.alignmentRating,
+    this.alignmentHints,
     this.playerId,
   });
 
@@ -392,6 +401,7 @@ class PieceMedia {
         contentEndSeconds: contentEndSeconds,
         playingPlan: playingPlan,
         alignmentRating: alignmentRating,
+        alignmentHints: alignmentHints,
         playerId: playerId,
       );
 
@@ -416,6 +426,7 @@ class PieceMedia {
         contentEndSeconds: endSeconds,
         playingPlan: playingPlan,
         alignmentRating: alignmentRating,
+        alignmentHints: alignmentHints,
         playerId: playerId,
       );
 
@@ -435,6 +446,7 @@ class PieceMedia {
         contentEndSeconds: contentEndSeconds,
         playingPlan: plan == null || plan.isAsWritten ? null : plan,
         alignmentRating: alignmentRating,
+        alignmentHints: alignmentHints,
         playerId: playerId,
       );
 
@@ -452,6 +464,26 @@ class PieceMedia {
         contentEndSeconds: contentEndSeconds,
         playingPlan: playingPlan,
         alignmentRating: rating,
+        alignmentHints: alignmentHints,
+        playerId: playerId,
+      );
+
+  /// This medium with [hints] in place of its current ones; null, or hints
+  /// that say nothing, clears them.
+  PieceMedia withAlignmentHints(AlignmentHints? hints) => PieceMedia(
+        id: id,
+        label: label,
+        kind: kind,
+        alignmentKey: alignmentKey,
+        audio: audio,
+        analysis: analysis,
+        video: video,
+        avOffsetMs: avOffsetMs,
+        contentStartSeconds: contentStartSeconds,
+        contentEndSeconds: contentEndSeconds,
+        playingPlan: playingPlan,
+        alignmentRating: alignmentRating,
+        alignmentHints: hints == null || hints.isEmpty ? null : hints,
         playerId: playerId,
       );
 
@@ -478,6 +510,7 @@ class PieceMedia {
       contentEndSeconds: contentEndSeconds,
       playingPlan: playingPlan,
       alignmentRating: alignmentRating,
+      alignmentHints: alignmentHints,
       playerId: playerId,
     );
   }
@@ -496,6 +529,7 @@ class PieceMedia {
         contentEndSeconds: contentEndSeconds,
         playingPlan: playingPlan,
         alignmentRating: alignmentRating,
+        alignmentHints: alignmentHints,
         playerId: id,
       );
 
@@ -521,6 +555,7 @@ class PieceMedia {
         'playingPlan': ?playingPlan?.toJson(),
         if (alignmentRating != null)
           'alignmentRating': alignmentRating!.toJson(),
+        'alignmentHints': ?alignmentHints?.toJson(),
         // Only when limited: a shared recording's row is the same bytes as
         // one written before players existed.
         if (playerId != null) 'playerId': playerId,
@@ -554,6 +589,7 @@ class PieceMedia {
       contentEndSeconds: (json['contentEndSeconds'] as num?)?.toDouble(),
       playingPlan: PlayingPlan.fromJson(json['playingPlan']),
       alignmentRating: AlignmentRating.fromJson(json['alignmentRating']),
+      alignmentHints: AlignmentHints.fromJson(json['alignmentHints']),
       playerId: json['playerId'] is String ? json['playerId'] as String : null,
     );
   }
@@ -573,12 +609,13 @@ class PieceMedia {
       other.contentEndSeconds == contentEndSeconds &&
       other.playingPlan == playingPlan &&
       other.alignmentRating == alignmentRating &&
+      other.alignmentHints == alignmentHints &&
       other.playerId == playerId;
 
   @override
   int get hashCode => Object.hash(id, label, kind, alignmentKey, audio,
       analysis, video, avOffsetMs, contentStartSeconds, contentEndSeconds,
-      playingPlan, alignmentRating, playerId);
+      playingPlan, alignmentRating, alignmentHints, playerId);
 
   @override
   String toString() => 'PieceMedia($id, ${kind.name}, "$label")';
