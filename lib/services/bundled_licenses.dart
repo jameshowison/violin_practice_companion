@@ -26,7 +26,7 @@ const bundledLicenseAssets = <(List<String>, String)>[
   (['Verovio'], 'assets/engine/licenses/verovio.txt'),
   (['ONNX Runtime'], 'assets/engine/licenses/onnxruntime.txt'),
   // Slows a recording on Android (TimeStretchAudioProcessor.kt).
-  (['SoundTouch'], 'assets/engine/licenses/soundtouch.txt'),
+  (['Rubber Band Library'], 'assets/engine/licenses/rubberband.txt'),
   // The text models that read a scanned page's title.
   (['PaddleOCR', 'RapidOCR'], 'assets/engine/licenses/paddleocr.txt'),
   (['iOS libraries (CocoaPods)'], 'assets/engine/licenses/ios_pods.txt'),

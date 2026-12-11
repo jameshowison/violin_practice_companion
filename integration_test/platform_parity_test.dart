@@ -275,11 +275,11 @@ void main() {
       expect(media / wall, closeTo(rate, 0.05 * rate));
     });
   });
-  // A recording slowed down: Android stretches it with SoundTouch
-  // (TimeStretchAudioProcessor.kt), iOS with AVPlayer's .timeDomain. The
+  // A recording slowed down: Android stretches it with Rubber Band
+  // (TimeStretchAudioProcessor.kt), iOS with AVPlayer's .spectral. The
   // sound is judged by ear; what a test can hold is the clock the cursor
   // follows, which must move at the speed asked for, and the end, which
-  // must still arrive (SoundTouch's flush at the end of the stream).
+  // must still arrive (the stretcher's tail at the end of the stream).
   testWidgets('recording: slowed playback keeps time and reaches the end',
       (tester) async {
     await tester.runAsync(() async {

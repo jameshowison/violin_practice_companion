@@ -10,7 +10,6 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.AudioProcessor.AudioFormat
 import androidx.media3.common.audio.AudioProcessorChain
 import androidx.media3.common.util.UnstableApi
-import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
@@ -19,20 +18,24 @@ import java.nio.ByteOrder
 import kotlin.math.abs
 
 /**
- * Slows (or speeds) a recording with SoundTouch, in place of Media3's Sonic.
+ * Slows (or speeds) a recording with Rubber Band (R3 engine, real-time mode,
+ * short window; cpp/rubberband/VENDORED.md), in place of Media3's Sonic.
  *
  * Sonic finds one pitch period and overlaps by it, which suits a voice and
  * smears a piano: below 100% the Merry Christmas backing track came out
- * "stretched and fuzzy" on PaperT while the iPad (AVPlayer's `.timeDomain`)
- * sounded clean (2026-12-10). SoundTouch is WSOLA tuned for music, the same
- * family as AVPlayer's; at 75% and 50% it sounded as good as the iPad.
+ * "stretched and fuzzy" on PaperT (2026-12-10). SoundTouch, tried next, lost
+ * every blind A/B pair it was in. Rubber Band R3 short tied Apple's spectral
+ * stretch (the iPad's) for best on piano at 50%, and was level with Apple at
+ * 75% on piano, violin and orchestra. Its R2 engine won offline but fell to
+ * the bottom in real-time mode, which is the only mode a player can use.
  *
  * This mirrors `SonicAudioProcessor`'s contract, so DefaultAudioSink treats it
  * the same way: a new speed is taken at the next flush (the sink drains and
- * flushes on every speed change), it is inactive at 1×, so 100% plays the
- * decoder's samples untouched, and [getMediaDuration] maps time played out to
- * media time by the frames actually consumed, which is what the transport's
- * clock, and so the score's cursor, reads.
+ * flushes on every speed change), and it is inactive at 1×, so 100% plays the
+ * decoder's samples untouched. The bridge pads the start and trims the
+ * stretcher's delay (rubberband_jni.cpp), so output frame k is input frame
+ * k × speed, and [getMediaDuration] is exactly that: the transport's clock,
+ * and so the score's cursor, reads it.
  *
  * 16-bit or float PCM in, the same out. All calls come on the playback thread.
  */
@@ -45,8 +48,6 @@ class TimeStretchAudioProcessor : AudioProcessor {
     private var inputFormat = AudioFormat.NOT_SET
 
     private var handle = 0L
-    private var inputFrames = 0L
-    private var outputFrames = 0L
     private var inputEnded = false
 
     private var samples = FloatArray(0)
@@ -64,12 +65,7 @@ class TimeStretchAudioProcessor : AudioProcessor {
 
     /** Media time for [playoutDurationUs] of output since the last flush. */
     fun getMediaDuration(playoutDurationUs: Long): Long =
-        if (outputFrames >= MIN_FRAMES_FOR_SCALING && handle != 0L) {
-            val consumed = inputFrames - SoundTouchNative.unprocessed(handle)
-            Util.scaleLargeTimestamp(playoutDurationUs, consumed, outputFrames)
-        } else {
-            (speed.toDouble() * playoutDurationUs).toLong()
-        }
+        (speed.toDouble() * playoutDurationUs).toLong()
 
     override fun configure(inputAudioFormat: AudioFormat): AudioFormat {
         if (inputAudioFormat.encoding != C.ENCODING_PCM_16BIT &&
@@ -99,23 +95,22 @@ class TimeStretchAudioProcessor : AudioProcessor {
             for (i in 0 until count) samples[i] = src.getFloat()
         }
         inputBuffer.position(inputBuffer.limit())
-        SoundTouchNative.put(handle, samples, frames)
-        inputFrames += frames
+        RubberBandNative.put(handle, samples, frames)
     }
 
     override fun queueEndOfStream() {
-        if (handle != 0L) SoundTouchNative.flush(handle)
+        if (handle != 0L) RubberBandNative.finish(handle)
         inputEnded = true
     }
 
     override fun getOutput(): ByteBuffer {
         if (handle != 0L) {
-            val frames = SoundTouchNative.available(handle)
+            val frames = RubberBandNative.available(handle)
             if (frames > 0) {
                 val channels = inputFormat.channelCount
                 val count = frames * channels
                 if (samples.size < count) samples = FloatArray(count)
-                val got = SoundTouchNative.receive(handle, samples, frames)
+                val got = RubberBandNative.receive(handle, samples, frames)
                 val bytes = got * inputFormat.bytesPerFrame
                 if (buffer.capacity() < bytes) {
                     buffer = ByteBuffer.allocateDirect(bytes).order(ByteOrder.nativeOrder())
@@ -131,7 +126,6 @@ class TimeStretchAudioProcessor : AudioProcessor {
                     for (i in 0 until got * channels) buffer.putFloat(samples[i])
                 }
                 buffer.flip()
-                outputFrames += got
                 output = buffer
             }
         }
@@ -141,24 +135,22 @@ class TimeStretchAudioProcessor : AudioProcessor {
     }
 
     override fun isEnded(): Boolean =
-        inputEnded && (handle == 0L || SoundTouchNative.available(handle) == 0)
+        inputEnded && (handle == 0L || RubberBandNative.available(handle) == 0)
 
     override fun flush() {
         if (isActive()) {
             inputFormat = pendingInput
             if (pendingRecreation || handle == 0L) {
                 release()
-                handle = SoundTouchNative.create(inputFormat.sampleRate, inputFormat.channelCount, speed)
-                Log.i(TAG, "SoundTouch at ${speed}x, ${inputFormat.sampleRate} Hz x${inputFormat.channelCount}" +
+                handle = RubberBandNative.create(inputFormat.sampleRate, inputFormat.channelCount, speed)
+                Log.i(TAG, "Rubber Band R3 at ${speed}x, ${inputFormat.sampleRate} Hz x${inputFormat.channelCount}" +
                     if (handle == 0L) " FAILED" else "")
                 pendingRecreation = false
             } else {
-                SoundTouchNative.clear(handle)
+                RubberBandNative.clear(handle)
             }
         }
         output = AudioProcessor.EMPTY_BUFFER
-        inputFrames = 0
-        outputFrames = 0
         inputEnded = false
     }
 
@@ -171,22 +163,18 @@ class TimeStretchAudioProcessor : AudioProcessor {
         buffer = AudioProcessor.EMPTY_BUFFER
         output = AudioProcessor.EMPTY_BUFFER
         samples = FloatArray(0)
-        inputFrames = 0
-        outputFrames = 0
         inputEnded = false
         pendingRecreation = false
     }
 
     private fun release() {
-        if (handle != 0L) SoundTouchNative.destroy(handle)
+        if (handle != 0L) RubberBandNative.destroy(handle)
         handle = 0L
     }
 
     private companion object {
         const val TAG = "TimeStretch"
         const val CLOSE_THRESHOLD = 0.0001f
-        /** Sonic waits for 1024 bytes; about the same in frames. */
-        const val MIN_FRAMES_FOR_SCALING = 256L
     }
 }
 
@@ -214,7 +202,7 @@ class TimeStretchProcessorChain : AudioProcessorChain {
     override fun getSkippedOutputFrameCount() = 0L
 }
 
-/** The default renderers, with an audio sink that stretches by SoundTouch. */
+/** The default renderers, with an audio sink that stretches by Rubber Band. */
 @OptIn(UnstableApi::class)
 class TimeStretchRenderersFactory(context: Context) : DefaultRenderersFactory(context) {
     override fun buildAudioSink(
@@ -228,18 +216,19 @@ class TimeStretchRenderersFactory(context: Context) : DefaultRenderersFactory(co
         .build()
 }
 
-/** soundtouch_jni.cpp. Handles are SoundTouch instances; 0 is none. */
-object SoundTouchNative {
+/** rubberband_jni.cpp. Handles are stretchers; 0 is none. */
+object RubberBandNative {
     init {
-        System.loadLibrary("vpc_soundtouch")
+        System.loadLibrary("vpc_rubberband")
     }
 
-    external fun create(sampleRate: Int, channels: Int, tempo: Float): Long
+    external fun create(sampleRate: Int, channels: Int, speed: Float): Long
     external fun destroy(handle: Long)
     external fun put(handle: Long, samples: FloatArray, frames: Int)
     external fun receive(handle: Long, out: FloatArray, maxFrames: Int): Int
     external fun available(handle: Long): Int
-    external fun unprocessed(handle: Long): Int
-    external fun flush(handle: Long)
+    /** End of stream: what's left comes out. */
+    external fun finish(handle: Long)
+    /** A seek: start again from silence. */
     external fun clear(handle: Long)
 }

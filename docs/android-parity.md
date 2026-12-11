@@ -50,7 +50,7 @@ score checked against a corrected one). See CLAUDE.md, "Android emulator".
 | Teacher demo: camera + mic → decodable video | skipped (no camera) | ✔ 8 kHz | ✔ 48 kHz | The 8 kHz was the emulator's virtual mic only |
 | Video shrink to 720p, sound intact | ✔ HEVC | ✔ H.264 | ✔ HEVC 1.5 s | Android had been falling back to 512×288. Fixed below |
 | Loudness levelling: gain + peak limiter, timing kept (2026-12-10) | ✔ in step first time | ✔ after one remake (448 frames late) | not yet | `levelAudio`; +14 dB on noise with bursts: 13.7–13.9 dB louder, peaks −0.7 dBFS, 4.5 dB limited. See below |
-| Recording slowed: clock at speed, end reached (2026-12-10) | not yet | ✔ 0.747 at 0.75×, 0.499 at 0.5× | not yet | Android stretches with SoundTouch now, not Sonic (below). 12 s of struck chords; the last second at 0.75× completes |
+| Recording slowed: clock at speed, end reached (2026-12-11) | ✔ 0.750 at 0.75×, 0.500 at 0.5× (spectral) | ✔ 0.749, 0.501 | ✔ 0.749, 0.493; player thread ~25–48% of one core, no underruns | Rubber Band R3 on Android, AVPlayer `.spectral` on iOS (below). 12 s of struck chords; the last second at 0.75× completes |
 | Speaker route reported (speaker button shows) | ✔ | ✔ new | ✔ new | `AudioRoutePlugin.kt` |
 | Calibration mic envelope on the wall clock | ✔ | ✔ new | ✔ new | `AudioCalibrationPlugin.kt`, hardware timestamps; PaperT has no UNPROCESSED source, so MIC |
 | Scan from photos (native picker + crop + OMR) | — | ✔ | ✔ | `android_scan_flow.sh`; PaperT 51 s cold, emulator 26 s warm |
@@ -59,7 +59,9 @@ score checked against a corrected one). See CLAUDE.md, "Android emulator".
 | Speaker button → sheet → Change… | AirPlay sheet | ✔ | Android's system output switcher ("Media") opens |
 
 PaperT ran with `--flavor windlings` (its Stringlings library untouched; the
-test app is uninstalled afterwards). Still to do with sound: PaperT with
+test app is uninstalled afterwards). Keep the tablet awake and unlocked: on
+2026-12-11 a locked PaperT stalled the run for ~25 minutes after the slowed
+tests, until it was unlocked. Still to do with sound: PaperT with
 `--hear` (the drone heard, a full calibration), a Bluetooth speaker, and the
 iPhone.
 
@@ -161,14 +163,23 @@ Found by driving the Android UI (all fixed, 2026-11-30):
   player steered after it for the picture. Bundled assets still play through
   just_audio. A video that isn't the sound's own file (old two-file demos)
   still gets the steered second player.
-- **Slowed recordings** (2026-12-10). iOS: AVPlayer's `.timeDomain`
-  time-stretch. Android: SoundTouch 2.4.1 (LGPL, vendored in
-  `android/app/src/main/cpp/soundtouch/`), as a Media3 audio processor
+- **Slowed recordings** (2026-12-11). iOS: AVPlayer's `.spectral`
+  time-stretch. Android: Rubber Band 4.0.0's R3 engine in real-time mode with
+  its short window (GPL-2.0-or-later, vendored in
+  `android/app/src/main/cpp/rubberband/`), as a Media3 audio processor
   (`TimeStretchAudioProcessor.kt`) in place of ExoPlayer's default Sonic.
-  Sonic is built for speech and made a piano backing track sound stretched
-  and fuzzy below 100% on PaperT. SoundTouch sounded as good as the iPad, though
-  neither is perfect. At 100% the processor is off, so the decoder's samples
-  play untouched. Bundled assets on just_audio still go through Sonic.
+  Chosen by blind A/B listening on piano, bowed violin and orchestra at 50%
+  and 75% (8 stretchers, then the top 3). Sonic, built for speech, made a
+  piano backing track sound stretched and fuzzy; SoundTouch, tried next, lost
+  every pair it was in; `.timeDomain` (the iPad's old setting) was the worst
+  on piano at 50%. R3 short and `.spectral` tied for best on piano at 50%; at
+  75% all three finalists were nearly indistinguishable; on orchestra at 50%
+  R3 short edged both Apple settings. Rubber Band's R2 engine won offline but
+  fell to the bottom in real-time mode, the only mode a player can use.
+  Rubber Band can't ship on the App Store under its GPL licence (its authors
+  say so; a commercial licence exists), so iOS keeps AVPlayer's own stretch.
+  At 100% the processor is off, so the decoder's samples play untouched.
+  Bundled assets on just_audio still go through Sonic.
 - **Video on a TV.** iOS: choosing an AirPlay screen (Apple TV, Roku, AirPlay
   TV) in the speaker picker sends picture and sound there through the one
   player (`allowsExternalPlayback`), while the score stays on the device.

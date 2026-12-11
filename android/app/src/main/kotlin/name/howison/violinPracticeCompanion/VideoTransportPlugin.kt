@@ -166,7 +166,7 @@ class VideoTransportPlugin(
         private val path: String,
         private val wantsPicture: Boolean,
     ) : Player.Listener, TextureRegistry.SurfaceProducer.Callback, TvPicture {
-        // Slowed by SoundTouch, not Sonic: Sonic smears music below 1×
+        // Slowed by Rubber Band, not Sonic: Sonic smears music below 1×
         // (TimeStretchAudioProcessor.kt).
         private val player: ExoPlayer =
             ExoPlayer.Builder(context, TimeStretchRenderersFactory(context)).build().apply {

@@ -228,9 +228,18 @@ private class VideoTransport: NSObject, FlutterTexture {
     }
   }
 
+  /// How a slowed recording keeps its pitch. Spectral (Apple's phase
+  /// vocoder, "suitable for music") over .timeDomain (WSOLA, "suitable for
+  /// voice"): in blind listening (2026-12-10) .timeDomain was the worst of
+  /// six stretchers on a piano backing track at 50%, and clearly lost at 75%,
+  /// while spectral came second. On solo bowed violin .timeDomain was a
+  /// little better (close at 75%, a clearer gap at 50%). Android stretches
+  /// with Rubber Band instead (TimeStretchAudioProcessor.kt).
+  static let stretch: AVAudioTimePitchAlgorithm = .spectral
+
   private func attach(_ item: AVPlayerItem, picture: Bool) {
-    // Slowed down, keep the pitch — as just_audio does (UriAudioSource.m).
-    item.audioTimePitchAlgorithm = .timeDomain
+    // Slowed down, keep the pitch: see [Self.stretch].
+    item.audioTimePitchAlgorithm = Self.stretch
     self.item = item
     hasPicture = picture
     if picture { attachPicture(to: item) }
@@ -338,7 +347,7 @@ private class VideoTransport: NSObject, FlutterTexture {
     trace("fresh item at \(ms)ms")
     failed = false  // as in seek
     let fresh = AVPlayerItem(asset: old.asset)
-    fresh.audioTimePitchAlgorithm = .timeDomain
+    fresh.audioTimePitchAlgorithm = Self.stretch
     fresh.forwardPlaybackEndTime = old.forwardPlaybackEndTime
     if let output = output {
       old.remove(output)
