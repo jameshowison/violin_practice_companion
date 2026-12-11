@@ -179,7 +179,8 @@ Found by driving the Android UI (all fixed, 2026-11-30):
   Rubber Band can't ship on the App Store under its GPL licence (its authors
   say so; a commercial licence exists), so iOS keeps AVPlayer's own stretch.
   At 100% the processor is off, so the decoder's samples play untouched.
-  Bundled assets on just_audio still go through Sonic.
+  Bundled assets on just_audio still go through Sonic. The full story, test
+  method and results: `docs/time-stretch.md`.
 - **Video on a TV.** iOS: choosing an AirPlay screen (Apple TV, Roku, AirPlay
   TV) in the speaker picker sends picture and sound there through the one
   player (`allowsExternalPlayback`), while the score stays on the device.
