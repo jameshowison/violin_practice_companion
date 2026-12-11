@@ -47,41 +47,50 @@ class SecondScreen {
 
   /// Tells the native side, which then keeps the picture off the TV while
   /// mirroring (the TV shows the whole screen, video window included).
-  static Future<void> _sendMirror() async {
+  /// False when there is no native side at all (iOS, tests).
+  static Future<bool> _sendMirror() async {
     try {
       await _channel.invokeMethod<void>('setMirror', {'on': mirror.value});
     } on MissingPluginException {
-      // No second screens here.
+      return false; // No second screens here.
     } on PlatformException catch (e) {
       debugPrint('[second_screen] setMirror failed: $e');
     }
+    return true;
   }
 
-  static StreamSubscription<Object?>? _sub;
+  static bool _started = false;
 
   /// Starts watching for a second screen; safe to call repeatedly.
+  ///
+  /// The events channel is listened to only once `setMirror` has shown there
+  /// is a native side. Without one (iOS), listening throws a
+  /// MissingPluginException that EventChannel reports through
+  /// FlutterError.reportError, not the stream's onError, which failed the
+  /// parity test's speaker-route check on iOS.
   static void ensureStarted() {
-    if (_sub == null) {
-      unawaited(() async {
-        try {
-          final prefs = await SharedPreferences.getInstance();
-          mirror.value = prefs.getBool(_mirrorKey) ?? false;
-        } catch (_) {}
-        await _sendMirror();
-      }());
-    }
-    _sub ??= _events.receiveBroadcastStream().listen((e) {
-      if (e is Map) {
-        available.value = true;
-        final name = e['name'] as String?;
-        if (screen.value != name) {
-          debugPrint('[second_screen] ${name ?? 'none'}');
+    if (_started) return;
+    _started = true;
+    unawaited(() async {
+      try {
+        final prefs = await SharedPreferences.getInstance();
+        mirror.value = prefs.getBool(_mirrorKey) ?? false;
+      } catch (_) {}
+      if (!await _sendMirror()) return;
+      // Kept for the app's life.
+      _events.receiveBroadcastStream().listen((e) {
+        if (e is Map) {
+          available.value = true;
+          final name = e['name'] as String?;
+          if (screen.value != name) {
+            debugPrint('[second_screen] ${name ?? 'none'}');
+          }
+          screen.value = name;
         }
-        screen.value = name;
-      }
-    }, onError: (Object _) {
-      // No native side on this platform.
-    });
+      }, onError: (Object _) {
+        // The native side went away.
+      });
+    }());
   }
 
   /// Whether this platform has second screens at all (Android): set once the
