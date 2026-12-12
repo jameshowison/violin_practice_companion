@@ -89,6 +89,12 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       ref.read(selectedPieceProvider.notifier).state = piece;
       ref.read(measureSelectionProvider.notifier).state = null;
       final navigator = Navigator.of(context);
+      // What was left out, as an import says it ("Kept the first voice
+      // only.").
+      if (result.notes.isNotEmpty) {
+        ScaffoldMessenger.maybeOf(context)
+            ?.showSnackBar(SnackBar(content: Text(result.notes.join(' '))));
+      }
       navigator.pushReplacement(
         MaterialPageRoute(builder: (_) => const PieceDetailScreen()),
       );

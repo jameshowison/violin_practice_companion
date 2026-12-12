@@ -54,12 +54,17 @@ class OmrScanResult {
   /// were read at all.
   final List<String?> partNames;
 
+  /// What was left out of the parts, in words for the player ("Kept the
+  /// first voice only."), as an import reports it. Empty when nothing was.
+  final List<String> notes;
+
   const OmrScanResult(
       {required this.musicXml,
       required this.title,
       this.lyrics = const [],
       this.otherParts = const [],
-      this.partNames = const []});
+      this.partNames = const [],
+      this.notes = const []});
 }
 
 /// Scans one or more pages of printed sheet music and recognises them as a

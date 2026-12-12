@@ -71,6 +71,25 @@ class MusicXmlFileReader {
     );
   }
 
+  /// [xml] brought down to what the app's parser reads, as [read] does to a
+  /// file: the first part, and in it the first staff's first voice. A scan
+  /// goes through this too (`OmrService.recognise`), so a second voice on a
+  /// staff (a held note under a moving line) is dropped rather than played
+  /// after the first. [xml] unchanged, with no notes, if it doesn't parse.
+  static ({String xml, List<String> notes}) oneLine(String xml) {
+    final XmlDocument doc;
+    try {
+      doc = XmlDocument.parse(xml);
+    } on XmlException {
+      return (xml: xml, notes: const []);
+    }
+    final notes = <String>[];
+    _keepFirstPart(doc, notes);
+    _keepFirstVoice(doc, notes);
+    if (notes.isEmpty) return (xml: xml, notes: notes);
+    return (xml: doc.toXmlString(), notes: notes);
+  }
+
   static bool _isZip(Uint8List b) =>
       b.length > 4 && b[0] == 0x50 && b[1] == 0x4B && b[2] == 0x03 && b[3] == 0x04;
 

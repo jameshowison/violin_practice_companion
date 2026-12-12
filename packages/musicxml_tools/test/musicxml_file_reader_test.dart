@@ -75,6 +75,59 @@ void main() {
     expect(f.notes, ['Kept the top staff only.', 'Kept the first voice only.']);
   });
 
+  group('oneLine, which scans go through too', () {
+    test('drops a second voice, so the bar plays its own length', () {
+      // A held note under a moving line, as a scan of a piano page reads:
+      // voice 1 moves, voice 2 holds from the bar's start.
+      final xml = _score('<part id="P1"><measure number="1">$_attrs'
+          '${_note('E')}${_note('F')}'
+          '<backup><duration>2</duration></backup>'
+          '<note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration>'
+          '<voice>2</voice><type>half</type></note>'
+          '</measure></part>');
+      // Read as it is, the held C is played after E and F.
+      expect(_steps(xml), ['E', 'F', 'C']);
+      final line = MusicXmlFileReader.oneLine(xml);
+      expect(_steps(line.xml), ['E', 'F']);
+      expect(line.xml, isNot(contains('<backup')));
+      expect(line.notes, ['Kept the first voice only.']);
+    });
+
+    test('leaves a one-line score exactly as it was', () {
+      final xml = _score('<part id="P1"><measure number="1">$_attrs'
+          '${_note('A')}${_note('B')}</measure></part>');
+      final line = MusicXmlFileReader.oneLine(xml);
+      expect(line.xml, xml);
+      expect(line.notes, isEmpty);
+    });
+
+    test('a split staff keeps its first voice, not the other staff', () {
+      // Two staves joined on the page, the top one with two voices.
+      final xml = _score('<part id="P1"><measure number="1">'
+          '<attributes><divisions>1</divisions><staves>2</staves>'
+          '<time><beats>2</beats><beat-type>4</beat-type></time>'
+          '<clef number="1"><sign>G</sign><line>2</line></clef>'
+          '<clef number="2"><sign>F</sign><line>4</line></clef></attributes>'
+          '${_note('E')}${_note('F')}'
+          '<backup><duration>2</duration></backup>'
+          '${_note('G', voice: '2')}${_note('A', voice: '2')}'
+          '<backup><duration>2</duration></backup>'
+          '${_note('C', voice: '5', staff: '2')}${_note('D', voice: '5', staff: '2')}'
+          '</measure></part>');
+      final parts = StaffSplitter.split(xml).map((p) => MusicXmlFileReader.oneLine(p).xml).toList();
+      expect(parts.map(_steps), [
+        ['E', 'F'],
+        ['C', 'D'],
+      ]);
+    });
+
+    test('something that isn\'t XML comes back untouched', () {
+      final line = MusicXmlFileReader.oneLine('not xml <');
+      expect(line.xml, 'not xml <');
+      expect(line.notes, isEmpty);
+    });
+  });
+
   test('a forward inside the kept voice stays', () {
     final xml = _score('<part id="P1"><measure number="1">$_attrs'
         '${_note('A')}<forward><duration>1</duration></forward></measure></part>');

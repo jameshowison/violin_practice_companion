@@ -112,7 +112,20 @@ class OmrService implements OmrServiceBase {
     // staff (StaffSplitter), and each is repaired as a score of its own.
     String repair(String xml) => TupletRepair.repair(
         BarRestRepair.fit(MeterRepair.repair(BarRestRepair.mark(xml))));
-    final parts = [for (final p in StaffSplitter.split(recognised.musicXml)) repair(p)];
+    //
+    // Each part is then brought down to one line, as an imported file is
+    // (MusicXmlFileReader.oneLine): a second voice on a staff, such as a
+    // held note under a moving melody, is dropped, since the app plays a
+    // bar's notes one after another. Before the repairs, which measure bars.
+    final lineNotes = <String>{};
+    final parts = [
+      for (final p in StaffSplitter.split(recognised.musicXml))
+        repair(() {
+          final line = MusicXmlFileReader.oneLine(p);
+          lineNotes.addAll(line.notes);
+          return line.xml;
+        }())
+    ];
 
     // The chord names printed over the staves, written in as the piece's
     // own chords. Never fails the scan.
@@ -132,7 +145,8 @@ class OmrService implements OmrServiceBase {
         title: title,
         lyrics: lyrics,
         otherParts: otherParts,
-        partNames: partNames);
+        partNames: partNames,
+        notes: lineNotes.toList());
   }
 
   static const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
