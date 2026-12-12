@@ -75,6 +75,12 @@ void registerScanFiles(ProviderContainer container) {
           .toList();
       if (ids.isEmpty) return const MarionetteExtensionResult.error(0, 'no ids');
       final actions = container.read(libraryActionsProvider);
+      // Deleting the piece on screen (scanFiles opens what it scanned) would
+      // leave its screen up with nothing in it and no way back, so go back
+      // to the list first, as the library's Delete is always made from there.
+      if (ids.contains(container.read(selectedPieceProvider)?.id)) {
+        appNavigatorKey.currentState?.popUntil((r) => r.isFirst);
+      }
       final deleted = <String>[];
       for (final id in ids) {
         try {
