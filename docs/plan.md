@@ -633,6 +633,20 @@ Decisions taken:
   text and put on the clipboard (some chat apps drop text sent with files).
   `test/agent_briefing_test.dart` fails if it names an element no import
   code handles.
+- **An agent's edit comes back as an update** (2026-12-12, from an agent
+  session's feedback). The MusicXML sent out carries the piece id as a
+  `miscellaneous-field` named `stringlings-piece-id` (`PieceIdTag`);
+  `MusicXmlFileReader` takes it out again, so a stored score never holds
+  one. A file whose id is in the library with different music asks
+  **Update** or **Add as new**. Update keeps the title, recordings,
+  practice and scanned pages, keeps the sections unless their bars are
+  gone, and offers Undo (`ScoreUndo`), as a `.stringlings` Replace now
+  does too. Like any in-app edit it leaves recordings' alignments alone:
+  realign if bars were added or removed. The agent is told not to send
+  the scan back, since the piece keeps its own. Rejected: an `.mxl` with
+  the scan as extra rootfiles (agents would have to round-trip photos), and
+  sending the agent a `.stringlings` (few phone chat agents can rebuild a
+  zip; one that does is still imported, by its manifest's id).
 
 1.1 **Open a PDF or photo in Stringlings to scan it.** It should work from
 Files, Mail and Drive, and from the Photos share sheet.

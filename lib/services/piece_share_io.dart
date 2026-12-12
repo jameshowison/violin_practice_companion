@@ -14,6 +14,7 @@ import 'instrument_layer_store.dart';
 import 'piece_media_store.dart';
 import 'piece_repository.dart';
 import 'piece_share_bundle.dart';
+import 'score_undo.dart';
 import 'piece_storage_base.dart';
 import 'piece_storage_io.dart';
 
@@ -287,6 +288,7 @@ class PieceShareIo {
 
     String pieceId;
     ShareScoreAction action;
+    ScoreUndo? undo;
     if (existing != null) {
       final current = await repo.loadMusicXml(existing);
       if (sameScore(current, share.musicXml)) {
@@ -299,6 +301,7 @@ class PieceShareIo {
           case ShareConflictChoice.replace:
             pieceId = existing.id;
             action = ShareScoreAction.replace;
+            undo = ScoreUndo(existing, current, existing.sections);
             await repo.writeEditedMusicXml(existing, share.musicXml);
             if (share.sections.isNotEmpty) {
               await repo.saveSections(pieceId, share.sections);
@@ -379,6 +382,7 @@ class PieceShareIo {
       score: action,
       added: plan.media.length,
       alreadyPresent: plan.alreadyPresent,
+      undo: undo,
     );
   }
 

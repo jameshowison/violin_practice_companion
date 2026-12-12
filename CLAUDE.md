@@ -372,7 +372,14 @@ the Photos library, not Files.
 
 AirDrop can't be driven on a simulator, but the import path can:
 `xcrun simctl openurl <sim> "file:///abs/path/x.stringlings"`, then look for the
-`[share] imported …` line in `flutter_run.log`. The share sheet itself is native
+`[share] imported …` line in `flutter_run.log`. **But iOS gives the file to
+whichever installed flavor claims the type**: with Windlings also on the
+simulator it went there, and a debug build without `flutter run` sat on its
+splash screen. Use the debug extension `openFiles` instead
+(`call_custom_extension(extension: "openFiles", args: {"paths": "/abs/x.musicxml"})`),
+which feeds host paths into the same handler; it never deletes them. A
+MusicXML file the app sent to a chat app carries the piece id
+(`PieceIdTag`), so opening an edited copy asks Update / Add as new. The share sheet itself is native
 (Marionette can't tap it); the file it was handed is in the app's
 `Library/Caches/share_out_*/`. Format, merge rules: README "Sharing a piece".
 

@@ -19,7 +19,92 @@ class MusicXmlFile {
   /// first of 3 parts, Violin I"). Empty when nothing was.
   final List<String> notes;
 
-  const MusicXmlFile({required this.xml, this.title, this.notes = const []});
+  /// The app piece this file was sent out as ([PieceIdTag]), so that opening
+  /// it again can update that piece instead of adding a copy. Null for a
+  /// file from anywhere else. Taken out of [xml].
+  final String? pieceId;
+
+  const MusicXmlFile(
+      {required this.xml, this.title, this.notes = const [], this.pieceId});
+}
+
+/// The app's own piece id, carried inside a MusicXML file it sends out (to
+/// a chat app, for an agent to edit) as a `miscellaneous-field` named
+/// `stringlings-piece-id` in the header's `identification`, the standard's
+/// place for a program's own data. When the file comes back, [MusicXmlFileReader.read] takes it out
+/// again and reports it as [MusicXmlFile.pieceId], so a stored score never
+/// holds an id, stale or not.
+class PieceIdTag {
+  PieceIdTag._();
+
+  static const fieldName = 'stringlings-piece-id';
+
+  /// [xml] with [id] as its piece id, replacing any it had. [xml] unchanged
+  /// if it doesn't parse.
+  static String write(String xml, String id) {
+    final XmlDocument doc;
+    try {
+      doc = XmlDocument.parse(xml);
+    } on XmlException {
+      return xml;
+    }
+    final score = doc.rootElement;
+    _remove(score);
+    var ident = score.getElement('identification');
+    if (ident == null) {
+      // The header's order: work, movement-number, movement-title,
+      // identification, defaults, credit, part-list.
+      ident = XmlElement(XmlName.parts('identification'));
+      final before = score.childElements
+          .where((e) => const {'defaults', 'credit', 'part-list', 'part'}
+              .contains(e.name.local))
+          .firstOrNull;
+      if (before != null) {
+        before.parent!.children.insert(before.parent!.children.indexOf(before), ident);
+      } else {
+        score.children.add(ident);
+      }
+    }
+    // Last in <identification>, so appending keeps the order.
+    var misc = ident.getElement('miscellaneous');
+    if (misc == null) {
+      misc = XmlElement(XmlName.parts('miscellaneous'));
+      ident.children.add(misc);
+    }
+    misc.children.add(XmlElement(XmlName.parts('miscellaneous-field'),
+        [XmlAttribute(XmlName.parts('name'), fieldName)], [XmlText(id)]));
+    return doc.toXmlString();
+  }
+
+  /// The piece id in [score], taken out of it (with the elements it leaves
+  /// empty). Null when it has none.
+  static String? take(XmlElement score) {
+    final id = _fields(score)
+        .map((f) => f.innerText.trim())
+        .where((t) => t.isNotEmpty)
+        .firstOrNull;
+    _remove(score);
+    return id;
+  }
+
+  static Iterable<XmlElement> _fields(XmlElement score) =>
+      (score.getElement('identification')?.getElement('miscellaneous')
+                  ?.findElements('miscellaneous-field') ??
+              const <XmlElement>[])
+          .where((f) => f.getAttribute('name') == fieldName)
+          .toList();
+
+  static void _remove(XmlElement score) {
+    final fields = _fields(score).toList();
+    if (fields.isEmpty) return;
+    for (final f in fields) {
+      f.remove();
+    }
+    final ident = score.getElement('identification')!;
+    final misc = ident.getElement('miscellaneous');
+    if (misc != null && misc.childElements.isEmpty) misc.remove();
+    if (ident.childElements.isEmpty) ident.remove();
+  }
 }
 
 /// Reads a `.musicxml`, `.xml` or `.mxl` file into the score the app keeps.
@@ -63,11 +148,13 @@ class MusicXmlFileReader {
     if (doc.findAllElements('note').isEmpty) {
       throw const FormatException('This score has no notes in it.');
     }
+    final pieceId = PieceIdTag.take(doc.rootElement);
     final xml = doc.toXmlString();
     return MusicXmlFile(
       xml: xml,
       title: MusicXmlParser.titleOf(xml) ?? _stem(fileName),
       notes: notes,
+      pieceId: pieceId,
     );
   }
 

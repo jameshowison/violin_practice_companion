@@ -66,16 +66,26 @@ MusicXML, so you can change the right thing.
 ## Rules for your reply
 
 - Reply with the **complete MusicXML file**, one `score-partwise` document,
-  not a fragment or a diff, in a code block.
+  not a fragment or a diff. **Attach it as a `.musicxml` file** if you can
+  make files: on a phone that is far easier to open than text. If you
+  can't, put it in a code block.
+- Keep the `<miscellaneous-field name="stringlings-piece-id">` in
+  `<identification>` exactly as it is. It tells the app which of my pieces
+  this is, so your version can update it instead of arriving as a copy.
 - Keep the bar numbers and the section marks unless I ask you to change them.
 - Never drop the L or H from a fingering, in the file or in what you write
   to me.
 - Change only what I ask; say in a sentence what you changed, by bar.
+- Don't send back the scanned pages or any other attachment: the app keeps
+  its own, and an update leaves them with the piece. Never redraw or
+  recreate a scan.
 
 ## How it comes back
 
-I'll save your reply as a `.musicxml` file and open it in Stringlings (Open
-in, or Add a piece ▸ Import a MusicXML file). It arrives as a new piece. The
-app then makes the repairs above, and finds the sections again.
+I'll open your file in Stringlings (Open in, or Add a piece ▸ Import a
+MusicXML file). Because it carries the piece id, the app asks me whether to
+**update** my piece with it (keeping its recordings, practice and scanned
+pages, with an Undo) or add it as a new piece. The app then makes the
+repairs above.
 
 My question:

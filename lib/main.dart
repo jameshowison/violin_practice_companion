@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app.dart';
 import 'build_info.dart';
 import 'debug/realign_all.dart';
+import 'debug/open_files.dart';
 import 'debug/reset_ui.dart';
 import 'debug/scan_files.dart';
 import 'services/app_audio_session.dart';
@@ -73,6 +74,7 @@ Future<void> main() async {
     registerRealignAll(container);
     registerScanFiles(container);
     registerResetUi();
+    registerOpenFiles();
   }
   LaunchTiming.mark('pieces ready, runApp');
   runApp(UncontrolledProviderScope(

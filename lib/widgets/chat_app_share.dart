@@ -53,7 +53,9 @@ Future<void> shareWithChatApp(
     await io.sweepOldExports();
     final paths = await io.exportForAgent(
       title: piece.title,
-      musicXml: musicXml,
+      // The piece's id rides along, so the agent's edit can come back as
+      // an update to this piece rather than a copy (PieceIdTag).
+      musicXml: PieceIdTag.write(musicXml, piece.id),
       abc: abc,
       scanFiles: [...pdfs, ...pages],
     );

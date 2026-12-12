@@ -174,4 +174,40 @@ void main() {
     expect(() => MusicXmlFileReader.read(_bytes(_score('<part id="P1"><measure number="1"/></part>'))),
         throwsFormatException);
   });
+
+  group('the piece id a sent-out file carries', () {
+    final plain = _score(
+      '<part id="P1"><measure number="1">$_attrs${_note('A')}</measure></part>',
+      partList: '<score-part id="P1"><part-name>Violin</part-name></score-part>',
+    );
+
+    test('goes in the header, before the part list, and reads back out', () {
+      final tagged = PieceIdTag.write(plain, 'scan_lightly_row_1');
+      expect(tagged, contains('<identification><miscellaneous>'
+          '<miscellaneous-field name="stringlings-piece-id">scan_lightly_row_1'
+          '</miscellaneous-field></miscellaneous></identification>'));
+      expect(tagged.indexOf('<identification>'), lessThan(tagged.indexOf('<part-list>')));
+      expect(tagged.indexOf('<work>'), lessThan(tagged.indexOf('<identification>')));
+      final f = MusicXmlFileReader.read(_bytes(tagged));
+      expect(f.pieceId, 'scan_lightly_row_1');
+      // Taken out: the stored score holds no id.
+      expect(f.xml, isNot(contains('identification')));
+      expect(f.xml, isNot(contains('stringlings-piece-id')));
+    });
+
+    test('joins an existing identification, and replaces an old id', () {
+      final withIdent = plain.replaceFirst('<part-list>',
+          '<identification><encoding><software>X</software></encoding></identification><part-list>');
+      final twice = PieceIdTag.write(PieceIdTag.write(withIdent, 'old'), 'new');
+      expect(RegExp('stringlings-piece-id').allMatches(twice).length, 1);
+      final f = MusicXmlFileReader.read(_bytes(twice));
+      expect(f.pieceId, 'new');
+      expect(f.xml, contains('<software>X</software>'));
+      expect(f.xml, isNot(contains('miscellaneous')));
+    });
+
+    test('is null for a file from anywhere else', () {
+      expect(MusicXmlFileReader.read(_bytes(plain)).pieceId, isNull);
+    });
+  });
 }

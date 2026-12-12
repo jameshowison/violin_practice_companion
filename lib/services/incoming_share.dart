@@ -25,6 +25,14 @@ class IncomingShareChannel {
   /// once arrive together, so they can be scanned as one piece.
   Stream<List<String>> get batches => _batches.stream;
 
+  /// Hands [paths] to the app as if the system had opened them: the debug
+  /// extension `openFiles` (`lib/debug/open_files.dart`), so a simulator
+  /// can test the import without `simctl openurl`, which gives the file to
+  /// whichever installed flavor iOS picks.
+  void debugOpen(List<String> paths) {
+    if (paths.isNotEmpty) _batches.add(paths);
+  }
+
   void start() {
     if (_started) return;
     _started = true;

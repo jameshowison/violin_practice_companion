@@ -141,7 +141,18 @@ class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
       final piece = (await ref.read(piecesProvider.future))
           .where((p) => p.id == result.pieceId)
           .firstOrNull;
-      messenger?.showSnackBar(SnackBar(content: Text(_summary(result))));
+      final undo = result.undo;
+      messenger?.showSnackBar(SnackBar(
+        content: Text(_summary(result)),
+        persist: false,
+        // Puts back the music only: the recordings it brought stay.
+        action: undo == null
+            ? null
+            : SnackBarAction(
+                label: 'Undo',
+                onPressed: () => unawaited(undoScoreReplacement(ref, undo)),
+              ),
+      ));
       if (piece == null || !mounted) return;
       nav.popUntil((r) => r.isFirst);
       ref.read(selectedPieceProvider.notifier).state = piece;

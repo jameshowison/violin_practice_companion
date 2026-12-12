@@ -25,6 +25,7 @@ library;
 
 import '../models/piece_media.dart';
 import 'media_migration.dart';
+import 'score_undo.dart';
 
 /// The share file's extension, and (on iOS) the declared type's tag.
 const String kShareFileExtension = 'stringlings';
@@ -376,7 +377,11 @@ class ShareImportResult {
     required this.score,
     required this.added,
     required this.alreadyPresent,
+    this.undo,
   });
+
+  /// For [ShareScoreAction.replace]: the music as it was, to undo it.
+  final ScoreUndo? undo;
 
   final String pieceId;
   final String title;

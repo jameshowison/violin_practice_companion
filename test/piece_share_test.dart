@@ -382,6 +382,27 @@ void main() {
           ['Mine', 'Lightly Row (scan)']);
     });
 
+    test('different music: replace can be undone, and keeps the recordings',
+        () async {
+      final path = await exportFromSender(includeVideo: false);
+      final storage = PieceStorage(root: receiver);
+      final mine =
+          File('assets/library/happy_farmer/score.musicxml').readAsStringSync();
+      await storage.saveScannedPieceAs('tune_1', 'Mine', mine);
+      final pieces = await storage.loadScannedPieces();
+      final repo = PieceRepository(storage: PieceStorage(root: receiver));
+
+      final result = await importOnReceiver(path,
+          pieces: pieces, onConflict: ShareConflictChoice.replace);
+      expect(result!.score, ShareScoreAction.replace);
+      final file = File('${receiver.path}/scanned_pieces/tune_1.musicxml');
+      expect(file.readAsStringSync(), isNot(mine));
+
+      await result.undo!.restore(repo);
+      expect(file.readAsStringSync(), PieceRepository.repair(mine));
+      expect(await PieceMediaStore().load('tune_1'), hasLength(1));
+    });
+
     test('a catalog piece this build lacks arrives under a fresh id',
         () async {
       final io = PieceShareIo(docs: sender, temp: temp);
