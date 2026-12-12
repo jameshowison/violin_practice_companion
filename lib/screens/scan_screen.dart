@@ -159,6 +159,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
                 icon: const Icon(Icons.document_scanner),
                 label: const Text('Scan with Camera'),
               ),
+              const _OrientationHint(),
               const SizedBox(height: 12),
               ElevatedButton.icon(
                 key: const ValueKey('scan_photos_button'),
@@ -199,6 +200,28 @@ class _NaturalAccidentalHint extends StatelessWidget {
         "Natural signs (♮) aren't detected — an affected note will follow "
         'the key signature instead. Not a scan error; fix it in the note '
         'editor after scanning.',
+        style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+      ),
+    );
+  }
+}
+
+/// Turning the device mid-scan rotates the scanner's own screen (Android's
+/// can't be stopped; iOS pins it while scanning, see omr_service_io.dart),
+/// so ask for one orientation throughout, and suggest the page's own.
+class _OrientationHint extends StatelessWidget {
+  const _OrientationHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return ListTile(
+      key: const ValueKey('scan_orientation_hint'),
+      dense: true,
+      leading: Icon(Icons.stay_current_portrait, size: 18, color: theme.hintColor),
+      title: Text(
+        'Hold the device the same way for the whole scan. Upright '
+        '(portrait) works best for a page of music.',
         style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
       ),
     );

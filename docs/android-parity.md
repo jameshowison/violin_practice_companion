@@ -196,6 +196,12 @@ Found by driving the Android UI (all fixed, 2026-11-30):
   (`app_audio_session.dart`). Android has no equivalent to get wrong.
 - **Document scanner.** iOS uses VisionKit. Android uses Play Services ML
   Kit, to be replaced with the camera app plus uCrop (`docs/doc_scanner_brief.md`).
+  On iOS the app pins its orientation while the scanner is up (AppDelegate's
+  "Orientation lock"), so turning the phone mid-scan doesn't rotate it. ML
+  Kit's scanner is Play Services' own activity with no orientation option,
+  so on Android it rotates with the device. The Scan page asks for one
+  orientation throughout on both. Neither scanner's on-screen wording
+  ("Position the document in view") can be changed: no API offers it.
 
 ## Still to check
 

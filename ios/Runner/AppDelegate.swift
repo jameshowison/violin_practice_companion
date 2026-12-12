@@ -34,5 +34,70 @@ import UIKit
       with: engineBridge.pluginRegistry.registrar(forPlugin: "BundledAssetPlugin")!)
     VideoTransportPlugin.register(
       with: engineBridge.pluginRegistry.registrar(forPlugin: "VideoTransportPlugin")!)
+    registerOrientationLock(
+      engineBridge.pluginRegistry.registrar(forPlugin: "OrientationLock")!)
+  }
+
+  // MARK: Orientation lock (the document scanner)
+  //
+  // VisionKit's document camera is presented full screen over Flutter, so it
+  // ignores SystemChrome and rotates with the device, mid-scan included. The
+  // app delegate's mask bounds every view controller in the window, Apple's
+  // camera too, so `lock` pins the app to the orientation it is in while
+  // the scanner is up (lib/services/omr_service_io.dart, _acquireFromCamera).
+  // On iPad this holds only while Info.plist's UIRequiresFullScreen does.
+
+  private static var orientationLock: UIInterfaceOrientationMask?
+  private static var orientationChannel: FlutterMethodChannel?
+
+  override func application(
+    _ application: UIApplication,
+    supportedInterfaceOrientationsFor window: UIWindow?
+  ) -> UIInterfaceOrientationMask {
+    AppDelegate.orientationLock
+      ?? super.application(application, supportedInterfaceOrientationsFor: window)
+  }
+
+  private func registerOrientationLock(_ registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "stringlings/orientation_lock", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      switch call.method {
+      case "lock": AppDelegate.setOrientationLock(AppDelegate.currentOrientationMask())
+      case "unlock": AppDelegate.setOrientationLock(nil)
+      default:
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(nil)
+    }
+    AppDelegate.orientationChannel = channel
+  }
+
+  private static func activeScene() -> UIWindowScene? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    return scenes.first { $0.activationState == .foregroundActive } ?? scenes.first
+  }
+
+  private static func currentOrientationMask() -> UIInterfaceOrientationMask {
+    switch activeScene()?.interfaceOrientation {
+    case .portraitUpsideDown: return .portraitUpsideDown
+    case .landscapeLeft: return .landscapeLeft
+    case .landscapeRight: return .landscapeRight
+    default: return .portrait
+    }
+  }
+
+  private static func setOrientationLock(_ mask: UIInterfaceOrientationMask?) {
+    orientationLock = mask
+    // Ask UIKit to re-read the masks, so an unlock rotates to the device's
+    // orientation now rather than at the next turn.
+    for window in activeScene()?.windows ?? [] {
+      var vc = window.rootViewController
+      while let current = vc {
+        current.setNeedsUpdateOfSupportedInterfaceOrientations()
+        vc = current.presentedViewController
+      }
+    }
   }
 }

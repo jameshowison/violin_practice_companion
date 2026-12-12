@@ -25,6 +25,7 @@ import 'title_recognizer.dart';
 /// (resize to 1920 + CLAHE inside), concatenated across pages into one piece.
 class OmrService implements OmrServiceBase {
   static const _contentResolverChannel = MethodChannel('dev.homr/content_resolver');
+  static const _orientationLock = MethodChannel('stringlings/orientation_lock');
 
   /// homr's models, bundled with the app by scripts/fetch_omr_models.sh.
   /// Opened by path: on iOS that reads them in place, where the plugin's own
@@ -178,10 +179,21 @@ class OmrService implements OmrServiceBase {
       );
     }
 
-    final result = await FlutterDocScanner().getScannedDocumentAsImages(
-      page: 1,
-      imageFormat: ImageFormat.jpeg,
-    );
+    // VisionKit's camera rotates with the device, mid-scan too, so iOS pins
+    // the app (scanner included) to its current orientation until it returns
+    // (AppDelegate.swift, "Orientation lock"). Android's scanner is Play
+    // Services' own activity, with no orientation option: nothing to do there.
+    final lock = Platform.isIOS;
+    if (lock) await _orientationLock.invokeMethod<void>('lock');
+    final ImageScanResult? result;
+    try {
+      result = await FlutterDocScanner().getScannedDocumentAsImages(
+        page: 1,
+        imageFormat: ImageFormat.jpeg,
+      );
+    } finally {
+      if (lock) await _orientationLock.invokeMethod<void>('unlock');
+    }
     if (result == null || result.images.isEmpty) return null;
 
     final pages = <Uint8List>[];
