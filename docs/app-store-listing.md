@@ -75,7 +75,7 @@ Violin is the instrument we have tested most. Viola, cello, mandolin and the woo
 
 This is a beta. Use the screenshot-and-feedback option in TestFlight, and tell us what you expected to see.
 
-## What to Test (build 1.1.0+7)
+## What to Test (build 1.2.0+9)
 
 Thank you for trying Stringlings. Please try these with music your child is actually learning:
 
