@@ -31,6 +31,13 @@ void main() {
     expect(c.read(stringColourStyleProvider), StringColourStyle.underline);
   });
 
+  test('String colour "off", saved before Letters, reads as Letters',
+      () async {
+    final c = await containerWith({'display.stringColour.a': 'off'});
+    c.read(selectedPieceProvider.notifier).state = _piece('a');
+    expect(c.read(stringColourStyleProvider), StringColourStyle.letters);
+  });
+
   test('note names and notehead colours are off until asked for', () async {
     final c = await containerWith({});
     c.read(selectedPieceProvider.notifier).state = _piece('a');

@@ -100,6 +100,10 @@ class PlayersNotifier extends StateNotifier<List<Player>> {
   void rename(String id, String name) =>
       _save([for (final p in state) p.id == id ? p.copyWith(name: name) : p]);
 
+  /// Gives player [id] the colour [colour] (an index into [playerColours]).
+  void recolour(String id, int colour) => _save(
+      [for (final p in state) p.id == id ? p.copyWith(colour: colour) : p]);
+
   /// Removes player [id] and every preference kept under their key. The
   /// first player can't be removed: their settings are the device's own,
   /// unprefixed keys. Removing the last other player returns the app to one

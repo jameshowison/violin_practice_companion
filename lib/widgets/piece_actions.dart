@@ -341,59 +341,39 @@ class PieceActions {
   }
 }
 
-/// The piece screen drawer's "This piece" group: every edit the piece list
-/// offers by press and hold, here in plain sight (a hidden gesture must never
-/// be the only way to do something).
-///
-/// [host] and [hostRef] are the piece screen's own: each tile closes the
-/// drawer first, and the dialogs it then opens, and the edits after them,
-/// need a context and a ref that outlive it. The drawer's own ref is disposed
-/// with it ("Cannot use ref after the widget was disposed", saving keywords).
-/// After Hide or Delete the piece screen pops back to the list, where the
-/// snackbar offers Undo.
-class PieceEditTiles extends ConsumerWidget {
-  const PieceEditTiles(
-      {super.key, required this.host, required this.hostRef, required this.piece});
+/// One of the piece's edits, as a tile in the piece menu (plan.md §11):
+/// every edit the piece list offers by press and hold, here in plain sight (a
+/// hidden gesture must never be the only way to do something).
+enum PieceEdit { rename, keywords, exportAbc, copyToAll, hide, delete }
 
+/// [edit] as a menu tile. [host] and [hostRef] are the piece screen's own:
+/// the tile calls [onBeforeAct] (closing the menu) first, and the dialogs it
+/// then opens, and the edits after them, need a context and a ref that
+/// outlive the menu. A menu's own ref is disposed with it ("Cannot use ref
+/// after the widget was disposed", saving keywords). After Hide or Delete the
+/// piece screen pops back to the list, where the snackbar offers Undo.
+class PieceEditTile extends StatelessWidget {
+  const PieceEditTile({
+    super.key,
+    required this.edit,
+    required this.host,
+    required this.hostRef,
+    required this.piece,
+    required this.onBeforeAct,
+  });
+
+  final PieceEdit edit;
   final BuildContext host;
   final WidgetRef hostRef;
   final Piece piece;
-
-  /// "Copy to all players" (docs/family/layers.md): the playing player's
-  /// view settings for this piece, once, and any takes limited to them.
-  Future<void> _copyToAll() async {
-    final ref = hostRef;
-    final store = ref.read(pieceMediaStoreProvider);
-    final player = ref.read(currentPlayerProvider);
-    final prefs = ref.read(sharedPreferencesProvider);
-    if (player == null || prefs == null) return;
-    final own = [
-      for (final m in await store.load(piece.id))
-        if (m.playerId == player.id) m,
-    ];
-    if (!host.mounted) return;
-    await showCopyToAllSheet(host, piece.id, ownTakes: own.length,
-        onCopy: (looks, takes) async {
-      if (looks) {
-        copyViewSettingsToAll(
-            prefs, piece.id, player, ref.read(playersProvider));
-      }
-      if (takes) {
-        for (final m in own) {
-          await store.update(piece.id, m.withPlayer(null));
-        }
-        ref.invalidate(pieceMediaProvider(piece.id));
-      }
-    });
-  }
+  final VoidCallback onBeforeAct;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final actions = PieceActions(host, hostRef);
-    final bundled = actions.isBundled(piece);
     final error = Theme.of(context).colorScheme.error;
     void run(void Function() act) {
-      Navigator.of(host).pop(); // the drawer
+      onBeforeAct();
       act();
     }
 
@@ -408,34 +388,57 @@ class PieceEditTiles extends ConsumerWidget {
           onTap: onTap,
         );
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        tile('piece_edit_rename', Icons.edit_outlined, 'Rename…',
-            () => run(() => actions.rename(piece))),
-        tile('piece_edit_keywords', Icons.sell_outlined, 'Keywords…',
-            () => run(() => actions.editKeywords([piece]))),
-        tile('piece_edit_abc', Icons.code, 'Export as ABC…',
-            () => run(() => actions.exportAbc(piece))),
-        if (ref.watch(multiplePlayersProvider))
-          tile('piece_copy_to_players', Icons.group_outlined,
-              'Copy to all players…', () => run(_copyToAll)),
-        if (bundled)
-          tile('piece_edit_hide', Icons.visibility_off_outlined,
-              'Hide from list', () => run(() async {
-                    final nav = Navigator.of(host);
-                    await actions.hide([piece]);
-                    nav.maybePop();
-                  }),
-              color: error)
-        else
-          tile('piece_edit_delete', Icons.delete_outline, 'Delete…',
-              () => run(() async {
-                    final nav = Navigator.of(host);
-                    if (await actions.delete([piece])) nav.maybePop();
-                  }),
-              color: error),
-      ],
-    );
+    return switch (edit) {
+      PieceEdit.rename => tile('piece_edit_rename', Icons.edit_outlined,
+          'Rename…', () => run(() => actions.rename(piece))),
+      PieceEdit.keywords => tile('piece_edit_keywords', Icons.sell_outlined,
+          'Keywords…', () => run(() => actions.editKeywords([piece]))),
+      PieceEdit.exportAbc => tile('piece_edit_abc', Icons.code,
+          'Export as ABC…', () => run(() => actions.exportAbc(piece))),
+      PieceEdit.copyToAll => tile('piece_copy_to_players', Icons.group_outlined,
+          'Copy to all players…',
+          () => run(() => copyPieceToAllPlayers(host, hostRef, piece))),
+      PieceEdit.hide => tile('piece_edit_hide', Icons.visibility_off_outlined,
+          'Hide from list', () => run(() async {
+                final nav = Navigator.of(host);
+                await actions.hide([piece]);
+                nav.maybePop();
+              }),
+          color: error),
+      PieceEdit.delete => tile('piece_edit_delete', Icons.delete_outline,
+          'Delete…', () => run(() async {
+                final nav = Navigator.of(host);
+                if (await actions.delete([piece])) nav.maybePop();
+              }),
+          color: error),
+    };
   }
+}
+
+/// "Copy to all players" (docs/family/layers.md): the playing player's view
+/// settings for [piece], once, and any takes limited to them. [host] and
+/// [ref] are the piece screen's, as for [PieceEditTile].
+Future<void> copyPieceToAllPlayers(
+    BuildContext host, WidgetRef ref, Piece piece) async {
+  final store = ref.read(pieceMediaStoreProvider);
+  final player = ref.read(currentPlayerProvider);
+  final prefs = ref.read(sharedPreferencesProvider);
+  if (player == null || prefs == null) return;
+  final own = [
+    for (final m in await store.load(piece.id))
+      if (m.playerId == player.id) m,
+  ];
+  if (!host.mounted) return;
+  await showCopyToAllSheet(host, piece.id, ownTakes: own.length,
+      onCopy: (looks, takes) async {
+    if (looks) {
+      copyViewSettingsToAll(prefs, piece.id, player, ref.read(playersProvider));
+    }
+    if (takes) {
+      for (final m in own) {
+        await store.update(piece.id, m.withPlayer(null));
+      }
+      ref.invalidate(pieceMediaProvider(piece.id));
+    }
+  });
 }

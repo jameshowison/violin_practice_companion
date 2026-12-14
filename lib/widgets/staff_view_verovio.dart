@@ -109,8 +109,8 @@ class StaffViewVerovio extends ConsumerStatefulWidget {
   /// rule under near-black numbers, or not at all.
   ///
   /// The counterpart to the label: while a colour is carrying the string the
-  /// label drops the G/D/A/E letter, and with [StringColourStyle.off] the letter
-  /// comes back. Showing both would say the same thing twice.
+  /// label drops the G/D/A/E letter, and with [StringColourStyle.letters] the
+  /// letter comes back. Showing both would say the same thing twice.
   final StringColourStyle stringColourStyle;
 
   /// Unbroken spans on one string, for [StringColourStyle.underline]. Spans every

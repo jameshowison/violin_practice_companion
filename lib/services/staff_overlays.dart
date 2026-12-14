@@ -37,7 +37,7 @@ typedef ProviderReader = T Function<T>(ProviderListenable<T> provider);
 /// * [bySection] — whether the xml was split at section lead-ins, which adds
 ///   engraved slices the map must count (see `staffMeasureMapFor`).
 /// * [colourStyle] — overrides the piece's [stringColourStyleProvider]; print's
-///   greyscale passes [StringColourStyle.off], which puts the string letter
+///   greyscale passes [StringColourStyle.letters], which puts the string letter
 ///   back in every label in place of the colour.
 StaffOverlays staffOverlaysFor(
   ProviderReader read, {
@@ -83,8 +83,8 @@ StaffOverlays staffOverlaysFor(
           parsed,
           density: read(fingeringDensityProvider),
           policy: read(fingeringDensityPolicyProvider),
-          colourByString: style != StringColourStyle.off,
-          stringLabelStyle: read(stringLabelStyleProvider),
+          colourByString: style.coloured,
+          stringLabelStyle: style.labelStyle,
           numberMode: read(noteNumberModeProvider),
           fretStyle: read(fretStyleProvider),
         );

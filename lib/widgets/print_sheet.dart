@@ -74,7 +74,7 @@ class _PrintSheetState extends ConsumerState<_PrintSheet> {
       // colour; chips are nothing but colour, so they lose it for letters.
       colourStyle: greyscale &&
               ref.read(stringColourStyleProvider) != StringColourStyle.underline
-          ? StringColourStyle.off
+          ? StringColourStyle.letters
           : null,
       // String colours on noteheads would print as near-identical greys.
       colourNoteheads: greyscale ? false : null,

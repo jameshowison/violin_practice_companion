@@ -19,7 +19,7 @@ enum PrintColour {
 
   /// Nothing that needs colour to read: the underline style's rules in grey,
   /// weighted by string, or else plain fingering labels with their string
-  /// letters back (`StringColourStyle.off`); sections marked by a bar in the
+  /// letters back (`StringColourStyle.letters`); sections marked by a bar in the
   /// gutter rather than a wash; and the whole page desaturated, chord bars
   /// included.
   greyscale,

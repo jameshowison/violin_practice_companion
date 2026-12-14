@@ -25,7 +25,6 @@ import '../models/alignment_hints.dart';
 import '../models/piece_library.dart' as plib;
 import '../models/section_run.dart';
 import '../models/section_run_groups.dart';
-import '../models/string_label_style.dart';
 import '../models/violin_string_palette.dart';
 import 'fingering_mapper.dart';
 import 'tab_score_generator.dart';
@@ -961,18 +960,6 @@ final scrollMeasureProvider = StateProvider<int?>((_) => null);
 // and calls Scrollable.ensureVisible on that run's header.
 final navTargetRunProvider = StateProvider<({int run, int seq})?>((_) => null);
 
-// ── String-label style preference ─────────────────────────────────────────────
-
-final stringLabelStyleProvider =
-    StateNotifierProvider<StringLabelStyleNotifier, StringLabelStyle>(
-      (_) => StringLabelStyleNotifier(),
-    );
-
-class StringLabelStyleNotifier extends StateNotifier<StringLabelStyle> {
-  StringLabelStyleNotifier() : super(StringLabelStyle.always);
-  void set(StringLabelStyle v) => state = v;
-}
-
 // ── Chord-symbol display preference ───────────────────────────────────────────
 // Chord symbols are shown above the staff in the staff, annotation & tab views;
 // toggling off hides them (and the "New chords" footer).
@@ -1220,14 +1207,14 @@ bool _stripHarmonyFor(Ref ref) => !ref.watch(instrumentFeaturesProvider).chords;
 /// How the fingering channel shows the string (G green, D blue, A red, E
 /// yellow): as a filled chip, as a rule under near-black numbers, or not at all.
 ///
-/// While a colour is carrying the string the label drops the letter; with
-/// [StringColourStyle.off] the [stringLabelStyleProvider] letter rules apply
-/// instead. Three styles so they can be compared on real music — see
+/// While a colour is carrying the string the label drops the letter; without
+/// one, Letters puts it on every label and Numbers only leaves it off — see
 /// [StringColourStyle].
-final stringColourStyleProvider = pieceDisplayEnumPref<StringColourStyle>(
+final stringColourStyleProvider = pieceDisplayPref<StringColourStyle>(
   'stringColour',
   StringColourStyle.underline,
-  StringColourStyle.values,
+  encode: (v) => v.name,
+  decode: decodeStringColourStyle,
 );
 
 /// How much fingering the annotation view shows.

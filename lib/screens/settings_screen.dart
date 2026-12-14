@@ -7,7 +7,6 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/app_edition.dart';
 import '../services/instrument_setting.dart';
 import '../services/players.dart';
-import '../services/practice_mode.dart';
 import '../widgets/library_dialogs.dart';
 import '../widgets/player_badge.dart';
 import '../theme/app_skin.dart';
@@ -23,8 +22,10 @@ const issueTrackerUrl =
     'https://github.com/jameshowison/violin_practice_companion/issues';
 
 /// App-wide settings, from the gear on the piece list. Per-piece choices (view,
-/// spacing, fingering detail) stay in the piece's own drawer; this is for facts
-/// about who uses the app.
+/// spacing, fingering detail) and practice mode's are in the piece screen's
+/// menu (plan.md §11); this is for facts about who uses the app. Players and
+/// instruments are here too, as well as in the piece's Player section: a
+/// family sets those up before opening any piece.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -105,7 +106,7 @@ class SettingsScreen extends ConsumerWidget {
                     key: ValueKey('rename_player_${p.id}'),
                     tooltip: 'Rename ${p.name}',
                     icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _renamePlayer(context, ref, p),
+                    onPressed: () => renamePlayer(context, ref, p),
                   ),
                   if (p.id != players.first.id)
                     IconButton(
@@ -152,81 +153,14 @@ class SettingsScreen extends ConsumerWidget {
               ),
             ),
           ],
-          if (otherClefShiftProviderOf(set) case final transcription?) ...[
+          if (otherClefShiftProviderOf(set) != null) ...[
             Padding(
               padding: const EdgeInsets.fromLTRB(32, 4, 16, 0),
               child: Text('Music written for violin',
                   style: theme.textTheme.labelLarge),
             ),
-            RadioGroup<Interval>(
-              groupValue: ref.watch(transcription),
-              onChanged: (v) {
-                if (v != null) ref.read(transcription.notifier).state = v;
-              },
-              child: Padding(
-                padding: const EdgeInsets.only(left: 16),
-                child: Column(
-                  // The viola's keys predate the cello's; both kept.
-                  key: ValueKey('${set.name}_transcription'),
-                  children: [
-                    RadioListTile<Interval>(
-                      key: ValueKey('${set.name}_transcription_none'),
-                      value: unison,
-                      dense: true,
-                      title: Text(set == InstrumentSet.cello
-                          ? 'Same key, in bass clef'
-                          : 'Same key, in alto clef'),
-                      subtitle: Text(set == InstrumentSet.cello
-                          ? 'An octave or two lower, to suit the cello; '
-                              'recordings of the violin part still match'
-                          : 'An octave lower when that suits the '
-                              'viola; recordings of the violin part still match'),
-                    ),
-                    RadioListTile<Interval>(
-                      key: ValueKey('${set.name}_transcription_fifth'),
-                      value: fifthDown,
-                      dense: true,
-                      title: const Text('A fifth lower'),
-                      subtitle: Text(set == InstrumentSet.cello
-                          ? 'In the keys cello books use, a string lower; '
-                              'a different key from violin recordings'
-                          : 'The violin\'s finger patterns, a string lower; '
-                              'a different key from violin recordings'),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+            const TranscriptionChoice(),
           ],
-          const SizedBox(height: 8),
-          const Divider(height: 1),
-          // Practice mode's own settings (it is switched on per piece, from
-          // the piece's drawer). Per player, like the rest of this screen.
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Text('Practice mode', style: theme.textTheme.titleSmall),
-          ),
-          SwitchListTile.adaptive(
-            key: const ValueKey('practice_auto_fade'),
-            title: const Text('Fade on each loop pass'),
-            subtitle: const Text(
-                'Each time a looped passage comes round, one more support goes'),
-            value: ref.watch(practiceAutoFadeProvider),
-            onChanged: (v) =>
-                ref.read(practiceAutoFadeProvider.notifier).state = v,
-          ),
-          SwitchListTile.adaptive(
-            key: const ValueKey('practice_refade'),
-            title: const Text('Keep fading after a peek'),
-            subtitle: const Text('Off: tapping the score to bring a support '
-                'back stops the fading until you press Fade'),
-            value: ref.watch(practiceRefadeAfterPeekProvider),
-            onChanged: ref.watch(practiceAutoFadeProvider)
-                ? (v) => ref
-                    .read(practiceRefadeAfterPeekProvider.notifier)
-                    .state = v
-                : null,
-          ),
           const SizedBox(height: 8),
           const Divider(height: 1),
           ListTile(
@@ -245,6 +179,59 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
+}
+
+/// For a viola or cello: whether music written for violin keeps its key, in
+/// the instrument's clef, or drops a fifth. Per player. Nothing for an
+/// instrument without the choice.
+class TranscriptionChoice extends ConsumerWidget {
+  const TranscriptionChoice({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final set = ref.watch(instrumentSetProvider);
+    final transcription = otherClefShiftProviderOf(set);
+    if (transcription == null) return const SizedBox.shrink();
+    return RadioGroup<Interval>(
+      groupValue: ref.watch(transcription),
+      onChanged: (v) {
+        if (v != null) ref.read(transcription.notifier).state = v;
+      },
+      child: Padding(
+        padding: const EdgeInsets.only(left: 16),
+        child: Column(
+          // The viola's keys predate the cello's; both kept.
+          key: ValueKey('${set.name}_transcription'),
+          children: [
+            RadioListTile<Interval>(
+              key: ValueKey('${set.name}_transcription_none'),
+              value: unison,
+              dense: true,
+              title: Text(set == InstrumentSet.cello
+                  ? 'Same key, in bass clef'
+                  : 'Same key, in alto clef'),
+              subtitle: Text(set == InstrumentSet.cello
+                  ? 'An octave or two lower, to suit the cello; '
+                      'recordings of the violin part still match'
+                  : 'An octave lower when that suits the '
+                      'viola; recordings of the violin part still match'),
+            ),
+            RadioListTile<Interval>(
+              key: ValueKey('${set.name}_transcription_fifth'),
+              value: fifthDown,
+              dense: true,
+              title: const Text('A fifth lower'),
+              subtitle: Text(set == InstrumentSet.cello
+                  ? 'In the keys cello books use, a string lower; '
+                      'a different key from violin recordings'
+                  : 'The violin\'s finger patterns, a string lower; '
+                      'a different key from violin recordings'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// What the app collects (nothing), with links to the full policy and to
@@ -450,7 +437,7 @@ class _SkinTile extends StatelessWidget {
 }
 
 /// Asks for [player]'s new name. A blank or unchanged name changes nothing.
-Future<void> _renamePlayer(
+Future<void> renamePlayer(
     BuildContext context, WidgetRef ref, Player player) async {
   final name = await showTextEntryDialog(
     context,

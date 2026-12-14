@@ -8,7 +8,7 @@ import 'package:score_view/score_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:violin_practice_companion/models/chord_palette.dart';
 import 'package:violin_practice_companion/models/piece.dart';
-import 'package:violin_practice_companion/screens/piece_detail_screen.dart';
+import 'package:violin_practice_companion/ui/piece_menu/menu_items.dart';
 import 'package:violin_practice_companion/services/instrument_setting.dart';
 import 'package:violin_practice_companion/services/piece_display_prefs.dart';
 import 'package:violin_practice_companion/services/providers.dart';
@@ -186,7 +186,7 @@ void main() {
     });
   });
 
-  group('the drawer switch', () {
+  group('the menu switches', () {
     Future<ProviderContainer> pump(WidgetTester tester, InstrumentSet set) async {
       SharedPreferences.setMockInitialValues({});
       final prefs = await SharedPreferences.getInstance();
@@ -200,7 +200,9 @@ void main() {
         child: Builder(builder: (context) {
           c = ProviderScope.containerOf(context);
           return const MaterialApp(
-              home: Scaffold(body: ChordSymbolSwitches()));
+              home: Scaffold(
+                  body: Column(
+                      children: [ChordSymbolSwitch(), TwoStringChopsSwitch()])));
         }),
       ));
       c.read(selectedPieceProvider.notifier).state = _piece('a');
@@ -227,10 +229,13 @@ void main() {
       expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
     });
 
-    testWidgets('not offered on the violin', (tester) async {
-      await pump(tester, InstrumentSet.fiddle);
-      expect(find.text('Chord symbols'), findsOneWidget);
-      expect(tile, findsNothing);
+    // The menu shows the chops switch only where the instrument has them
+    // (`'chops'` in ui/piece_menu/menu_items.dart).
+    test('not offered on the violin', () {
+      expect(InstrumentFeatures.of(InstrumentSet.fiddle).twoStringChops,
+          isFalse);
+      expect(InstrumentFeatures.of(InstrumentSet.mandolin).twoStringChops,
+          isTrue);
     });
   });
 }

@@ -331,32 +331,11 @@ class _AddPlayerSheetState extends ConsumerState<_AddPlayerSheet> {
           const SizedBox(height: 16),
           Text('Colour', style: theme.textTheme.labelLarge),
           const SizedBox(height: 8),
-          Wrap(spacing: 12, children: [
-            for (var i = 0; i < playerColours.length; i++)
-              Semantics(
-                button: true,
-                selected: i == _colour,
-                label: 'Colour ${i + 1}${taken.contains(i) ? ', taken' : ''}',
-                child: GestureDetector(
-                  onTap: () => setState(() => _colour = i),
-                  child: Opacity(
-                    opacity: taken.contains(i) && i != _colour ? 0.35 : 1,
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: Color(playerColours[i].fill),
-                        shape: BoxShape.circle,
-                        border: i == _colour
-                            ? Border.all(
-                                color: theme.colorScheme.onSurface, width: 2)
-                            : null,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-          ]),
+          PlayerColourPicker(
+            selected: _colour,
+            taken: taken,
+            onChanged: (i) => setState(() => _colour = i),
+          ),
           if (offered.length > 1) ...[
             const SizedBox(height: 16),
             Text('Instrument', style: theme.textTheme.labelLarge),
@@ -391,6 +370,52 @@ class _AddPlayerSheetState extends ConsumerState<_AddPlayerSheet> {
         ],
       ),
     );
+  }
+}
+
+/// The player colours as a row of circles, [selected] ringed and those in
+/// [taken] faded (still choosable: two players may share one).
+class PlayerColourPicker extends StatelessWidget {
+  const PlayerColourPicker({
+    super.key,
+    required this.selected,
+    required this.taken,
+    required this.onChanged,
+  });
+
+  final int selected;
+  final Set<int> taken;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Wrap(spacing: 12, runSpacing: 8, children: [
+      for (var i = 0; i < playerColours.length; i++)
+        Semantics(
+          button: true,
+          selected: i == selected,
+          label: 'Colour ${i + 1}${taken.contains(i) ? ', taken' : ''}',
+          child: GestureDetector(
+            key: ValueKey('player_colour_$i'),
+            onTap: () => onChanged(i),
+            child: Opacity(
+              opacity: taken.contains(i) && i != selected ? 0.35 : 1,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: Color(playerColours[i].fill),
+                  shape: BoxShape.circle,
+                  border: i == selected
+                      ? Border.all(color: theme.colorScheme.onSurface, width: 2)
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+    ]);
   }
 }
 

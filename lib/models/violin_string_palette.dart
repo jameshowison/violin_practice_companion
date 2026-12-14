@@ -1,6 +1,7 @@
 import 'package:flutter/painting.dart';
 
 import 'chord_palette.dart';
+import 'string_label_style.dart';
 
 /// One colour per violin string, in the convention beginner method books use
 /// (and the one the user learned on): G green, D blue, A red, E yellow.
@@ -90,10 +91,14 @@ class ViolinStringPalette {
   }
 }
 
-/// How the string is expressed in the fingering channel.
+/// How the string is expressed in the fingering channel: the piece menu's
+/// "String colour" (Chips · Underline · Letters · Numbers only), saved per
+/// piece and per player.
 ///
-/// Three styles rather than a switch because which one reads best is a question
-/// about eyes and paper, not logic — they are here to be compared on real music.
+/// Two colour styles rather than one because which reads best is a question
+/// about eyes and paper, not logic — they are here to be compared on real
+/// music. The two without colour took over the old "String labels" setting
+/// (Always / On change / Never), which was never saved (plan.md §11).
 enum StringColourStyle {
   /// The number sits in a chip filled with the string's colour. Colour is easy
   /// to identify (a big saturated area) but the number is reversed out of it,
@@ -107,10 +112,27 @@ enum StringColourStyle {
   /// so a string change steps up or down as well as changing colour.
   underline,
 
-  /// No colour at all — neutral chips, with the G/D/A/E letter carried by the
-  /// label instead (see [StringLabelStyle]).
-  off,
+  /// No colour — neutral chips, with the G/D/A/E letter on every label
+  /// instead. Stored as `off` by builds before the merge (see
+  /// [decodeStringColourStyle]).
+  letters,
+
+  /// No colour and no letter: the finger number alone.
+  numbersOnly;
+
+  /// Whether a colour carries the string (and the label drops its letter).
+  bool get coloured => this == chips || this == underline;
+
+  /// The letter rule for the labels while no colour carries the string.
+  StringLabelStyle get labelStyle =>
+      this == numbersOnly ? StringLabelStyle.never : StringLabelStyle.always;
 }
+
+/// [StringColourStyle] by its stored name; `off`, from before Letters and
+/// Numbers only replaced "String labels", reads as [StringColourStyle.letters]
+/// (those labels were never saved, so they were always Always).
+StringColourStyle decodeStringColourStyle(String name) =>
+    name == 'off' ? StringColourStyle.letters : StringColourStyle.values.byName(name);
 
 /// Near-black for the numbers in [StringColourStyle.underline]. Matches
 /// [ChordPalette.inkOn]'s dark ink, so a label reads the same whether it's on a

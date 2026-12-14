@@ -134,7 +134,9 @@ void main() {
     });
   });
 
-  group('StaffViewMenuButton', () {
+  // The size choosers as the piece menu's Layout section lays them out (its
+  // panel's own behaviour is test/piece_menu_test.dart's).
+  group('the size and layout choosers', () {
     Future<ProviderContainer> pump(WidgetTester tester,
         {DisplayMode mode = DisplayMode.staff,
         bool sections = true,
@@ -144,51 +146,41 @@ void main() {
         printedLayoutAvailableProvider.overrideWithValue(printed),
       ]);
       addTearDown(container.dispose);
-      // An SE's width: the panel has to fit.
-      tester.view.physicalSize = const Size(375, 667);
+      // An SE's panel width: the choosers have to fit.
+      tester.view.physicalSize = const Size(340, 667);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       await tester.pumpWidget(UncontrolledProviderScope(
         container: container,
         child: MaterialApp(
           home: Scaffold(
-            appBar: AppBar(actions: [StaffViewMenuButton(mode: mode)]),
-            body: const SizedBox.expand(),
+            body: Column(children: [
+              StaffViewModeChooser(mode: mode),
+              const StaffSizeChooser(),
+              if (sections && mode != DisplayMode.tab)
+                const StaffLayoutChooser(),
+            ]),
           ),
         ),
       ));
       return container;
     }
 
-    Future<void> open(WidgetTester tester) async {
-      await tester.tap(find.byKey(const ValueKey('staff_view_menu_button')));
-      await tester.pumpAndSettle();
-    }
-
-    testWidgets('opens on Fit; a size picks Custom and stays open',
-        (tester) async {
+    testWidgets('opens on Fit; a size picks Custom', (tester) async {
       final c = await pump(tester);
       expect(c.read(effectiveStaffViewModeProvider), StaffViewMode.fit);
       expect(c.read(staffSizeProvider), StaffSize.fit);
-      await open(tester);
 
       await tester.tap(find.text('Large'));
       await tester.pumpAndSettle();
       expect(c.read(staffViewModeProvider), StaffViewMode.custom);
       expect(c.read(staffSizeProvider), StaffSize.large);
-      // Non-modal, live: still open, so the next choice is one tap away.
-      expect(find.text('Medium'), findsOneWidget);
       expect(tester.takeException(), isNull, reason: 'no overflow on an SE');
-      // Off the screen edge: the panel's padding plus an 8pt margin.
-      final right =
-          tester.getRect(find.byKey(const ValueKey('staff_size_fixed'))).right;
-      expect(right, lessThanOrEqualTo(375 - 8));
     });
 
     testWidgets('Custom remembers its size and layout through Fit',
         (tester) async {
       final c = await pump(tester);
-      await open(tester);
       await tester.tap(find.text('Small'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Flowing'));
@@ -210,7 +202,6 @@ void main() {
     testWidgets('Like original scan: printed lines, then back to Fit',
         (tester) async {
       final c = await pump(tester, printed: true);
-      await open(tester);
       await tester.tap(find.text('Like original scan'));
       await tester.pumpAndSettle();
       expect(c.read(staffByPrintedLinesProvider), isTrue);
@@ -226,31 +217,21 @@ void main() {
         (tester) async {
       final c = await pump(tester);
       c.read(staffViewModeProvider.notifier).state = StaffViewMode.original;
-      await open(tester);
+      await tester.pumpAndSettle();
       expect(find.text('Like original scan'), findsNothing);
       expect(c.read(effectiveStaffViewModeProvider), StaffViewMode.fit,
           reason: 'a stale choice falls back to Fit');
     });
 
-    testWidgets('no sections, no Layout row', (tester) async {
-      await pump(tester, sections: false);
-      await open(tester);
-      expect(find.text('Small'), findsOneWidget);
-      expect(find.text('Layout'), findsNothing);
-    });
-
     testWidgets('tab offers Fit and the sizes only', (tester) async {
       await pump(tester, mode: DisplayMode.tab, printed: true);
-      await open(tester);
       expect(find.text('Small'), findsOneWidget);
-      expect(find.text('Layout'), findsNothing);
       expect(find.text('Like original scan'), findsNothing);
     });
 
     testWidgets('Fit says so when the piece is too long for one screen',
         (tester) async {
       final c = await pump(tester);
-      await open(tester);
       expect(find.textContaining('keep it all on one screen'), findsOneWidget);
       c.read(fitTooLongProvider.notifier).state = true;
       await tester.pumpAndSettle();
@@ -259,14 +240,6 @@ void main() {
       await tester.tap(find.text('Large'));
       await tester.pumpAndSettle();
       expect(find.textContaining('Too long for one screen'), findsNothing);
-    });
-
-    testWidgets('a tap outside closes it', (tester) async {
-      await pump(tester);
-      await open(tester);
-      await tester.tapAt(const Offset(40, 600));
-      await tester.pumpAndSettle();
-      expect(find.text('Small'), findsNothing);
     });
   });
 }

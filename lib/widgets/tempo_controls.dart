@@ -348,11 +348,10 @@ class TempoPresetPicker extends ConsumerWidget {
   }
 }
 
-/// The drawer's settings for what the named tempos mean: Slow and Medium as
-/// shares of the piece's performance tempo, and the performance tempo for a
-/// piece with no recording and none set by hand.
-class TempoSettingsPanel extends ConsumerWidget {
-  const TempoSettingsPanel({super.key});
+/// What the named tempos mean: Slow and Medium as shares of the piece's
+/// performance tempo. In the piece menu's Play & practice ▸ Advanced.
+class TempoPresetSettings extends ConsumerWidget {
+  const TempoPresetSettings({super.key});
 
   static const _percents = [40, 50, 60, 70, 75, 80, 85, 90];
 
@@ -393,21 +392,32 @@ class TempoSettingsPanel extends ConsumerWidget {
         Text('Tempo presets', style: Theme.of(context).textTheme.titleSmall),
         percentRow(TempoPreset.slow),
         percentRow(TempoPreset.medium),
-        Row(
-          children: [
-            const Expanded(child: Text('Performance, if no recording')),
-            TextButton(
-              onPressed: () async {
-                final bpm = await showBpmDialog(context,
-                    title: 'Default performance tempo',
-                    initial: settings.performance,
-                    settings: settings,
-                    performance: settings.performance.toDouble());
-                if (bpm != null) notifier.setDefaultPerformance(bpm);
-              },
-              child: Text('${settings.performance} BPM'),
-            ),
-          ],
+      ],
+    );
+  }
+}
+
+/// The performance tempo for a piece with no recording and none set by hand.
+class PerformanceTempoSetting extends ConsumerWidget {
+  const PerformanceTempoSetting({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(tempoSettingsProvider);
+    final notifier = ref.read(tempoSettingsProvider.notifier);
+    return Row(
+      children: [
+        const Expanded(child: Text('Performance tempo, if no recording')),
+        TextButton(
+          onPressed: () async {
+            final bpm = await showBpmDialog(context,
+                title: 'Default performance tempo',
+                initial: settings.performance,
+                settings: settings,
+                performance: settings.performance.toDouble());
+            if (bpm != null) notifier.setDefaultPerformance(bpm);
+          },
+          child: Text('${settings.performance} BPM'),
         ),
       ],
     );

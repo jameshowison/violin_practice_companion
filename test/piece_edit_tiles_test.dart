@@ -1,7 +1,8 @@
-// The piece screen drawer's "This piece" tiles. Each tile closes the drawer
-// before its dialog opens, so the edit after the dialog must not use the
-// drawer's own ref: saving keywords from the drawer failed with "Cannot use
-// ref after the widget was disposed" (2026-12-01).
+// The piece menu's edit tiles (Edit ▸ Keywords… and the rest). Each tile
+// closes the menu before its dialog opens, so the edit after the dialog must
+// not use the menu's own ref: saving keywords from the old drawer failed
+// with "Cannot use ref after the widget was disposed" (2026-12-01). The
+// drawer stands in for the menu here: both are torn down on the first tap.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -47,7 +48,12 @@ class _Screen extends ConsumerWidget {
         endDrawer: Drawer(
           child: Builder(
             builder: (_) => ListView(children: [
-              PieceEditTiles(host: context, hostRef: ref, piece: _piece),
+              PieceEditTile(
+                  edit: PieceEdit.keywords,
+                  host: context,
+                  hostRef: ref,
+                  piece: _piece,
+                  onBeforeAct: () => Navigator.of(context).pop()),
             ]),
           ),
         ),
