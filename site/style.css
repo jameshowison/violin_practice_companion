@@ -201,13 +201,16 @@ a { color: var(--link); }
 @media (min-width: 760px) {
   .more {
     display: grid;
-    grid-template-columns: 220px minmax(0, 1fr);
+    grid-template-columns: 250px minmax(0, 1fr);
     column-gap: 36px;
     align-items: start;
     border-top: 1px solid var(--staff);
     padding-top: 24px;
   }
-  .more .tuner-shot { width: 100%; margin: 0; }
-  .more .features { border-top: 0; padding-top: 0; }
+  .more .tuner-shot { width: 100%; max-width: none; margin: 0; }
+  .more .features { border-top: 0; padding: 0; column-gap: 32px; }
+  /* Text top and bottom level with the screenshot: one rectangle. */
+  .more .features article { padding: 0 0 22px; }
+  .more .features article:nth-last-child(-n+2) { padding-bottom: 0; }
   .intro .try { margin-top: 8px; }
 }
