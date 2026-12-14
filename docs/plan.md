@@ -1645,6 +1645,21 @@ drawer by `ValueKey` will need their paths updated. Keep the keys.
 **Not in scope:** the views themselves (§12), and a chromatic-tuner ⚙
 (recorder has no reference-pitch setting; ask first).
 
+**Built (2026-12-14),** on a branch for review: `lib/ui/piece_menu/`
+(`menu_layout.dart` the table, `menu_items.dart` the registry,
+`piece_menu.dart` the ⋮ menu and the tablet bar), checked on the SE, the
+iPad and dev-android. The panel is the app's own anchored overlay rather
+than a `MenuAnchor`, so a popup or dialog opened from inside it (a tempo's
+percent, the BPM entry) doesn't close it; Back closes it first. Phones in
+landscape get the ⋮ too (the icon bar is for tablets). Still open:
+
+- **Chord symbols and Suggest chords for violin, viola and recorder** stay
+  hidden, as today. Showing them needs a decision first: those instruments
+  strip `<harmony>` before engraving (`_stripHarmonyFor`), so the switch
+  would have no row to paint into, and making it re-engrave would break the
+  "a chord toggle never reflows" rule; and the per-piece default (on) would
+  turn chords on for every violin piece that has them.
+
 ## 12. Fingering-first view: spike a one-line rhythm staff (proposed 2026-12-14; not pursued)
 
 **Decided 2026-12-14, after the spike: not implementing it.** The owner saw
