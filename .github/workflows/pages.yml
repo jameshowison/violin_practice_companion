@@ -6,6 +6,7 @@ on:
     paths:
       - site/**
       - docs/privacy.md
+      - docs/images/site/**
       - scripts/build_site.py
       - ios/Runner/Assets.xcassets/AppIcon.appiconset/**
       - .github/workflows/pages.yml

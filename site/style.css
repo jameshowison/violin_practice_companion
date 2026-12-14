@@ -26,7 +26,7 @@
 
 body {
   margin: 0;
-  background: linear-gradient(var(--paper), var(--paper-2)) fixed;
+  background: var(--paper);
   color: var(--ink);
   font: 17px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
 }
@@ -71,29 +71,17 @@ a { color: var(--link); }
 .hero h1 { font-size: 46px; line-height: 1.1; margin: 24px 0 4px; letter-spacing: -0.5px; }
 .tagline { font-size: 21px; color: var(--ink-soft); margin: 0 0 18px; }
 .lede { max-width: 34em; margin: 0 auto 16px; }
-.status {
-  display: inline-block;
-  margin: 8px 0 0;
-  padding: 6px 14px;
-  border-radius: 999px;
-  border: 2px solid var(--gold);
-  font-weight: 600;
-}
+.status { margin: 8px 0 0; font-weight: 600; }
 
 .features {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 4px 40px;
   padding: 24px 0;
+  border-top: 1px solid var(--staff);
 }
-.features article {
-  background: var(--card);
-  border-radius: 14px;
-  padding: 18px 20px;
-  border-top: 4px solid var(--red);
-}
-.features article:nth-child(even) { border-top-color: var(--gold); }
-.features h2 { font-size: 18px; margin: 0 0 6px; }
+.features article { padding: 14px 0; }
+.features h2 { font-size: 18px; margin: 0 0 4px; }
 .features p { margin: 0; color: var(--ink-soft); }
 
 .promise { text-align: center; padding: 16px 0 32px; }
@@ -115,4 +103,114 @@ a { color: var(--link); }
   .hero h1 { font-size: 38px; }
   .hero-icon { width: 136px; height: 136px; border-radius: 30px; }
   .site-header nav { gap: 12px; }
+}
+
+.try { padding: 8px 0 8px; }
+.try-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.try-cards article {
+  background: var(--card);
+  border-radius: 10px;
+  padding: 16px 20px;
+}
+.try-cards h3 { font-size: 20px; margin: 0 0 6px; }
+.try-cards ol { margin: 0; padding-left: 1.3em; }
+.try-cards li { margin: 4px 0; }
+.favour { font-size: 15px; color: var(--ink-soft); margin: 12px 0 0; }
+
+.teachers { max-width: 40em; margin: 0 auto; padding: 8px 0 8px; }
+.teachers h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }
+
+.promise-line, .audience { max-width: 34em; margin: 0 auto 12px; font-size: 16px; color: var(--ink-soft); }
+.promise-line strong, .audience strong { color: var(--ink); }
+
+/* Screenshots in rows of two. */
+.shots { padding: 8px 0 12px; }
+.shot-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  max-width: 420px;
+  margin: 0 auto 20px;
+}
+.shots img {
+  width: 100%;
+  height: auto;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(44, 36, 66, 0.15);
+}
+
+
+/* Intro: the text and the try-it cards on the left, the screenshots down the
+   right. On a phone the screenshots become a swipeable row between them. */
+.hero { padding-bottom: 8px; }
+.intro-text .lede, .intro-text .promise-line, .intro-text .audience {
+  max-width: none;
+  margin: 0 0 14px;
+}
+.intro-text .status { margin: 4px 0 20px; }
+.intro-text { text-align: left; }
+
+@media (min-width: 760px) {
+  .intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-areas: "hero shots" "text shots" "try try";
+    grid-template-rows: auto 1fr auto;
+    column-gap: 36px;
+    align-items: start;
+    padding-top: 28px;
+  }
+  /* The icon sits left of the name, level with the first row of screenshots. */
+  .intro .hero {
+    grid-area: hero;
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    text-align: left;
+    padding: 4px 0 20px;
+  }
+  .intro .hero-icon { width: 136px; height: 136px; border-radius: 30px; flex: none; }
+  .intro .hero h1 { margin: 0 0 6px; }
+  .intro .tagline { margin: 0; }
+  .intro-text { grid-area: text; }
+  .intro .try { grid-area: try; }
+  .intro .shots { grid-area: shots; padding: 4px 0 0; }
+  .intro .shot-row { max-width: none; margin: 0 0 22px; }
+}
+
+.thanks { max-width: 40em; margin: 0 auto; padding: 8px 0 32px; }
+.thanks h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }
+.thanks ul { padding-left: 1.2em; }
+.thanks li { margin: 6px 0; }
+
+/* The tuner sits beside the features, below the fold; on a phone it leads
+   them, centred. */
+.more .tuner-shot {
+  display: block;
+  width: 62vw;
+  max-width: 240px;
+  height: auto;
+  margin: 16px auto 0;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(44, 36, 66, 0.15);
+}
+@media (min-width: 760px) {
+  .more {
+    display: grid;
+    grid-template-columns: 250px minmax(0, 1fr);
+    column-gap: 36px;
+    align-items: start;
+    border-top: 1px solid var(--staff);
+    padding-top: 24px;
+  }
+  .more .tuner-shot { width: 100%; max-width: none; margin: 0; }
+  .more .features { border-top: 0; padding: 0; column-gap: 32px; }
+  /* Text top and bottom level with the screenshot: one rectangle. */
+  .more .features article { padding: 0 0 22px; }
+  .more .features article:nth-last-child(-n+2) { padding-bottom: 0; }
+  .intro .try { margin-top: 8px; }
 }

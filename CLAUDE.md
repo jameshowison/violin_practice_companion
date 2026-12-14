@@ -662,7 +662,7 @@ TestFlight beta description and feedback email, the build's What to Test, and
 the version details (copyright, categories, content rights, age rating) and App
 Review information (contact, sign-in, reviewer notes listing the bundled
 public-domain pieces; written to both the App Store and the TestFlight beta-review
-forms). External testers are the "First round testers" group, public link off.
+forms). External testers are the "First round testers" group; its public link (https://testflight.apple.com/join/1ZD2rVNa, on since 2026-12-14) is on the website.
 Only App Privacy ("Data Not Collected") has no API and
 is set on the web.
 `scripts/push_listing.py` writes it to App Store Connect through the API:

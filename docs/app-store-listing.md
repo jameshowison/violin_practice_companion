@@ -98,15 +98,17 @@ One set per device class: 6.9" iPhone (1320×2868) and 13" iPad (2064×2752),
 captured on the `shots-iphone` and `shots-ipad` simulators. Each raw capture
 gets its caption from this table (`uv run scripts/frame_screenshots.py`; README,
 "App Store screenshots"). Upload with `uv run scripts/push_screenshots.py`
-(compare; `--apply` replaces each device's set).
+(compare; `--apply` replaces each device's set). A Magnifier cell draws a
+magnifying glass on that device's capture (format at the top of the script).
 Every piece in view must be a bundled public-domain one.
 
-| # | Caption | Screen |
-| --- | --- | --- |
+| # | Caption | Screen | Magnifier |
+| --- | --- | --- | --- |
 | 1 | Fingerings on every note | Lightly Row, Annotated view, two bars a line, three bars selected |
-| 2 | Hear your teacher play just this part | Same piece and selection, playing, the media picker open on "Teacher demo" and "Piano and Violin" |
+| 1a | With your teacher's OK, take a video of them | The record-a-demo screen, recording, its camera picture a silhouette of a teacher (README, "App Store screenshots": `SCREENSHOT_CAMERA`) | |
+| 2 | …and it's synced up, even slowed down | Same piece, one bar selected, playing at 60%, the teacher's video ("Teacher demo", a silhouette still) floating over the score |
 | 3 | Snap a photo of your music | "Crop to Music" on a photo of a printed public-domain page |
-| 4 | …and it's ready to practice | The piece that scan made, Annotated, laid out like the printed page |
+| 4 | …and see fingerings, so you can help | The piece that scan made, Annotated, laid out like the printed page | iphone 405,492 → 586,1990 r440 ×2.2 |
 | 5 | Tune up before you practice | The tuner, in the Playful look |
 
 ## App Store description and keywords
