@@ -201,6 +201,21 @@ class _SectionPanel extends ConsumerStatefulWidget {
 
 class _SectionPanelState extends ConsumerState<_SectionPanel> {
   bool _advanced = false;
+  final _advancedKey = GlobalKey();
+
+  /// Unfolds Advanced and scrolls it up into view: on an SE it opens below
+  /// the panel's fold, where nothing would show it had opened.
+  void _toggleAdvanced() {
+    setState(() => _advanced = !_advanced);
+    if (!_advanced) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _advancedKey.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(target,
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -230,13 +245,14 @@ class _SectionPanelState extends ConsumerState<_SectionPanel> {
           overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
         ),
       ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(children: [
+      // The heading stays put (Back within reach); the items scroll.
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+            child: Row(children: [
               if (widget.onBack != null)
                 IconButton(
                   key: const ValueKey('piece_menu_back'),
@@ -251,31 +267,46 @@ class _SectionPanelState extends ConsumerState<_SectionPanel> {
                     style: theme.textTheme.titleSmall),
               ),
             ]),
-            for (final id in front) item(id),
-            if (advanced.isNotEmpty) ...[
-              const Divider(height: 12),
-              InkWell(
-                key: const ValueKey('piece_menu_advanced'),
-                borderRadius: BorderRadius.circular(8),
-                onTap: () => setState(() => _advanced = !_advanced),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text('Advanced',
-                          style: theme.textTheme.labelLarge?.copyWith(
-                              color: theme.colorScheme.primary)),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final id in front) item(id),
+                  if (advanced.isNotEmpty) ...[
+                    const Divider(height: 12),
+                    InkWell(
+                      key: const ValueKey('piece_menu_advanced'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: _toggleAdvanced,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Row(children: [
+                          Expanded(
+                            child: Text('Advanced',
+                                style: theme.textTheme.labelLarge?.copyWith(
+                                    color: theme.colorScheme.primary)),
+                          ),
+                          Icon(_advanced ? Icons.expand_less : Icons.expand_more,
+                              color: theme.colorScheme.primary),
+                        ]),
+                      ),
                     ),
-                    Icon(_advanced ? Icons.expand_less : Icons.expand_more,
-                        color: theme.colorScheme.primary),
-                  ]),
-                ),
+                    if (_advanced)
+                      Column(
+                        key: _advancedKey,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [for (final id in advanced) item(id)],
+                      ),
+                  ],
+                ],
               ),
-              if (_advanced)
-                for (final id in advanced) item(id),
-            ],
-          ],
-        ),
+            ),
+          ),
+        ],
       ),
     );
   }
