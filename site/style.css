@@ -106,7 +106,6 @@ a { color: var(--link); }
 }
 
 .try { padding: 8px 0 8px; }
-.try > h2 { text-align: center; font-size: 26px; margin: 0 0 12px; }
 .try-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
@@ -179,7 +178,6 @@ a { color: var(--link); }
   .intro .tagline { margin: 0; }
   .intro-text { grid-area: text; }
   .intro .try { grid-area: try; }
-  .intro .try > h2 { text-align: left; }
   .intro .shots { grid-area: shots; padding: 4px 0 0; }
   .intro .shot-row { max-width: none; margin: 0 0 22px; }
 }
