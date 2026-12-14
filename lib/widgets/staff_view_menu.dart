@@ -12,10 +12,10 @@ bool staffViewMenuAppliesTo(DisplayMode mode) =>
     mode == DisplayMode.staffFingering ||
     mode == DisplayMode.tab;
 
-/// The piece menu's Layout ▸ "Fit / Custom / Like original scan"
-/// ([StaffViewMode]): Fit whole piece; Custom, with the size
-/// ([StaffSizeChooser]) and layout ([StaffLayoutChooser]) chosen beside it;
-/// and, for a scan, Like original scan.
+/// The piece menu's Layout ▸ "Fit / Like original scan / Custom"
+/// ([StaffViewMode]): Fit whole piece; for a scan, Like original scan; and
+/// Custom, last so it sits right above its size ([StaffSizeChooser]); its
+/// layout ([StaffLayoutChooser]) is under Advanced.
 ///
 /// The menu is non-modal, so the score re-engraves underneath as each choice
 /// is made and the reader can see the result before deciding.
