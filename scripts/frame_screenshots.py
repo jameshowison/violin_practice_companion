@@ -13,10 +13,14 @@ Writes  build/screenshots/out/<device>/NN.png  at exactly the App Store size
         for that device and orientation, RGB with no alpha (ASC rejects alpha).
 
 Captions come from docs/app-store-listing.md, section "Screenshots": the table
-row whose # is NN. The colours are the app icon's (scripts/app_icon/
+row whose # is NN. A row may also give a magnifier for one device, in that
+capture's own pixels: "iphone 419,465 → 586,1990 r440 ×2.2" draws a glass of
+radius 440 centred at (586,1990), showing the spot round (419,465) 2.2 times
+larger, with a thin ring on that spot. The colours are the app icon's (scripts/app_icon/
 stringlings_icon.mjs) and the font is the Playful skin's Nunito, from
 assets/engine/fonts/. README, "App Store screenshots", has the whole procedure.
 """
+import math
 import re
 import sys
 from pathlib import Path
@@ -37,7 +41,7 @@ PAPER_TOP, PAPER_BOTTOM = (0xFF, 0xF9, 0xEE), (0xF2, 0xE5, 0xCE)
 INK = (0x2B, 0x23, 0x40)
 
 
-def captions() -> dict[str, str]:
+def captions() -> dict[str, tuple[str, str]]:
     md = LISTING.read_text()
     m = re.search(r"\n## Screenshots\n(.*?)(?=\n## |\Z)", md, re.S)
     if not m:
@@ -46,8 +50,44 @@ def captions() -> dict[str, str]:
     for line in m.group(1).splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if line.startswith("|") and len(cells) >= 2 and re.fullmatch(r"\d+[a-z]?", cells[0]):
-            rows[cells[0].zfill(2)] = cells[1].replace("**", "")
+            rows[cells[0].zfill(2)] = (cells[1].replace("**", ""),
+                                       cells[3] if len(cells) > 3 else "")
     return rows
+
+
+MAGNIFIER = re.compile(r"(\w+) (\d+),(\d+) → (\d+),(\d+) r(\d+) ×([\d.]+)")
+
+
+def magnify(shot: Image.Image, spec: str, device: str) -> Image.Image:
+    """Draws the row's magnifier for [device], if it gives one (see top)."""
+    for m in MAGNIFIER.finditer(spec):
+        if m.group(1) != device:
+            continue
+        sx, sy, cx, cy, R = (int(g) for g in m.groups()[1:6])
+        mag = float(m.group(7))
+        shot = shot.copy()
+        r = R / mag
+        lens = shot.crop((round(sx - r), round(sy - r), round(sx + r), round(sy + r)))
+        lens = lens.resize((2 * R, 2 * R), Image.LANCZOS)
+        ring = max(3, round(R * 0.06))
+        d = ImageDraw.Draw(shot)
+        d.ellipse((sx - r, sy - r, sx + r, sy + r), outline=INK, width=max(2, ring // 4))
+        shadow = Image.new("L", shot.size, 0)
+        off = round(R * 0.04)
+        ImageDraw.Draw(shadow).ellipse((cx - R + off, cy - R + 3 * off, cx + R + off, cy + R + 3 * off), fill=110)
+        shot.paste(Image.new("RGB", shot.size, INK), (0, 0), shadow.filter(ImageFilter.GaussianBlur(R * 0.06)))
+        # The handle, down and to the right.
+        a, w = math.radians(40), R * 0.16
+        x0, y0 = cx + R * math.cos(a), cy + R * math.sin(a)
+        x1, y1 = cx + 1.9 * R * math.cos(a), cy + 1.9 * R * math.sin(a)
+        d = ImageDraw.Draw(shot)
+        d.line((x0, y0, x1, y1), fill=INK, width=round(w))
+        d.ellipse((x1 - w / 2, y1 - w / 2, x1 + w / 2, y1 + w / 2), fill=INK)
+        mask = Image.new("L", (2 * R, 2 * R), 0)
+        ImageDraw.Draw(mask).ellipse((0, 0, 2 * R - 1, 2 * R - 1), fill=255)
+        shot.paste(lens, (cx - R, cy - R), mask)
+        d.ellipse((cx - R, cy - R, cx + R, cy + R), outline=INK, width=ring)
+    return shot
 
 
 def gradient(size):
@@ -71,8 +111,8 @@ def wrap(draw, text, font, width):
     return lines + [line]
 
 
-def frame(raw: Path, caption: str, device: str) -> Image.Image:
-    shot = Image.open(raw).convert("RGB")
+def frame(raw: Path, caption: str, device: str, magnifier: str = "") -> Image.Image:
+    shot = magnify(Image.open(raw).convert("RGB"), magnifier, device)
     pw, ph = SIZES[device]
     size = (pw, ph) if shot.height >= shot.width else (ph, pw)
     W, H = size
@@ -129,9 +169,10 @@ def main():
                 continue
             out = OUT / device / raw.name
             out.parent.mkdir(parents=True, exist_ok=True)
-            img = frame(raw, text[key], device)
+            caption, magnifier = text[key]
+            img = frame(raw, caption, device, magnifier)
             img.save(out, optimize=True)
-            print(f"{device}/{raw.name}  {img.width}×{img.height}  “{text[key]}”")
+            print(f"{device}/{raw.name}  {img.width}×{img.height}  “{caption}”")
             made += 1
     if not made:
         sys.exit(f"nothing framed; put captures in {RAW.relative_to(ROOT)}/<iphone|ipad>/NN.png")
