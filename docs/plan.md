@@ -1653,9 +1653,18 @@ drawer by `ValueKey` will need their paths updated. Keep the keys.
 **Built (2026-12-14),** on a branch for review: `lib/ui/piece_menu/`
 (`menu_layout.dart` the table, `menu_items.dart` the registry,
 `piece_menu.dart` the ⋮ menu and the tablet bar), checked on the SE, the
-iPad and dev-android. The panel is the app's own anchored overlay rather
-than a `MenuAnchor`, so a popup or dialog opened from inside it (a tempo's
-percent, the BPM entry) doesn't close it; Back closes it first. Phones in
+iPad and dev-android. The panel is Flutter's `MenuAnchor` with the section
+as its one child (no cascading submenus). It was first the app's own
+anchored overlay, because a `MenuAnchor` closes on any tap outside it,
+including a tap on a dialog opened from inside it; once tempo and sections
+stopped opening popups from inside a panel, every item that opens a dialog
+or sheet closes the menu first (`PieceMenuContext.act`), and the standard
+widget fits. A tap on the score closes the panel and still reaches the
+score (it selects the bar tapped); a rotation closes it. What the app adds:
+Back closes it first (a `PopScope`), an 8pt margin from the screen's right
+edge, a height cap that keeps it on screen (it scrolls under a pinned
+heading), and the panel's own scroll views kept off the menu's primary
+scroll controller. Phones in
 landscape get the ⋮ too (the icon bar is for tablets). Tempo presets and
 Performance tempo left Play & practice ▸ Advanced for a sheet from the
 tempo menu ("Change Slow and Medium…", `showTempoPresetsSheet`).
