@@ -1577,3 +1577,122 @@ Not yet tried: a real agent's reply, and the Android emulator.
 **Later:** aligning to part of the score; any order of bars; the sound
 answers as aligner inputs (melody weighting, a key search, a looser path
 for free tempo).
+
+---
+
+## 11. Piece-screen settings: one ⋮ menu of sections (decided 2026-12-14)
+
+Design: the "Piece menu settings organizer" design canvas (artifact), whose
+"Your layout as text" panel is the agreed layout. The aim is fewer choices
+in front of parents. Today the piece screen's settings are spread over the
+⚙ end drawer (~35 items), the ⋮ bar menu, the app Settings screen, the
+add-player sheet and the player tray.
+
+**Shape.** The ⚙ drawer and `PieceBarMenuButton` give way to six sections.
+On a portrait phone they are the rows of the ⋮ menu, and each opens its
+items with a folded **Advanced** below them. On a tablet each section is an
+icon-only app-bar button (names as tooltips) opening the same panel.
+
+**Table-driven, so items move in code by one line.** One file (e.g.
+`lib/ui/piece_menu/menu_layout.dart`) lists the sections in order (name,
+icon) and, per section, two lists of item ids: up front and Advanced. A
+registry maps each id to its widget and its visibility rule (view,
+instrument features, media selected, piece kind), moved over unchanged from
+the drawer. Moving an item between front and Advanced, or between sections,
+is moving one id. A test fails on an id that is missing, listed twice or
+has no widget. Two per-item rules live in the table too: "up front for
+chord instruments" and "up front for exercises".
+
+| Section (icon) | Up front | Advanced (folded) |
+|---|---|---|
+| Player (the player's avatar) | Who's playing; Instrument | Name; Colour (new: changeable after adding); Music written for violin (viola/cello); Copy to all players…; Add, rename or remove players |
+| Layout (`Icons.zoom_in`) | Original page (scans); View; Fit / Custom / Like original scan; Small · Medium · Large; Lyrics verse | Chord symbols*; Flowing / Sections; Staff spacing; Two-string chops |
+| Fingerings (the open-string stringling, as `_paintStringling` draws it in Playful) | Fingering detail; String colour; Note names; Prefer Open / Auto / 4th finger (violin family) or Fret positions (mandolin) | Which fingerings matter; Colour notes by string |
+| Play & practice (`Icons.play_circle`) | Practice mode; Count-in | Tempo presets (Slow %, Medium %); Performance tempo; Count-in with a recording; Highlight lead; Fade on each loop pass; Keep fading after a peek; Highlight every note |
+| Edit (`Icons.edit`) | Change exercise… (exercises only); Transpose…; Lyrics…; Rename… | Suggest chords…*; Sections (re-detect, delete all); Keywords…; Export as ABC…; Hide from list; Delete… |
+| Share (`Icons.ios_share`) | Share piece and recordings…; Print or PDF… | Ask a chat app about it… |
+
+\* Up front when `InstrumentFeatures.chords` (mandolin, fiddle, a future
+ukulele). Unlike today, violin, viola and recorder also see them, under
+Advanced.
+
+**Decisions behind it:**
+
+- **String labels merge into String colour:** Chips · Underline · Letters ·
+  Numbers only. Letters is today's colour-off with letters on every note;
+  Numbers only is colour-off with String labels Never. `StringLabelStyle`
+  was never saved (a plain `StateNotifier`), and String colour is saved per
+  piece and per player, so the merge also fixes that.
+- **Note names move from Layout to Fingerings:** like fingering detail and
+  string colour, it shows only in the Annotated view.
+- **Stays where it is:** speaker, audio sync calibration and Show on a TV
+  stay in the player tray, on the right of the playing bar. Add audio or
+  video and Record a demo stay in the tray's media picker. Tuner settings
+  stay on the tuner's ⚙ (one tap).
+- **Practice-mode fades** (Fade on each loop pass, Keep fading after a
+  peek) move from the Settings screen to Play & practice ▸ Advanced. They
+  are still per player.
+- **The Settings screen keeps** appearance, the privacy note, thanks, and
+  players and instruments too (a family sets those up before opening any
+  piece).
+- **Player colour** gets an editor (today it is set only in the add-player
+  sheet).
+
+**Checks:** iPhone SE simulator first (the ⋮ menu), then iPad (the icon
+bar), then the dev-android emulator. Existing widget tests that open the
+drawer by `ValueKey` will need their paths updated. Keep the keys.
+
+**Not in scope:** the views themselves (§12), and a chromatic-tuner ⚙
+(recorder has no reference-pitch setting; ask first).
+
+## 12. Fingering-first view: spike a one-line rhythm staff (proposed 2026-12-14)
+
+**Why.** A fingering-only view is a good starting point for parents and
+children put off by the staff, but today's Fingering view
+(`lib/widgets/fingering_view.dart`) barely shows rhythm. Each note's slot
+is whole 4, dotted half 3, half 2, everything shorter 1
+(`NotationLayout.noteWidth`), so quarters, eighths and dotted quarters look
+the same, and there are no beams, ties or flags. Combined
+(`DisplayMode.combined`) is the same row with the Jianpu number above it,
+so its rhythm is just as weak. Hiding the staff of the Annotated view
+doesn't fix it: Verovio's spacing, measured headlessly 2026-12-14, gives
+an eighth 1.0, a quarter 1.5, a dotted quarter 1.9, a half ~2.5 and a
+whole ~3.4, and justification stretches each system differently. Longer
+notes look longer, but they can't be counted.
+
+**The idea.** A one-line rhythm staff: every note on a single line, as in
+percussion music, keeping stems, beams, flags, dots, ties and rests, and
+dropping pitch. The fingering chips go above it, as in the Annotated view.
+It is the same engraved pipeline, so chips, string colours, practice mode,
+bar selection and the playback highlight should come for free. It also
+gives a progression: fingerings on the rhythm line, then the full staff
+with fingerings, then fingerings faded to Off.
+
+**The spike (headless first, no app changes):**
+
+1. Rewrite a public-domain library piece's MusicXML for a one-line staff
+   (`<staff-lines>1</staff-lines>`, a percussion clef, every note given one
+   `display-step`/`display-octave`), and render it with
+   `tool/verovio/verovio-toolkit-wasm.js` beside the normal staff. Check
+   beams, ties, dots, rests, repeats and pickups.
+2. Check whether the fingering channel's geometry holds. `staff_overlays.dart`
+   and `staff_view_verovio.dart` place chips from the five-line staff (staff
+   space, the register Verovio engraved), so a one-line staff may need its
+   own channel height.
+3. Report with images for both, and what the app change would take. Remember
+   CLAUDE.md: confirm any layout conclusion on a real engrave before
+   building.
+
+**Then (decision):** if the rhythm line works, the views could fold to
+**Staff** (fingering detail Off · Least · Fewer · All, Off being today's
+Staff view), **Rhythm + fingerings** (the new line), **Jianpu**, and **Tab**
+for fretted, chord-centric instruments. The custom Fingering and Combined
+renderers would be retired. A saved choice of Fingering or Combined would
+open on the new view, and a saved Staff would open with fingering detail
+Off. Don't retire them before the owner has seen the spike.
+
+**Jianpu and alignment, for that decision:** Jianpu follows playback,
+recordings and their alignment included, through the same
+`notifierForMeasure` as the other views. But its painter
+(`jianpu_view.dart:372`) highlights only a bar's first note and notes
+longer than a quarter, ignoring Highlight every note.
