@@ -51,12 +51,6 @@ class StaffViewModeChooser extends ConsumerWidget {
                     'and it scrolls.'
                 : 'The biggest notes that keep it all on one screen.',
           ),
-          _ModeGroup(
-            mode: StaffViewMode.custom,
-            chosen: viewMode,
-            onChoose: choose,
-            caption: 'The size you pick below.',
-          ),
           if (originalOffered)
             _ModeGroup(
               mode: StaffViewMode.original,
@@ -65,6 +59,12 @@ class StaffViewModeChooser extends ConsumerWidget {
               caption: "The scanned page's own lines; the widest sets "
                   'the size.',
             ),
+          _ModeGroup(
+            mode: StaffViewMode.custom,
+            chosen: viewMode,
+            onChoose: choose,
+            caption: 'The size you pick below.',
+          ),
         ],
       ),
     );
