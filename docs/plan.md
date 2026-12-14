@@ -1645,7 +1645,24 @@ drawer by `ValueKey` will need their paths updated. Keep the keys.
 **Not in scope:** the views themselves (§12), and a chromatic-tuner ⚙
 (recorder has no reference-pitch setting; ask first).
 
-## 12. Fingering-first view: spike a one-line rhythm staff (proposed 2026-12-14)
+## 12. Fingering-first view: spike a one-line rhythm staff (proposed 2026-12-14; not pursued)
+
+**Decided 2026-12-14, after the spike: not implementing it.** The owner saw
+the rhythm line with and without fingering chips and found it no simpler
+or less intimidating than the fingerings alone, so it doesn't earn a view.
+The Fingering and Combined views stay as they are, and nothing below is
+to be built. The proposal and the spike's findings are kept for the record.
+
+**What the spike found** (headless, Verovio 6.2, the app's engrave options
+at iPhone SE portrait / Medium; images in the private "Rhythm line spike"
+artifact): beams, ties (across a break too), dots, rests, repeats and
+pickups all render on a one-line staff. Verovio turns every stem down
+(`<stem>up</stem>` per note flips them); grace notes collide with their main
+note on the line; chords would too. Staff space is unchanged, so the chip
+channel's sizes hold, but stems-down leaves less room between systems
+(+2–3 `spacingSystem` units of reserve). The wind colour lane
+(`_NoteLanePainter`) assumes five lines. Estimated build: 400–700 lines in
+8–10 files, as a variant of the Annotated view.
 
 **Why.** A fingering-only view is a good starting point for parents and
 children put off by the staff, but today's Fingering view
