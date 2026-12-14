@@ -163,11 +163,24 @@ a { color: var(--link); }
   .intro {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
-    grid-template-areas: "text shots" "try shots";
-    grid-template-rows: auto 1fr;
+    grid-template-areas: "hero shots" "text shots" "try shots";
+    grid-template-rows: auto auto 1fr;
     column-gap: 36px;
     align-items: start;
+    padding-top: 28px;
   }
+  /* The icon sits left of the name, level with the first row of screenshots. */
+  .intro .hero {
+    grid-area: hero;
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    text-align: left;
+    padding: 4px 0 20px;
+  }
+  .intro .hero-icon { width: 136px; height: 136px; border-radius: 30px; flex: none; }
+  .intro .hero h1 { margin: 0 0 6px; }
+  .intro .tagline { margin: 0; }
   .intro-text { grid-area: text; }
   .intro .try { grid-area: try; }
   .intro .try > h2 { text-align: left; }
