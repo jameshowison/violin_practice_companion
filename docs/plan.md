@@ -1613,8 +1613,8 @@ chord instruments" and "up front for exercises".
 | Share (`Icons.ios_share`) | Share piece and recordings…; Print or PDF… | Ask a chat app about it… |
 
 \* Up front when `InstrumentFeatures.chords` (mandolin, fiddle, a future
-ukulele). Unlike today, violin, viola and recorder also see them, under
-Advanced.
+ukulele). Violin, viola and recorder don't see them at all, as before
+(decided 2026-12-14, below).
 
 **Decisions behind it:**
 
@@ -1651,10 +1651,11 @@ drawer by `ValueKey` will need their paths updated. Keep the keys.
 iPad and dev-android. The panel is the app's own anchored overlay rather
 than a `MenuAnchor`, so a popup or dialog opened from inside it (a tempo's
 percent, the BPM entry) doesn't close it; Back closes it first. Phones in
-landscape get the ⋮ too (the icon bar is for tablets). Still open:
+landscape get the ⋮ too (the icon bar is for tablets).
 
 - **Chord symbols and Suggest chords for violin, viola and recorder** stay
-  hidden, as today. Showing them needs a decision first: those instruments
+  hidden, as today (owner's decision, 2026-12-14). Showing them would have
+  needed more than a menu entry: those instruments
   strip `<harmony>` before engraving (`_stripHarmonyFor`), so the switch
   would have no row to paint into, and making it re-engrave would break the
   "a chord toggle never reflows" rule; and the per-piece default (on) would
