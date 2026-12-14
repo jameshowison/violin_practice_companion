@@ -75,7 +75,7 @@ Violin is the instrument we have tested most. Viola, cello, mandolin and the woo
 
 This is a beta. Use the screenshot-and-feedback option in TestFlight, and tell us what you expected to see.
 
-## What to Test (build 1.2.0+9)
+## What to Test (build 1.2.1+10)
 
 Thank you for trying Stringlings. Please try these with music your child is actually learning:
 
@@ -85,8 +85,9 @@ Thank you for trying Stringlings. Please try these with music your child is actu
 4. Share a piece and its recordings with another device using AirDrop (Share piece and recordings… in the piece's menu).
 5. Add bowing marks. Select a bar, tap the pencil to edit it, and mark notes down-bow or up-bow. Do the marks show up where you expect, and do slurs and other markings stay put when you edit a bar?
 6. New: more instruments. Besides violin, Stringlings now does viola, cello, mandolin, recorder and Irish flute (choose in Settings). Viola, cello and the woodwinds have not yet been tested with real instruments or by real players, so the fingerings, the tuner and the sound may be off in ways only a player would notice. If your child plays one of them, we'd love to hear what works and what doesn't.
-7. New: players. If more than one child practises, add each one as a player in Settings, with their own instrument and settings.
-8. Anything confusing, slow or broken: send a screenshot from TestFlight and say what you were trying to do.
+7. New: the piece's ⋮ menu is now in six sections (Player, Layout, Fingerings, Play & practice, Edit, Share). Can you find what you're looking for? Tempo presets have moved to the tempo menu on the playing bar.
+8. New: players. If more than one child practises, add each one as a player in Settings, with their own instrument and settings.
+9. Anything confusing, slow or broken: send a screenshot from TestFlight and say what you were trying to do.
 
 Also try the tuner. Does it settle on the note quickly, and does it agree with the tuner you normally use? It can also play a drone, to tune by ear.
 
