@@ -697,6 +697,13 @@ xcrun simctl status_bar shots-iphone override --time 9:41 --dataNetwork wifi \
 - The scan photo is a printed page of a bundled piece, photographed for real,
   loaded with `xcrun simctl addmedia shots-iphone photo.heic`. The photo
   picker and the cropper are native, so a person taps through them.
+- The recording-a-teacher screenshot has no real camera to show (the
+  simulators have none). Relaunch with
+  `--dart-define=SCREENSHOT_CAMERA=/abs/path/photo.jpg` as well, and the
+  record screen shows that photo as its camera picture; Record runs the timer
+  and records nothing. The photo stays out of the repo (`build/screenshots/`
+  is ignored): today an AI-drawn silhouette of a teacher, in the app's own
+  colours, so no real person or third-party photo appears.
 - The status-bar override is lost when the sim reboots.
 - `simctl io screenshot` can't overwrite an existing file there: it fails
   with a permission error and leaves the old one in place. Capture to a new

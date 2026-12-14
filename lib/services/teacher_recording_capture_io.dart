@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 
+import '../debug/screenshot_mode.dart';
 import 'media_paths.dart';
 import 'teacher_recording_capture_base.dart';
 
@@ -30,8 +31,13 @@ class TeacherRecordingCapture implements TeacherRecordingCaptureBase {
   @override
   bool get isSupported => Platform.isIOS || Platform.isAndroid;
 
+  /// A still photo in place of the camera, for a screenshot
+  /// ([kScreenshotCameraImage]).
+  static bool get _stagedForScreenshot => kScreenshotCameraImage.isNotEmpty;
+
   @override
   Future<void> initialize() async {
+    if (_stagedForScreenshot) return;
     if (!isSupported) {
       throw UnsupportedError(
           'Recording a teacher demo is only available on iOS and Android.');
@@ -70,6 +76,9 @@ class TeacherRecordingCapture implements TeacherRecordingCaptureBase {
 
   @override
   Widget buildPreview() {
+    if (_stagedForScreenshot) {
+      return Image.file(File(kScreenshotCameraImage), fit: BoxFit.cover);
+    }
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) {
       return const Center(child: CircularProgressIndicator());
@@ -79,13 +88,14 @@ class TeacherRecordingCapture implements TeacherRecordingCaptureBase {
 
   @override
   Future<void> flipCamera() async {
-    if (_cameras.length < 2) return;
+    if (_stagedForScreenshot || _cameras.length < 2) return;
     _lensIndex = (_lensIndex + 1) % _cameras.length;
     await _openController(_cameras[_lensIndex]);
   }
 
   @override
   Future<void> start(String pieceId, String mediaId) async {
+    if (_stagedForScreenshot) return; // the timer runs; nothing is recorded
     final controller = _controller;
     if (controller == null) {
       throw StateError('Camera is not initialized — call initialize() first.');
@@ -100,6 +110,9 @@ class TeacherRecordingCapture implements TeacherRecordingCaptureBase {
 
   @override
   Future<TeacherRecordingCaptureResult> stop() async {
+    if (_stagedForScreenshot) {
+      throw StateError('Nothing was recorded: the camera is a screenshot photo.');
+    }
     final controller = _controller;
     final videoPath = _videoPath;
     if (controller == null || videoPath == null) {
