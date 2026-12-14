@@ -163,8 +163,8 @@ a { color: var(--link); }
   .intro {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 300px;
-    grid-template-areas: "hero shots" "text shots" "try shots";
-    grid-template-rows: auto auto 1fr;
+    grid-template-areas: "hero shots" "text shots" "try try";
+    grid-template-rows: auto 1fr auto;
     column-gap: 36px;
     align-items: start;
     padding-top: 28px;
@@ -204,3 +204,28 @@ a { color: var(--link); }
 .thanks h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }
 .thanks ul { padding-left: 1.2em; }
 .thanks li { margin: 6px 0; }
+
+/* The tuner sits beside the features, below the fold; on a phone it leads
+   them, centred. */
+.more .tuner-shot {
+  display: block;
+  width: 62vw;
+  max-width: 240px;
+  height: auto;
+  margin: 16px auto 0;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(44, 36, 66, 0.15);
+}
+@media (min-width: 760px) {
+  .more {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    column-gap: 36px;
+    align-items: start;
+    border-top: 1px solid var(--staff);
+    padding-top: 24px;
+  }
+  .more .tuner-shot { width: 100%; margin: 0; }
+  .more .features { border-top: 0; padding-top: 0; }
+  .intro .try { margin-top: 8px; }
+}
