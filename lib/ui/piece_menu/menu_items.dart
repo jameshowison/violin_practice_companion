@@ -541,11 +541,7 @@ final Map<String, MenuItemSpec> pieceMenuItems = {
   ),
   'sections': MenuItemSpec(
     visible: (_, m) => m.staffNotTab,
-    (context, ref, m) => const Row(children: [
-      Text('Sections:'),
-      RedetectSectionsButton(),
-      ClearSectionsButton(),
-    ]),
+    (context, ref, m) => SectionsRow(m: m),
   ),
   'keywords': MenuItemSpec(
       (context, ref, m) => _pieceEdit(PieceEdit.keywords, m)),
@@ -868,96 +864,200 @@ class FingeringDensityPolicyPicker extends ConsumerWidget {
 /// sections. The only way an existing piece gets a newer detector: import is
 /// the only other place detection runs, and nothing records whether the
 /// sections it would replace were detected or placed by hand.
-class RedetectSectionsButton extends ConsumerWidget {
-  const RedetectSectionsButton({super.key});
+///
+/// [host] is the piece screen's context: the menu is closed first, so the
+/// confirmation sheet has the score to itself.
+Future<void> redetectSections(BuildContext host) async {
+  final container = ProviderScope.containerOf(host, listen: false);
+  final piece = container.read(selectedPieceProvider);
+  if (piece == null) return;
+  final messenger = ScaffoldMessenger.of(host);
+  void say(String text) =>
+      messenger.showSnackBar(SnackBar(content: Text(text)));
 
-  static String _describe(List<Section> sections) => sections.isEmpty
-      ? 'none'
-      : [
-          for (final s in sections)
-            s.startNote > 0
-                ? '${s.label}: bar ${s.startMeasure}, note ${s.startNote + 1}'
-                : '${s.label}: bar ${s.startMeasure}',
-        ].join('\n');
-
-  Future<void> _redetect(BuildContext context, WidgetRef ref) async {
-    // The menu can rebuild this button away while the dialog is up, taking
-    // its `ref` with it; the container outlives it.
-    final container = ProviderScope.containerOf(context, listen: false);
-    final piece = container.read(selectedPieceProvider);
-    if (piece == null) return;
-    final messenger = ScaffoldMessenger.of(context);
-    void say(String text) =>
-        messenger.showSnackBar(SnackBar(content: Text(text)));
-
-    final List<Section> found;
-    try {
-      String? sourceXml;
-      final abc = await container.read(abcSourceStoreProvider).read(piece.id);
-      if (abc != null) {
-        final converter = AbcConverter();
-        try {
-          sourceXml = (await converter.convert(abc)).musicXml;
-        } catch (_) {
-          // Detect from the piece alone.
-        } finally {
-          converter.dispose();
-        }
+  final List<Section> found;
+  try {
+    String? sourceXml;
+    final abc = await container.read(abcSourceStoreProvider).read(piece.id);
+    if (abc != null) {
+      final converter = AbcConverter();
+      try {
+        sourceXml = (await converter.convert(abc)).musicXml;
+      } catch (_) {
+        // Detect from the piece alone.
+      } finally {
+        converter.dispose();
       }
-      found = await container
-          .read(pieceRepositoryProvider)
-          .redetectSections(piece, sourceXml: sourceXml);
-    } catch (e) {
-      say('Could not detect sections: $e');
-      return;
     }
-    if (listEquals(found, piece.sections)) {
-      say('Sections already match what detection finds.');
-      return;
-    }
-    if (found.isEmpty) {
-      say('No sections found; left as they are.');
-      return;
-    }
-    if (piece.sections.isNotEmpty) {
-      if (!context.mounted) return;
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Replace sections?'),
-          content: Text('Now:\n${_describe(piece.sections)}\n\n'
-              'Detected:\n${_describe(found)}'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
+    found = await container
+        .read(pieceRepositoryProvider)
+        .redetectSections(piece, sourceXml: sourceXml);
+  } catch (e) {
+    say('Could not detect sections: $e');
+    return;
+  }
+  if (listEquals(found, piece.sections)) {
+    say('Sections already match what detection finds.');
+    return;
+  }
+  if (found.isEmpty) {
+    say('No sections found; left as they are.');
+    return;
+  }
+  if (piece.sections.isNotEmpty) {
+    if (!host.mounted) return;
+    final confirmed = await _confirmSectionsSheet(
+      host,
+      title: 'Replace sections?',
+      lists: [('Now', piece.sections), ('Detected', found)],
+      confirmKey: 'redetect_sections_replace',
+      confirmLabel: 'Replace',
+    );
+    if (confirmed != true) return;
+  }
+  await container.read(pieceRepositoryProvider).saveSections(piece.id, found);
+  container.read(selectedPieceProvider.notifier).state =
+      piece.copyWith(sections: found);
+  container.invalidate(piecesProvider);
+  container.invalidate(parsedPieceProvider);
+  say('Sections re-detected.');
+}
+
+/// Removes every section from the open piece, once confirmed — a clean slate
+/// for marking sections by hand when detection's guess is further off than
+/// it is worth correcting. Saved as an empty override, so a bundled piece's
+/// own sections don't come back either. [host] as for [redetectSections].
+Future<void> clearSections(BuildContext host) async {
+  final container = ProviderScope.containerOf(host, listen: false);
+  final piece = container.read(selectedPieceProvider);
+  if (piece == null || piece.sections.isEmpty) return;
+  final messenger = ScaffoldMessenger.of(host);
+  final confirmed = await _confirmSectionsSheet(
+    host,
+    title: 'Delete all sections?',
+    message: 'This removes all ${piece.sections.length} sections from '
+        '"${piece.title}". Re-detect can find them again.',
+    lists: [('Now', piece.sections)],
+    confirmKey: 'clear_sections_confirm',
+    confirmLabel: 'Delete',
+    destructive: true,
+  );
+  if (confirmed != true) return;
+  await container.read(pieceRepositoryProvider).saveSections(piece.id, []);
+  container.read(selectedPieceProvider.notifier).state =
+      piece.copyWith(sections: const []);
+  container.invalidate(piecesProvider);
+  container.invalidate(parsedPieceProvider);
+  messenger.showSnackBar(const SnackBar(content: Text('Sections deleted.')));
+}
+
+/// A section's place, as the confirmation lists it.
+String _sectionPlace(Section s) => s.startNote > 0
+    ? 'bar ${s.startMeasure}, note ${s.startNote + 1}'
+    : 'bar ${s.startMeasure}';
+
+/// A bottom sheet asking to go ahead with a change to the sections: under
+/// [title] and [message], each of [lists] as a column of label and place
+/// (side by side when there are two: Now and Detected), then Cancel and
+/// [confirmLabel]. A sheet rather than a dialog: it leaves the top of the
+/// score in view. True when confirmed.
+Future<bool?> _confirmSectionsSheet(
+  BuildContext context, {
+  required String title,
+  String? message,
+  required List<(String, List<Section>)> lists,
+  required String confirmKey,
+  required String confirmLabel,
+  bool destructive = false,
+}) {
+  return showModalBottomSheet<bool>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (ctx) {
+      final theme = Theme.of(ctx);
+      final muted = theme.colorScheme.onSurfaceVariant;
+      Widget column(String heading, List<Section> sections) => Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(heading,
+                  style: theme.textTheme.labelLarge?.copyWith(color: muted)),
+              const SizedBox(height: 4),
+              if (sections.isEmpty) const Text('None'),
+              for (final s in sections)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 2),
+                  child: Text.rich(TextSpan(children: [
+                    TextSpan(
+                        text: s.label,
+                        style: const TextStyle(fontWeight: FontWeight.w600)),
+                    TextSpan(
+                        text: '  ${_sectionPlace(s)}',
+                        style: TextStyle(color: muted)),
+                  ])),
+                ),
+            ],
+          );
+      return SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.6),
+          child: Padding(
+            key: const ValueKey('sections_confirm_sheet'),
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(title, style: theme.textTheme.titleMedium),
+                if (message != null) ...[
+                  const SizedBox(height: 6),
+                  Text(message),
+                ],
+                const SizedBox(height: 12),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (i, (heading, sections)) in lists.indexed) ...[
+                          if (i > 0) const SizedBox(width: 16),
+                          Expanded(child: column(heading, sections)),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      key: const ValueKey('sections_confirm_cancel'),
+                      onPressed: () => Navigator.pop(ctx, false),
+                      child: const Text('Cancel'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: FilledButton(
+                      key: ValueKey(confirmKey),
+                      style: destructive
+                          ? FilledButton.styleFrom(
+                              backgroundColor: theme.colorScheme.error,
+                              foregroundColor: theme.colorScheme.onError)
+                          : null,
+                      onPressed: () => Navigator.pop(ctx, true),
+                      child: Text(confirmLabel),
+                    ),
+                  ),
+                ]),
+              ],
             ),
-            TextButton(
-              key: const ValueKey('redetect_sections_replace'),
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Replace'),
-            ),
-          ],
+          ),
         ),
       );
-      if (confirmed != true) return;
-    }
-    await container.read(pieceRepositoryProvider).saveSections(piece.id, found);
-    container.read(selectedPieceProvider.notifier).state =
-        piece.copyWith(sections: found);
-    container.invalidate(piecesProvider);
-    container.invalidate(parsedPieceProvider);
-    say('Sections re-detected.');
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => TextButton.icon(
-        key: const ValueKey('redetect_sections'),
-        style: _sectionButtonStyle,
-        icon: const Icon(Icons.auto_fix_high, size: 18),
-        label: const Text('Re-detect'),
-        onPressed: () => _redetect(context, ref),
-      );
+    },
+  );
 }
 
 /// Compact, so "Sections:" and both its buttons share one row.
@@ -966,58 +1066,36 @@ final _sectionButtonStyle = TextButton.styleFrom(
   visualDensity: VisualDensity.compact,
 );
 
-/// Removes every section from the open piece, once confirmed — a clean slate
-/// for marking sections by hand when detection's guess is further off than
-/// it is worth correcting. Saved as an empty override, so a bundled piece's
-/// own sections don't come back either.
-class ClearSectionsButton extends ConsumerWidget {
-  const ClearSectionsButton({super.key});
+/// Edit ▸ Advanced's "Sections:" row: Re-detect and Delete all. Each closes
+/// the menu, then asks in a bottom sheet ([redetectSections],
+/// [clearSections]).
+class SectionsRow extends ConsumerWidget {
+  const SectionsRow({super.key, required this.m});
 
-  Future<void> _clear(BuildContext context) async {
-    // As for [RedetectSectionsButton]: the container outlives the drawer.
-    final container = ProviderScope.containerOf(context, listen: false);
-    final piece = container.read(selectedPieceProvider);
-    if (piece == null || piece.sections.isEmpty) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Delete all sections?'),
-        content: Text('This removes all ${piece.sections.length} sections '
-            'from "${piece.title}". Re-detect can find them again.'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            key: const ValueKey('clear_sections_confirm'),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed != true) return;
-    await container.read(pieceRepositoryProvider).saveSections(piece.id, []);
-    container.read(selectedPieceProvider.notifier).state =
-        piece.copyWith(sections: const []);
-    container.invalidate(piecesProvider);
-    container.invalidate(parsedPieceProvider);
-    messenger.showSnackBar(const SnackBar(content: Text('Sections deleted.')));
-  }
+  final PieceMenuContext m;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final hasSections =
         ref.watch(selectedPieceProvider)?.sections.isNotEmpty ?? false;
-    return TextButton.icon(
-      key: const ValueKey('clear_sections'),
+    return Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+      const Text('Sections:'),
+      TextButton.icon(
+        key: const ValueKey('redetect_sections'),
         style: _sectionButtonStyle,
-      icon: const Icon(Icons.delete_sweep_outlined, size: 18),
-      label: const Text('Delete all'),
-      onPressed: hasSections ? () => _clear(context) : null,
-    );
+        icon: const Icon(Icons.auto_fix_high, size: 18),
+        label: const Text('Re-detect'),
+        onPressed: () => m.act(() => redetectSections(m.host)),
+      ),
+      TextButton.icon(
+        key: const ValueKey('clear_sections'),
+        style: _sectionButtonStyle,
+        icon: const Icon(Icons.delete_sweep_outlined, size: 18),
+        label: const Text('Delete all'),
+        onPressed:
+            hasSections ? () => m.act(() => clearSections(m.host)) : null,
+      ),
+    ]);
   }
 }
 

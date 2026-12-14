@@ -18,14 +18,42 @@ import 'package:violin_practice_companion/services/practice_mode.dart';
 import 'package:violin_practice_companion/services/providers.dart';
 import 'package:violin_practice_companion/ui/piece_menu/piece_menu.dart';
 import 'package:score_view/score_view.dart';
+import 'package:musicxml_tools/musicxml_tools.dart' show Section;
+import 'package:violin_practice_companion/services/abc_source_store.dart';
 
 const _piece = Piece(
     id: 'ww', title: 'We Wish You', musicXmlAssetPath: 'a/ww.xml', sections: []);
 
 class _Repo extends PieceRepository {
+  final saved = <List<Section>>[];
+  List<Section> detected = const [];
+
   @override
   bool isBundled(String id) => false;
+
+  @override
+  Future<void> saveSections(String id, List<Section> sections) async =>
+      saved.add(sections);
+
+  @override
+  Future<List<Section>> redetectSections(Piece piece,
+          {String? sourceXml}) async =>
+      detected;
 }
+
+/// No ABC source: detection runs from the piece alone.
+class _NoAbc implements AbcSourceStore {
+  @override
+  Future<String?> read(String pieceId) async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const _sections = [
+  Section(label: 'A', startMeasure: 1),
+  Section(label: 'B', startMeasure: 9),
+];
 
 class _Host extends ConsumerWidget {
   const _Host({required this.tablet});
@@ -48,12 +76,15 @@ void main() {
   Future<ProviderContainer> pump(WidgetTester tester,
       {bool tablet = false,
       DisplayMode mode = DisplayMode.staff,
-      Map<String, Object> prefs = const {}}) async {
+      Map<String, Object> prefs = const {},
+      _Repo? repo,
+      Piece piece = _piece}) async {
     SharedPreferences.setMockInitialValues(prefs);
     final sp = await SharedPreferences.getInstance();
     final c = ProviderContainer(overrides: [
       sharedPreferencesProvider.overrideWithValue(sp),
-      pieceRepositoryProvider.overrideWithValue(_Repo()),
+      pieceRepositoryProvider.overrideWithValue(repo ?? _Repo()),
+      abcSourceStoreProvider.overrideWithValue(_NoAbc()),
       pieceMediaProvider
           .overrideWith((ref, id) async => const [PieceMedia.synthesized]),
       allPieceMetaProvider.overrideWith((ref) async => {}),
@@ -66,7 +97,7 @@ void main() {
       instrumentViewProvider.overrideWith((ref) async => null),
     ]);
     addTearDown(c.dispose);
-    c.read(selectedPieceProvider.notifier).state = _piece;
+    c.read(selectedPieceProvider.notifier).state = piece;
     c.read(displayModePrefProvider.notifier).state = mode;
     tester.view.physicalSize =
         tablet ? const Size(834, 1194) : const Size(375, 667);
@@ -208,6 +239,70 @@ void main() {
     expect(c.read(currentPlayerProvider)!.colour, 3);
     expect(c.read(playersProvider).first.colour, 0,
         reason: 'the others keep theirs');
+  });
+
+  group('Edit ▸ Sections', () {
+    const sectioned = Piece(
+        id: 'ww',
+        title: 'We Wish You',
+        musicXmlAssetPath: 'a/ww.xml',
+        sections: _sections);
+
+    Future<void> openSections(WidgetTester tester) async {
+      await tapKey(tester, 'piece_bar_menu');
+      await tapKey(tester, 'piece_menu_edit');
+      await tapKey(tester, 'piece_menu_advanced');
+      await tester.ensureVisible(find.byKey(const ValueKey('clear_sections')));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Delete all asks in a sheet, with the menu closed; Cancel '
+        'keeps them', (tester) async {
+      final repo = _Repo();
+      final c = await pump(tester, repo: repo, piece: sectioned);
+      await openSections(tester);
+      await tapKey(tester, 'clear_sections');
+      expect(find.byKey(const ValueKey('sections_confirm_sheet')),
+          findsOneWidget);
+      expect(find.text('Delete all sections?'), findsOneWidget);
+      expect(find.byKey(const ValueKey('piece_menu_panel_edit')), findsNothing,
+          reason: 'the menu closes first');
+      await tapKey(tester, 'sections_confirm_cancel');
+      expect(repo.saved, isEmpty);
+      expect(c.read(selectedPieceProvider)!.sections, _sections);
+    });
+
+    testWidgets('Delete all, confirmed', (tester) async {
+      final repo = _Repo();
+      final c = await pump(tester, repo: repo, piece: sectioned);
+      await openSections(tester);
+      await tapKey(tester, 'clear_sections');
+      await tapKey(tester, 'clear_sections_confirm');
+      expect(repo.saved, [isEmpty]);
+      expect(c.read(selectedPieceProvider)!.sections, isEmpty);
+      expect(find.text('Sections deleted.'), findsOneWidget);
+    });
+
+    testWidgets('Re-detect lists Now and Detected, and replaces on confirm',
+        (tester) async {
+      const found = [
+        Section(label: 'A', startMeasure: 1),
+        Section(label: 'B', startMeasure: 5, startNote: 2),
+        Section(label: 'C', startMeasure: 13),
+      ];
+      final repo = _Repo()..detected = found;
+      final c = await pump(tester, repo: repo, piece: sectioned);
+      await openSections(tester);
+      await tapKey(tester, 'redetect_sections');
+      expect(find.text('Replace sections?'), findsOneWidget);
+      expect(find.text('Now'), findsOneWidget);
+      expect(find.text('Detected'), findsOneWidget);
+      expect(find.textContaining('bar 5, note 3'), findsOneWidget);
+      await tapKey(tester, 'redetect_sections_replace');
+      expect(repo.saved, [found]);
+      expect(c.read(selectedPieceProvider)!.sections, found);
+      expect(find.text('Sections re-detected.'), findsOneWidget);
+    });
   });
 
   group('the tablet bar', () {
