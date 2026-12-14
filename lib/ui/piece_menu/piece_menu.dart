@@ -19,8 +19,9 @@ import 'menu_layout.dart';
 /// The panel is non-modal: no barrier, and taps inside it don't close it, so
 /// the score re-engraves underneath as each choice is made and can be seen
 /// before the next. A tap anywhere outside closes it (and still reaches what
-/// was tapped), as do the button again and Back. Taps on a popup or dialog
-/// opened from inside it (a tempo's percent, the BPM entry) don't.
+/// was tapped), as do the button again and Back. So an item that opens a
+/// dialog or sheet closes the menu first (`PieceMenuContext.act`): a tap on
+/// the dialog would otherwise count as outside.
 
 /// Gap kept between a panel and the screen's edge.
 const double _edgeMargin = 8;
@@ -320,10 +321,9 @@ abstract interface class _Anchor {
 }
 
 /// A button with a panel that opens below it, over the screen, without a
-/// barrier: see the file's comment for how it closes.
-///
-/// Not a `MenuAnchor`: that closes on any tap outside its own regions,
-/// including taps on a popup or dialog opened from inside it.
+/// barrier: Flutter's [MenuAnchor] with the panel as its one child. It
+/// closes on a tap outside (which still reaches what was tapped) and on a
+/// change of screen size; Back is added here.
 class _PanelAnchor extends StatefulWidget {
   const _PanelAnchor({
     required this.width,
@@ -342,13 +342,13 @@ class _PanelAnchor extends StatefulWidget {
 }
 
 class _PanelAnchorState extends State<_PanelAnchor> implements _Anchor {
-  final _portal = OverlayPortalController();
+  final _menu = MenuController();
+
+  /// Where the button was when the panel opened.
   Rect _button = Rect.zero;
-  Size? _screen;
-  ModalRoute<Object?>? _route;
 
   @override
-  bool get isOpen => _portal.isShowing;
+  bool get isOpen => _menu.isOpen;
 
   @override
   void toggle() => isOpen ? close() : _open();
@@ -357,80 +357,71 @@ class _PanelAnchorState extends State<_PanelAnchor> implements _Anchor {
     final box = context.findRenderObject() as RenderBox?;
     if (box == null || !box.hasSize) return;
     widget.onOpen?.call();
-    setState(() {
-      _button = box.localToGlobal(Offset.zero) & box.size;
-      _screen = MediaQuery.sizeOf(context);
-      _portal.show();
-    });
+    _button = box.localToGlobal(Offset.zero) & box.size;
+    _menu.open();
   }
 
   @override
   void close() {
-    if (!mounted || !isOpen) return;
-    setState(_portal.hide);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _route = ModalRoute.of(context);
-    // A rotation moves the button out from under its panel.
-    if (isOpen && MediaQuery.sizeOf(context) != _screen) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => close());
-    }
-  }
-
-  void _tappedOutside(PointerDownEvent _) {
-    // A popup or dialog opened from the panel sits over the piece's route;
-    // a tap on it is not a tap on the screen.
-    if (_route?.isCurrent ?? true) close();
-  }
-
-  Widget _overlay(BuildContext context) {
-    final size = MediaQuery.sizeOf(context);
-    final padding = MediaQuery.paddingOf(context);
-    final width = math.min(widget.width, size.width - 2 * _edgeMargin);
-    // Right-aligned under its button, kept off the screen's edges.
-    final left = (_button.right - width).clamp(
-        _edgeMargin, math.max(_edgeMargin, size.width - width - _edgeMargin)).toDouble();
-    final top = _button.bottom + 4;
-    final maxHeight =
-        math.max(120.0, size.height - top - padding.bottom - _edgeMargin);
-    return Positioned(
-      left: left,
-      top: top,
-      width: width,
-      child: TapRegion(
-        groupId: this,
-        onTapOutside: _tappedOutside,
-        child: Material(
-          elevation: 8,
-          borderRadius: BorderRadius.circular(12),
-          clipBehavior: Clip.antiAlias,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: maxHeight),
-            child: widget.panel(context, this),
-          ),
-        ),
-      ),
-    );
+    if (mounted && isOpen) _menu.close();
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final width = math.min(widget.width, size.width - 2 * _edgeMargin);
+    final maxHeight = math.max(
+        120.0, size.height - _button.bottom - 4 - padding.bottom - _edgeMargin);
+    // Right-aligned under its button, kept [_edgeMargin] off the screen's
+    // right edge (the menu itself only keeps off the edge, not a margin).
+    final inset =
+        math.max(0.0, _button.right - (size.width - _edgeMargin));
     return PopScope(
       // Back closes the panel first.
       canPop: !isOpen,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) close();
       },
-      child: TapRegion(
-        groupId: this,
-        child: OverlayPortal(
-          controller: _portal,
-          overlayChildBuilder: _overlay,
-          child: widget.button(context, this),
+      child: MenuAnchor(
+        controller: _menu,
+        animated: false,
+        onOpen: () => setState(() {}),
+        onClose: () => setState(() {}),
+        style: MenuStyle(
+          alignment: AlignmentDirectional.bottomEnd,
+          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+          elevation: const WidgetStatePropertyAll(8),
+          backgroundColor: WidgetStatePropertyAll(theme.canvasColor),
+          surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+          shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+          visualDensity: theme.visualDensity,
         ),
+        alignmentOffset: Offset(-width - inset, 4),
+        reservedPadding: const EdgeInsets.all(_edgeMargin),
+        menuChildren: [
+          SizedBox(
+            width: width,
+            // The panel scrolls itself, under a pinned heading; the menu's
+            // own scroller (and its primary controller) never has to move.
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: maxHeight),
+              child: PrimaryScrollController.none(
+                // A floating panel is clear of the screen's cutouts; without
+                // this a ListTile pads itself by them in landscape.
+                child: MediaQuery.removePadding(
+                  context: context,
+                  removeLeft: true,
+                  removeRight: true,
+                  child: widget.panel(context, this),
+                ),
+              ),
+            ),
+          ),
+        ],
+        builder: (context, controller, child) => widget.button(context, this),
       ),
     );
   }

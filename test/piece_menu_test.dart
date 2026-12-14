@@ -78,7 +78,8 @@ void main() {
       DisplayMode mode = DisplayMode.staff,
       Map<String, Object> prefs = const {},
       _Repo? repo,
-      Piece piece = _piece}) async {
+      Piece piece = _piece,
+      bool pushed = false}) async {
     SharedPreferences.setMockInitialValues(prefs);
     final sp = await SharedPreferences.getInstance();
     final c = ProviderContainer(overrides: [
@@ -105,7 +106,13 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(UncontrolledProviderScope(
       container: c,
-      child: MaterialApp(home: _Host(tablet: tablet)),
+      child: pushed
+          // Over a list, as the piece screen is, so Back has a page to leave.
+          ? MaterialApp(initialRoute: '/piece', routes: {
+              '/': (_) => const Text('piece list'),
+              '/piece': (_) => _Host(tablet: tablet),
+            })
+          : MaterialApp(home: _Host(tablet: tablet)),
     ));
     await tester.pumpAndSettle();
     return c;
@@ -144,6 +151,12 @@ void main() {
       final right =
           tester.getRect(find.byKey(const ValueKey('staff_size_fixed'))).right;
       expect(right, lessThanOrEqualTo(375 - 8));
+      expect(
+          tester
+              .getRect(find.byKey(const ValueKey('piece_menu_panel_layout')))
+              .right,
+          lessThanOrEqualTo(375 - 8),
+          reason: 'the panel keeps off the screen edge');
 
       await tapKey(tester, 'piece_menu_advanced');
       expect(find.text('Staff spacing'), findsOneWidget);
@@ -164,6 +177,34 @@ void main() {
       await tester.tapAt(const Offset(40, 600));
       await tester.pumpAndSettle();
       expect(find.text('Share'), findsNothing);
+    });
+
+    testWidgets('Back closes the panel and stays on the piece',
+        (tester) async {
+      await pump(tester, pushed: true);
+      await tapKey(tester, 'piece_bar_menu');
+      await tapKey(tester, 'bar_menu_size');
+      expect(find.byKey(const ValueKey('piece_menu_panel_layout')),
+          findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('piece_menu_panel_layout')),
+          findsNothing);
+      expect(find.byKey(const ValueKey('piece_bar_menu')), findsOneWidget);
+      // With the panel shut, Back leaves the piece as usual.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('piece list'), findsOneWidget);
+    });
+
+    testWidgets('a rotation closes the panel', (tester) async {
+      await pump(tester);
+      await tapKey(tester, 'piece_bar_menu');
+      await tapKey(tester, 'bar_menu_size');
+      tester.view.physicalSize = const Size(667, 375);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('piece_menu_panel_layout')),
+          findsNothing);
     });
 
     testWidgets('the panel opens on the rows again', (tester) async {
