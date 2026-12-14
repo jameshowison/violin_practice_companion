@@ -116,3 +116,91 @@ a { color: var(--link); }
   .hero-icon { width: 136px; height: 136px; border-radius: 30px; }
   .site-header nav { gap: 12px; }
 }
+
+.try { padding: 8px 0 8px; }
+.try > h2 { text-align: center; font-size: 26px; margin: 0 0 12px; }
+.try-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 16px;
+}
+.try-cards article {
+  background: var(--card);
+  border-radius: 14px;
+  padding: 18px 20px;
+  border: 2px solid var(--gold);
+}
+.try-cards h3 { font-size: 20px; margin: 0 0 6px; }
+.try-cards ol { margin: 0; padding-left: 1.3em; }
+.try-cards li { margin: 4px 0; }
+.favour { font-size: 15px; color: var(--ink-soft); margin: 12px 0 0; }
+
+.teachers { max-width: 40em; margin: 0 auto; padding: 8px 0 8px; }
+.teachers h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }
+
+.promise-line, .audience { max-width: 34em; margin: 0 auto 12px; font-size: 16px; color: var(--ink-soft); }
+.promise-line strong, .audience strong { color: var(--ink); }
+
+.shots {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: 8px 4px 20px;
+  justify-content: safe center;
+}
+.shots img {
+  flex: 0 0 auto;
+  width: 152px;
+  height: auto;
+  border-radius: 16px;
+  box-shadow: 0 6px 20px rgba(44, 36, 66, 0.15);
+  scroll-snap-align: center;
+}
+@media (max-width: 480px) { .shots img { width: 62vw; } }
+
+.pitch { max-width: 32em; margin: 0 auto 16px; padding-left: 1.2em; text-align: left; }
+.pitch li { margin: 6px 0; }
+
+/* Intro: the text and the try-it cards on the left, the screenshots down the
+   right. On a phone the screenshots become a swipeable row between them. */
+.hero { padding-bottom: 8px; }
+.intro-text .lede, .intro-text .pitch, .intro-text .promise-line, .intro-text .audience {
+  max-width: none;
+  margin: 0 0 14px;
+}
+.intro-text .status { margin: 4px 0 20px; }
+.intro-text { text-align: left; }
+
+@media (min-width: 760px) {
+  .intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 300px;
+    grid-template-areas: "text shots" "try shots";
+    grid-template-rows: auto 1fr;
+    column-gap: 36px;
+    align-items: start;
+  }
+  .intro-text { grid-area: text; }
+  .intro .try { grid-area: try; }
+  .intro .try > h2 { text-align: left; }
+  .intro .shots {
+    grid-area: shots;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    overflow: visible;
+    padding: 4px 0 0;
+  }
+  .intro .shots img { width: 100%; }
+  .intro .shots img:last-child:nth-child(odd) {
+    grid-column: span 2;
+    justify-self: center;
+    width: calc(50% - 6px);
+  }
+}
+
+.thanks { max-width: 40em; margin: 0 auto; padding: 8px 0 32px; }
+.thanks h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }
+.thanks ul { padding-left: 1.2em; }
+.thanks li { margin: 6px 0; }

@@ -56,6 +56,8 @@ def main() -> None:
         for key in ("title", "description"):
             if key not in meta:
                 sys.exit(f"{page.name}: missing <!-- {key}: ... -->")
+        if "TODO-LINK" in body:
+            sys.exit(f"{page.name}: fill in the TODO-LINK placeholders before deploying")
         (OUT / page.name).write_text(
             render(template, page.stem, meta["title"], meta["description"], body)
         )
@@ -72,6 +74,9 @@ def main() -> None:
     )
 
     shutil.copy(SRC / "style.css", OUT / "style.css")
+    # Screenshots live in docs/images/ (repo_content_policy_test allows images
+    # only there); taken from build/screenshots/out/iphone, minus the scan photo.
+    shutil.copytree(ROOT / "docs/images/site", OUT / "shots")
     shutil.copy(ICONS / "Icon-App-1024x1024@1x.png", OUT / "icon-1024.png")
     shutil.copy(ICONS / "Icon-App-60x60@3x.png", OUT / "icon-180.png")
     # Custom domain for GitHub Pages (also set in the repo's Pages settings).
