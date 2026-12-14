@@ -106,7 +106,7 @@ Every piece in view must be a bundled public-domain one.
 | --- | --- | --- | --- |
 | 1 | Fingerings on every note | Lightly Row, Annotated view, two bars a line, three bars selected |
 | 1a | Take a video of your teacher | The record-a-demo screen, recording, its camera picture a silhouette of a teacher (README, "App Store screenshots": `SCREENSHOT_CAMERA`) | |
-| 2 | Hear and see your teacher play this part slowly | Same piece, one bar selected, playing at 60%, the teacher's video ("Teacher demo", a silhouette still) floating over the score |
+| 2 | …and it's synced up, even slowed down | Same piece, one bar selected, playing at 60%, the teacher's video ("Teacher demo", a silhouette still) floating over the score |
 | 3 | Snap a photo of your music | "Crop to Music" on a photo of a printed public-domain page |
 | 4 | …and it's ready to practice | The piece that scan made, Annotated, laid out like the printed page | iphone 405,492 → 586,1990 r440 ×2.2 |
 | 5 | Tune up before you practice | The tuner, in the Playful look |
