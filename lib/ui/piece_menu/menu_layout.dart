@@ -105,8 +105,6 @@ const pieceMenuLayout = <MenuSection>[
     icon: Icons.play_circle,
     front: ['practice_mode', 'count_in'],
     advanced: [
-      'tempo_presets',
-      'perf_tempo',
       'lead_in',
       'highlight_lead',
       'practice_fade',

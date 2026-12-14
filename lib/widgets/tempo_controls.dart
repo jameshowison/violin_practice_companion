@@ -203,7 +203,7 @@ class _BpmDialogState extends State<_BpmDialog> {
 }
 
 /// What the play tray's tempo menu can do besides picking a preset.
-enum _TempoAction { setPerformance, followRecording }
+enum _TempoAction { setPerformance, followRecording, presets }
 
 /// The play tray's tempo control: Slow / Medium / Performance at this piece's
 /// tempo, each showing its bpm, and Custom, which asks for a number. Picking
@@ -272,6 +272,8 @@ class TempoPresetPicker extends ConsumerWidget {
           ref
               .read(piecePerformanceOverrideProvider(piece.id).notifier)
               .set(null);
+        case _TempoAction.presets:
+          if (context.mounted) await showTempoPresetsSheet(context);
       }
     }
 
@@ -318,6 +320,12 @@ class TempoPresetPicker extends ConsumerWidget {
                       : 'Use default (${settings.performance})'),
             ),
         ],
+        const PopupMenuDivider(),
+        const PopupMenuItem<Object>(
+          key: ValueKey('tempo_presets_item'),
+          value: _TempoAction.presets,
+          child: Text('Change Slow and Medium…'),
+        ),
       ],
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -348,8 +356,31 @@ class TempoPresetPicker extends ConsumerWidget {
   }
 }
 
+/// The tempo menu's "Change Slow and Medium…": what the named tempos mean,
+/// and the performance tempo for a piece with nothing else to go by. The
+/// only place these are set (plan.md §11).
+Future<void> showTempoPresetsSheet(BuildContext context) =>
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => const SafeArea(
+        child: Padding(
+          key: ValueKey('tempo_presets_sheet'),
+          padding: EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TempoPresetSettings(),
+              PerformanceTempoSetting(),
+            ],
+          ),
+        ),
+      ),
+    );
+
 /// What the named tempos mean: Slow and Medium as shares of the piece's
-/// performance tempo. In the piece menu's Play & practice ▸ Advanced.
+/// performance tempo. In [showTempoPresetsSheet].
 class TempoPresetSettings extends ConsumerWidget {
   const TempoPresetSettings({super.key});
 
@@ -398,6 +429,7 @@ class TempoPresetSettings extends ConsumerWidget {
 }
 
 /// The performance tempo for a piece with no recording and none set by hand.
+/// In [showTempoPresetsSheet].
 class PerformanceTempoSetting extends ConsumerWidget {
   const PerformanceTempoSetting({super.key});
 

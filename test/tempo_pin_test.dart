@@ -100,5 +100,28 @@ void main() {
       expect(c.read(piecePerformanceOverrideProvider('p')), isNull);
       expect(find.byKey(const ValueKey('tempo_pinned')), findsNothing);
     });
+
+    // The one place the presets are set (plan.md §11): a sheet from the
+    // tempo menu, not the piece's settings menu.
+    testWidgets('"Change Slow and Medium…" opens a sheet that sets a percent',
+        (tester) async {
+      final c = await pump(tester);
+      await tester.tap(find.byType(TempoPresetPicker));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('tempo_presets_item')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('tempo_presets_sheet')), findsOneWidget);
+      expect(find.text('Performance tempo, if no recording'), findsOneWidget);
+
+      final slow = c.read(tempoSettingsProvider).percentFor(TempoPreset.slow);
+      final pick = slow == 50 ? 40 : 50;
+      await tester.tap(find.byTooltip('Slow: share of the performance tempo'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('$pick%').last);
+      await tester.pumpAndSettle();
+      expect(c.read(tempoSettingsProvider).percentFor(TempoPreset.slow), pick);
+      expect(find.byKey(const ValueKey('tempo_presets_sheet')), findsOneWidget,
+          reason: 'the sheet stays open for Medium');
+    });
   });
 }

@@ -31,7 +31,6 @@ import '../../widgets/player_badge.dart';
 import '../../widgets/print_sheet.dart';
 import '../../widgets/share_piece_sheet.dart';
 import '../../widgets/staff_view_menu.dart';
-import '../../widgets/tempo_controls.dart';
 import '../../widgets/transpose_sheet.dart';
 import 'menu_layout.dart';
 
@@ -421,14 +420,9 @@ final Map<String, MenuItemSpec> pieceMenuItems = {
     ),
   ),
   'count_in': MenuItemSpec((context, ref, m) => const CountInSlider()),
-  'tempo_presets': MenuItemSpec(
-    visible: (_, m) => m.selectedMedia.isSynthesized,
-    (context, ref, m) => const TempoPresetSettings(),
-  ),
-  'perf_tempo': MenuItemSpec(
-    visible: (_, m) => m.selectedMedia.isSynthesized,
-    (context, ref, m) => const PerformanceTempoSetting(),
-  ),
+  // Tempo presets and the default performance tempo are set from the
+  // playing bar's tempo menu ("Change Slow and Medium…"), the one place
+  // tempo is chosen.
   'lead_in': MenuItemSpec(
     visible: (ref, _) => ref.watch(resolvedCountInProvider) != null,
     (context, ref, m) => const RecordingLeadInPicker(),

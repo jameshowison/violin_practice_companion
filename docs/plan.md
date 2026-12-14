@@ -1608,7 +1608,7 @@ chord instruments" and "up front for exercises".
 | Player (the player's avatar) | Who's playing; Instrument | Name; Colour (new: changeable after adding); Music written for violin (viola/cello); Copy to all players…; Add, rename or remove players |
 | Layout (`Icons.zoom_in`) | Original page (scans); View; Fit / Custom / Like original scan; Small · Medium · Large; Lyrics verse | Chord symbols*; Flowing / Sections; Staff spacing; Two-string chops |
 | Fingerings (the open-string stringling, as `_paintStringling` draws it in Playful) | Fingering detail; String colour; Note names; Prefer Open / Auto / 4th finger (violin family) or Fret positions (mandolin) | Which fingerings matter; Colour notes by string |
-| Play & practice (`Icons.play_circle`) | Practice mode; Count-in | Tempo presets (Slow %, Medium %); Performance tempo; Count-in with a recording; Highlight lead; Fade on each loop pass; Keep fading after a peek; Highlight every note |
+| Play & practice (`Icons.play_circle`) | Practice mode; Count-in | Count-in with a recording; Highlight lead; Fade on each loop pass; Keep fading after a peek; Highlight every note |
 | Edit (`Icons.edit`) | Change exercise… (exercises only); Transpose…; Lyrics…; Rename… | Suggest chords…*; Sections (re-detect, delete all); Keywords…; Export as ABC…; Hide from list; Delete… |
 | Share (`Icons.ios_share`) | Share piece and recordings…; Print or PDF… | Ask a chat app about it… |
 
@@ -1632,6 +1632,11 @@ ukulele). Violin, viola and recorder don't see them at all, as before
 - **Practice-mode fades** (Fade on each loop pass, Keep fading after a
   peek) move from the Settings screen to Play & practice ▸ Advanced. They
   are still per player.
+- **Tempo is set in one place,** the playing bar's tempo menu: it already
+  picks a preset and sets or releases the piece's performance tempo, and
+  its "Change Slow and Medium…" opens a sheet with the Slow and Medium
+  percentages and the performance tempo for a piece with nothing else to go
+  by. Tempo presets and Performance tempo are not in the ⋮ menu.
 - **The Settings screen keeps** appearance, the privacy note, thanks, and
   players and instruments too (a family sets those up before opening any
   piece).
@@ -1651,7 +1656,9 @@ drawer by `ValueKey` will need their paths updated. Keep the keys.
 iPad and dev-android. The panel is the app's own anchored overlay rather
 than a `MenuAnchor`, so a popup or dialog opened from inside it (a tempo's
 percent, the BPM entry) doesn't close it; Back closes it first. Phones in
-landscape get the ⋮ too (the icon bar is for tablets).
+landscape get the ⋮ too (the icon bar is for tablets). Tempo presets and
+Performance tempo left Play & practice ▸ Advanced for a sheet from the
+tempo menu ("Change Slow and Medium…", `showTempoPresetsSheet`).
 
 - **Chord symbols and Suggest chords for violin, viola and recorder** stay
   hidden, as today (owner's decision, 2026-12-14). Showing them would have
