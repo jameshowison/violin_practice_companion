@@ -319,8 +319,10 @@ names no method or edition (CLAUDE.md, "Content and copyright").
 up by the APK's versionCode. `--split-per-abi` would make the arm64 APK's
 2000 + N, so the build doesn't use it: `fdroid_prepare.sh` sets
 `stringlings.fdroid=true` in `android/gradle.properties`, and
-`android/app/build.gradle.kts` then adds `ndk { abiFilters += "arm64-v8a" }`
-(and the package id suffix `.fdroid`). The versionCode stays pubspec's build
+`android/app/build.gradle.kts` then leaves the other ABIs' libraries out of
+the APK (`packaging.jniLibs.excludes`; `ndk.abiFilters` doesn't work, since
+Flutter's Gradle plugin clears it and puts its three ABIs back) and adds the
+package id suffix `.fdroid`. Measured: 212 MB, `native-code: 'arm64-v8a'`. The versionCode stays pubspec's build
 number, so build 10's changelog is `changelogs/10.txt`.
 
 **Package id: `app.stringlings.fdroid` (decided 2026-12-15).** A separate id
@@ -329,18 +331,10 @@ side by side and neither claims to update the other (F-Droid signs with its
 own key, Play with Google's). A user moving between them starts with an empty
 library; a `.stringlings` export carries pieces across.
 
-**Images: not committed, because the content guard refuses them.**
-`test/repo_content_policy_test.dart` allows images only under
-`android/app/src/main/res/`, `ios/Runner/Assets.xcassets/` and `docs/images/`,
-so `fastlane/metadata/android/en-US/images/*.png` would fail `flutter test`.
-Proposed change (not applied), one line in `_mediaAllowed`:
-
-```dart
-  'fastlane/metadata/android/', // store icon and screenshots of the app itself
-```
-
-Then:
-- **Icon** (512×512, opaque): `sips -z 512 512
+**Images.** `test/repo_content_policy_test.dart` allows
+`fastlane/metadata/android/` (2026-12-15) for the icon and screenshots of the
+app itself.
+- **Icon** (512×512, opaque, committed): `sips -z 512 512
   ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png
   --out fastlane/metadata/android/en-US/images/icon.png`. That's the full
   artwork from `scripts/gen_app_icons.sh`, the same as Android's legacy

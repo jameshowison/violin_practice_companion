@@ -40,7 +40,10 @@ android {
     // is what F-Droid names the changelogs by.
     val fdroid = (project.findProperty("stringlings.fdroid") as String?) == "true"
     if (fdroid) {
-        defaultConfig.ndk { abiFilters += "arm64-v8a" }
+        // Not ndk.abiFilters: Flutter's Gradle plugin clears those and puts
+        // back all three of its ABIs (FlutterPlugin.configureAbiWithoutSplits),
+        // so drop the other ABIs' libraries (plugins' AARs carry them) here.
+        packaging.jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86_64/**", "lib/x86/**")
     }
 
     flavorDimensions += "edition"

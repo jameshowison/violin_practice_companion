@@ -31,7 +31,7 @@ Repo: https://github.com/jameshowison/violin_practice_companion.git
 Builds:
   - versionName: 1.2.1
     # pubspec's build number, unchanged: the arm64-only filter is a Gradle
-    # abiFilter switched on by fdroid_prepare.sh, not --split-per-abi (which
+    # ABI exclusion switched on by fdroid_prepare.sh, not --split-per-abi (which
     # would make it 2000 + N). Package id app.stringlings.fdroid, from the
     # same switch.
     versionCode: 10
@@ -107,7 +107,7 @@ Builds:
       # deferred-components classes (com/google/android/play/core/...) that
       # F-Droid's APK scanner rejects. 1.1.0's release APK had none left.
       # --target-platform makes Flutter compile Dart (and Gradle Verovio) for
-      # arm64 only; the Gradle abiFilter drops the other ABIs' plugin
+      # arm64 only; the Gradle packaging exclusion drops the other ABIs' plugin
       # libraries. VEROVIO_SOURCE_DIR goes on this line so it reaches Gradle.
       - VEROVIO_SOURCE_DIR=$$Verovio$$ $$flutter$$/bin/flutter build apk --release
         --flavor stringlings --target-platform android-arm64

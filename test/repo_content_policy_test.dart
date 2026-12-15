@@ -14,6 +14,7 @@ const _mediaAllowed = <String>[
   'android/app/src/main/res/', // launcher icons
   'ios/Runner/Assets.xcassets/',
   'docs/images/', // screenshots of the app itself
+  'fastlane/metadata/android/', // F-Droid icon and screenshots of the app itself
 ];
 
 /// Engraved output of the project's own public scores, used as test input.
