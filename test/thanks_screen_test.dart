@@ -88,7 +88,7 @@ void main() {
         own = e.paragraphs.map((p) => p.text).join('\n');
       }
     }
-    expect(names, containsAll(['Stringlings', 'homr', 'OpenSheetMusicDisplay',
+    expect(names, containsAll(['Stringlings', 'homr',
         'abcjs', 'GeneralUser GS', 'Nunito', 'Comic Neue', 'Verovio',
         'ONNX Runtime',
         'iOS libraries (CocoaPods)', 'Android libraries']));

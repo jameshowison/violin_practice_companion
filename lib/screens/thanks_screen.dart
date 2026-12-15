@@ -88,10 +88,6 @@ class ThanksScreen extends StatelessWidget {
           heading('Also thanks to'),
           for (final (name, what) in const [
             ('Verovio', 'engraves the score (LGPL-3.0)'),
-            (
-              'OpenSheetMusicDisplay and VexFlow',
-              'a second score renderer (BSD-3-Clause, MIT)'
-            ),
             ('abcjs', 'reads tunes written in ABC notation (MIT)'),
             (
               'GeneralUser GS',
