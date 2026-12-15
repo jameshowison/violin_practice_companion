@@ -195,9 +195,11 @@ while PaperT added a B5 half in voice 2 at the same moment. So gate on bars,
 key and title, never on exact notes. In scripts, launch with
 `am start -n`: `monkey`'s launcher intent once did nothing on the emulator.
 
-Two uCrop traps: the frame resizes **only by its corners**, which sit inside the
-system back-gesture strip at the screen edge — drag them purely vertically (a
-horizontal inward swipe fires Back). And wait ~2s after the crop screen appears,
+Two uCrop traps: the frame resizes **only by its corners**. They used to sit
+inside the system back-gesture strip at the screen edge; since 2026-12-15 the
+app insets the frame by 56dp (`ucrop_padding_crop_frame`,
+`android/app/src/main/res/values/ucrop.xml`), but a drag that starts near the
+edge can still fire Back, so drag purely vertically. And wait ~2s after the crop screen appears,
 or the drag lands before the image loads and is silently lost.
 
 **Muting:** `cmd media_session volume --set 0` silently does nothing right after

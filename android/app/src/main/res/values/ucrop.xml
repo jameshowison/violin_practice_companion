@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- uCrop (image_cropper's Android cropper) insets its crop frame by this
+         much on every side; the library's default is 16dp. Its corners are
+         the only resize handles, grabbed within 30dp
+         (ucrop_default_crop_rect_corner_touch_threshold), and a gesture
+         navigation back strip is ~30dp wide (60px at 2x on PaperT), so at
+         16dp a corner drag from the left edge was often taken as Back.
+         At 56dp the frame (and the picture) is a little smaller and each
+         corner sits ~26dp clear of the strip. -->
+    <dimen name="ucrop_padding_crop_frame">56dp</dimen>
+</resources>
