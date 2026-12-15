@@ -77,6 +77,9 @@ android {
 
     buildTypes {
         release {
+            // Flutter's plugin turns R8 on for release; these keep the
+            // classes native libraries find by name (see the file).
+            proguardFiles("proguard-rules.pro")
             signingConfig = signingConfigs.getByName(
                 if (uploadKeystore != null) "upload" else "debug")
         }
