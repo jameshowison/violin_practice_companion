@@ -15,7 +15,8 @@
 #      camera scan then takes a plain photo with the system camera, and the
 #      usual uCrop step frames it), and deletes doc_scanner_gms.dart, the
 #      only file that imports the package;
-#   3. runs `flutter pub get`, which rewrites pubspec.lock and the generated
+#   3. drops its entry from pubspec.lock and runs `flutter pub get
+#      --enforce-lockfile` (as F-Droid resolves), which regenerates the
 #      plugin registrants without it.
 #
 # Idempotent: a second run finds nothing left to change. It edits tracked
@@ -53,9 +54,19 @@ if left="$(grep -rln 'package:flutter_doc_scanner' lib packages 2>/dev/null)"; t
   echo "✘ still imported by: $left" >&2; exit 1
 fi
 
-# 3. Resolve without it.
-flutter pub get
+# 3. Drop its entry from pubspec.lock by hand (it has no dependencies of its
+# own that nothing else uses, so that is its whole footprint), then resolve
+# with --enforce-lockfile: F-Droid's recipe resolves that way, and it fails
+# if the edited lock doesn't match pubspec.yaml exactly, so no other
+# package's version can move.
+awk '
+  /^  flutter_doc_scanner:$/ { skip = 1; next }
+  skip && /^  [^ ]/          { skip = 0 }
+  skip && /^[^ ]/            { skip = 0 }
+  !skip
+' pubspec.lock > pubspec.lock.tmp && mv pubspec.lock.tmp pubspec.lock
 if grep -q 'flutter_doc_scanner' pubspec.lock; then
   echo "✘ pubspec.lock still lists flutter_doc_scanner" >&2; exit 1
 fi
+flutter pub get --enforce-lockfile
 echo "✔ F-Droid variant prepared (no flutter_doc_scanner, no Play Services)"

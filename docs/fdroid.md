@@ -23,9 +23,13 @@ with the same API, `scanDocumentPages()`:
   unaffected.
 
 `bash scripts/fdroid_prepare.sh` makes the switch. It deletes the
-`flutter_doc_scanner` line from `pubspec.yaml`, points `doc_scanner.dart` at
-the stub, deletes `doc_scanner_gms.dart`, and runs `flutter pub get`. It is
-idempotent, and F-Droid's recipe runs it in `prebuild`. Then build as usual
+`flutter_doc_scanner` line from `pubspec.yaml` and its entry from
+`pubspec.lock`, points `doc_scanner.dart` at the stub, deletes
+`doc_scanner_gms.dart`, and runs `flutter pub get --enforce-lockfile`. F-Droid
+resolves with that flag, which refuses a lock that doesn't match the pubspec
+exactly, so the edited lock is checked and no other package's version can
+move. (Left with the committed lock, it fails.) It is idempotent, and
+F-Droid's recipe runs it in `prebuild`. Then build as usual
 (`bash scripts/android_build.sh --release`). It edits tracked files; undo with
 `git checkout -- pubspec.yaml pubspec.lock lib/services/ && flutter pub get`.
 
@@ -41,3 +45,10 @@ That prints nothing after `fdroid_prepare.sh`. Before it, it lists
 `play-services-mlkit-document-scanner`, `play-services-base`/`basement`/`tasks`,
 `com.google.mlkit:common` and five `com.google.firebase` libraries. (Adding
 `play` to the pattern also matches Media3's `exoplayer`, which is open source.)
+
+One `gms` name is left in the merged manifest, and it isn't a dependency:
+image_picker_android declares a disabled stub service,
+`com.google.android.gms.metadata.ModuleDependencies`, to ask Play Services
+for the backported photo picker on old Android versions. It has no code
+behind it in the APK (the dex files have no `com/google/android/gms` class),
+and it is in every build that uses image_picker.
