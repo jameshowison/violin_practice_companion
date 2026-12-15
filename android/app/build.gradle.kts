@@ -80,8 +80,16 @@ android {
             // Flutter's plugin turns R8 on for release; these keep the
             // classes native libraries find by name (see the file).
             proguardFiles("proguard-rules.pro")
-            signingConfig = signingConfigs.getByName(
-                if (uploadKeystore != null) "upload" else "debug")
+            // Each assignment on its own line, with no spaces after `=`: F-Droid's
+            // build server deletes such lines (fdroidserver remove_signing_keys,
+            // regex `signingConfig\s*[= ]\s*[^ ]*$`), leaving empty branches and
+            // an unsigned release for F-Droid to sign. A wrapped call left its
+            // continuation line behind as a syntax error.
+            if (uploadKeystore != null) {
+                signingConfig = signingConfigs.getByName("upload")
+            } else {
+                signingConfig = signingConfigs.getByName("debug")
+            }
         }
     }
 }

@@ -7,6 +7,10 @@
 //
 //   node scripts/layout_experiments.cjs <piece.musicxml> <sections.json> <out.html> [notes.html]
 //
+// Needs jsdom, which is not a declared dependency (the repo has no
+// package.json, so F-Droid's scanner has no unlocked one to refuse):
+//   npm install --no-save jsdom
+//
 // The XML transforms here mirror what the app does before an engrave
 // (hide the opening clef/time, hide the clef/time Verovio would repeat at a
 // break, `<print new-system>` at each break) and add the candidates under
