@@ -1,0 +1,8 @@
+First release on F-Droid.
+
+* Fingerings above every note, for violin, viola, cello, mandolin, recorder and Irish flute
+* Read a photo or PDF of printed music into a new piece
+* Play a piece or a few bars, with each note lit as it sounds
+* Record your teacher; the recording lines up with the score
+* Players: one per child, each with their own instrument
+* A tuner, with a drone to tune by ear

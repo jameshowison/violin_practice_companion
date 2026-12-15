@@ -1,0 +1,37 @@
+Stringlings is a practice companion for violin and other beginner instruments, made for parents helping their children through the first years of lessons. You don't need to read music to help.
+
+<b>Fingerings on every note</b>
+Open a piece and the fingering appears above each note (or on its own, like A1, A3), so you can both see which finger goes where. Stringlings does violin, viola, cello, mandolin, recorder and Irish flute; the fingerings, the tuner and the sound follow the instrument you choose.
+
+<b>From a photo of the page</b>
+Take a photo of the page your child is learning, or pick an image or a PDF, and Stringlings reads the music into a new piece with fingerings. If a note or a key signature comes out wrong, fix it right on the piece. Recognition runs on the phone; nothing is uploaded.
+
+<b>Practice in sections</b>
+The piece can be reflowed into short sections that follow the music's own phrases, so you can work on one phrase at a time instead of the whole page.
+
+<b>Hear how it should sound</b>
+Play the music aloud: the whole piece, or just the bars you've selected, once, in a loop, or slowed down. Each note lights up as it plays.
+
+<b>Your teacher's playing, on demand</b>
+Record your teacher playing the piece at the lesson. Stringlings lines the recording up with the written music, so at home you can select a few bars and hear your teacher play exactly those, as often as you like, even slowed down.
+
+<b>And more</b>
+<ul>
+<li>Players: add each child who practises, each with their own instrument, settings and recordings.</li>
+<li>Numbered notation: show any piece in jianpu, where 1 to 7 stand for the notes of the scale.</li>
+<li>Bowing marks: mark notes down-bow or up-bow.</li>
+<li>A tuner, with a drone to tune by ear.</li>
+<li>Share a piece and its recordings with another device.</li>
+</ul>
+
+Nine public-domain pieces come with the app, so every feature can be tried straight away.
+
+<b>Private by design</b>
+No accounts, no ads, no tracking. Stringlings collects no data, and everything works offline on your device.
+
+<b>Free software</b>
+Stringlings is free software under the GPL (version 3 or later). Music recognition uses homr_flutter (AGPL-3.0), an on-device port of homr, with homr's models; titles are read with PaddleOCR's models (Apache-2.0). Playback uses the GeneralUser GS soundfont by S. Christian Collins, under its free licence.
+
+This F-Droid build leaves out Google's document scanner, which needs Google Play Services: to add music, take a photo or choose an image or PDF instead.
+
+Violin is the instrument tested most. Viola, cello, mandolin and the woodwinds are newer, so feedback from anyone who plays them is especially welcome.

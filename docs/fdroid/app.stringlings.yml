@@ -1,0 +1,123 @@
+# DRAFT fdroiddata recipe for Stringlings. Not yet submitted. See docs/fdroid.md,
+# "Recipe", for how it was worked out and what is still open.
+#
+# This copy is annotated. fdroiddata's `fdroid rewritemeta` strips comments, so
+# take them out before opening the merge request (or let rewritemeta do it).
+# Each prebuild/build list is joined with `&&` into ONE shell command, so an
+# `export` lasts to the end of its own list, not into the next one. That is
+# also why the notes below are YAML comments and never list items.
+
+# Fixed vocabulary: fdroiddata config/categories.yml.
+Categories:
+  - Music Practice Tool
+  - Science & Education
+# The app's own code (README "Licence"). homr_flutter, which it links, is
+# AGPL-3.0; GPLv3 section 13 allows the combination. List the app's licence.
+License: GPL-3.0-or-later
+AuthorName: James Howison
+WebSite: https://stringlings.app
+SourceCode: https://github.com/jameshowison/violin_practice_companion
+IssueTracker: https://github.com/jameshowison/violin_practice_companion/issues
+# Donate: not set. Only an upstream-published link is allowed (Inclusion
+# Policy, "Security & Legal Compliance" 2); add one here if the site gets one.
+
+# The name comes from the APK's label; the summary, description, changelog and
+# graphics come from fastlane/metadata/android/ in the source repo.
+AutoName: Stringlings
+
+RepoType: git
+Repo: https://github.com/jameshowison/violin_practice_companion.git
+
+Builds:
+  - versionName: 1.2.1
+    # 2000 + pubspec's build number: `--split-per-abi` makes Flutter give the
+    # arm64-v8a APK versionCode 2*1000 + N (FlutterPluginConstants.ABI_VERSION).
+    # See VercodeOperation below.
+    versionCode: 2010
+    # TODO: the full SHA of the first tagged release that contains
+    # scripts/fdroid_prepare.sh and the Verovio-from-source step. v1.2.1+10
+    # (a43a9a7) has neither, so this entry will move to the next release.
+    commit: 'TODO-full-commit-sha'
+    # Pinned to the Flutter the release was built and tested with
+    # (`flutter --version`: 3.44.1, Dart 3.12.1; pubspec needs Dart ^3.12.0).
+    # A tag of the flutter srclib (srclibs/flutter.yml: github.com/flutter/flutter).
+    srclibs:
+      - flutter@3.44.1
+    # Only the Android build is needed; the iOS project (Runner, the share
+    # extension, XCUITests) is left out of the scan and the build.
+    rm:
+      - ios
+    # flutter.ndkVersion in Flutter 3.44.1 is 28.2.13676358 (= r28c). The app's
+    # own CMake build (Rubber Band, android/app/src/main/cpp) uses it, so pin it
+    # here: an unpinned NDK is a known cause of non-reproducible Flutter builds.
+    ndk: r28c
+    # Glob, because Flutter names a flavored split APK by ABI and flavor.
+    output: build/app/outputs/flutter-apk/app-arm64-v8a-*release.apk
+    prebuild:
+      # Keep pub's downloads inside the build dir, so the scanner sees them and
+      # scandelete can remove any prebuilt binaries they carry.
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      # fetch_omr_models.sh calls a bare `flutter`, so put the srclib on PATH.
+      - export PATH=$$flutter$$/bin:$PATH
+      - flutter config --no-analytics
+      # Play-Services-free variant (other branch): removes flutter_doc_scanner
+      # (ML Kit document scanner, Google Play Services) from pubspec.yaml and
+      # pubspec.lock. If it ships a fixed lockfile or a lock patch, keep
+      # --enforce-lockfile below; if it re-resolves, drop the flag.
+      - bash scripts/fdroid_prepare.sh
+      - flutter pub get --enforce-lockfile
+      # lib/build_info.dart is gitignored and needed to compile. The dev
+      # script stamps the clock time into it, which would make every build
+      # differ; it is shown only in debug builds, so a constant is fine.
+      - printf "const String kBuildRef = 'fdroid';\n" > lib/build_info.dart
+      # homr's three ONNX models (~150 MB, AGPL-3.0, GitHub release
+      # liebharc/homr onnx_checkpoints) and PaddleOCR's two text models
+      # (~12.7 MB, Apache-2.0, RapidOCR on modelscope.cn), each checked against
+      # the SHA-256 pinned in homr_flutter v0.7.1's tool/fetch_models.py. With
+      # no ../homr_flutter sibling (none on the build server) it downloads.
+      - bash scripts/fetch_omr_models.sh
+      # GeneralUser GS 2.0.3 (S. Christian Collins). Upstream has no tags or
+      # release assets, so pin the commit that added 2.0.3 (2026-02-23) and the
+      # file's SHA-256, then cut it to the six presets the app plays with the
+      # repo's own script. The subset is deterministic: this reproduces the
+      # developers' bundled bank byte for byte (checked 2026-12-15).
+      - curl -sSL -o /tmp/GeneralUser-GS.sf2 https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/97049183643d5fc5a9322a69c5b09efb667c6c3a/GeneralUser-GS.sf2
+      - echo "9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe  /tmp/GeneralUser-GS.sf2" | sha256sum -c -
+      - python3 scripts/subset_soundfont.py /tmp/GeneralUser-GS.sf2 assets/engine/soundfonts/generaluser_gs.sf2
+        --keep 0:40 --keep 0:41 --keep 0:42 --keep 0:73 --keep 16:25 --keep 128:0:76,77
+      - echo "61ec604554ef9672492ec82a20dbca0c7208f4e5de76f6e32d402ed4218f6638  assets/engine/soundfonts/generaluser_gs.sf2" | sha256sum -c -
+      - rm /tmp/GeneralUser-GS.sf2
+      # android/app/src/main/cpp/CMakeLists.txt asks for CMake 3.22.1.
+      - sdkmanager 'cmake;3.22.1'
+    # Remove (rather than ignore) what the scanner flags under the pub cache:
+    # prebuilt .so/.jar files in plugin packages, including verovio_flutter's
+    # bundled libverovio_flutter.so, which must come from source instead. So
+    # the Verovio build has to run in `build:` (after the scan), not here.
+    # (No gradle-wrapper.jar is committed in this repo; Flutter supplies one.)
+    scandelete:
+      - .pub-cache
+    build:
+      - export PUB_CACHE=$(pwd)/.pub-cache
+      # >>> PLACEHOLDER: VEROVIO FROM SOURCE (other branch, route not decided).
+      # >>> Build libverovio_flutter.so for arm64-v8a with $$NDK$$ and put it
+      # >>> where verovio_flutter's android/src/main/jniLibs/arm64-v8a/ expects
+      # >>> it (under $PUB_CACHE/hosted/pub.dev/verovio_flutter-0.3.1/), or
+      # >>> wherever that branch's route puts it. Until then the build has no
+      # >>> Verovio library and the app cannot draw a score.
+      # Release builds run R8, which strips Flutter's unused Play Store
+      # deferred-components classes (com/google/android/play/core/...) that
+      # F-Droid's APK scanner rejects. 1.1.0's release APK had none left.
+      # arm64-v8a only: verovio_flutter 0.3.1 ships no armeabi-v7a library, and
+      # the models make each extra ABI a separate ~200 MB APK.
+      - $$flutter$$/bin/flutter build apk --release --flavor stringlings --split-per-abi
+        --target-platform android-arm64
+
+# Tag-driven updates: tags look like v1.2.1+10; take the version from pubspec.
+AutoUpdateMode: Version
+UpdateCheckMode: Tags ^v[0-9.]+\+[0-9]+$
+UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
+# Matches Flutter's per-ABI versionCode (arm64-v8a = 2000 + N).
+VercodeOperation:
+  - 2000 + %c
+CurrentVersion: 1.2.1
+CurrentVersionCode: 2010
