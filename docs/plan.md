@@ -1745,3 +1745,15 @@ recordings and their alignment included, through the same
 `notifierForMeasure` as the other views. But its painter
 (`jianpu_view.dart:372`) highlights only a bar's first note and notes
 longer than a quarter, ignoring Highlight every note.
+
+## 13. Website: no `www` (decided 2026-12-15)
+
+The site is `https://stringlings.app` and nothing else: never use or promote
+`www.stringlings.app` (site, stores, emails, printed material).
+
+`www` today is a CNAME to `jameshowison.github.io` with no certificate of its
+own (GitHub Pages certified only the apex, and removing and re-adding the
+domain, or re-ticking Enforce HTTPS, didn't change that), so a browser shows a
+certificate error there. Not worth fixing. If it ever matters, delete the
+`www` DNS record so the name simply doesn't exist, rather than making `www`
+work.
