@@ -2,7 +2,6 @@ import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_doc_scanner/flutter_doc_scanner.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:homr_flutter/homr_flutter.dart';
 import 'package:image_cropper/image_cropper.dart';
@@ -13,6 +12,7 @@ import 'package:pdfx/pdfx.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
 import 'bundled_asset_path.dart';
 import 'chord_reader.dart';
+import 'doc_scanner.dart';
 import 'part_name_reader.dart';
 import 'lyric_reader.dart';
 import 'omr_service_base.dart';
@@ -199,19 +199,18 @@ class OmrService implements OmrServiceBase {
     // Services' own activity, with no orientation option: nothing to do there.
     final lock = Platform.isIOS;
     if (lock) await _orientationLock.invokeMethod<void>('lock');
-    final ImageScanResult? result;
+    final List<String>? images;
     try {
-      result = await FlutterDocScanner().getScannedDocumentAsImages(
-        page: 1,
-        imageFormat: ImageFormat.jpeg,
-      );
+      // doc_scanner.dart: the document scanner, or in an F-Droid build a
+      // plain camera photo, which the crop step below then frames.
+      images = await scanDocumentPages();
     } finally {
       if (lock) await _orientationLock.invokeMethod<void>('unlock');
     }
-    if (result == null || result.images.isEmpty) return null;
+    if (images == null || images.isEmpty) return null;
 
     final pages = <Uint8List>[];
-    for (final path in result.images) {
+    for (final path in images) {
       final file = await _resolveToFile(path);
       pages.add(await file.readAsBytes());
       // The scanner writes each page loose into Documents (iOS) and never
