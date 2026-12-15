@@ -1,0 +1,210 @@
+--- a/packages/homr_flutter/tool/fetch_models.py
++++ b/packages/homr_flutter/tool/fetch_models.py
+@@ -1,9 +1,10 @@
+ #!/usr/bin/env python3
+ """Put homr's three FP16 ONNX models into an app's asset folder, verified.
+ 
+-    python3 tool/fetch_models.py <dest_dir>               # download from homr's release
++    python3 tool/fetch_models.py <dest_dir>               # download (mirrors in order)
+     python3 tool/fetch_models.py <dest_dir> --from <dir>  # copy from a local folder (offline)
+     python3 tool/fetch_models.py <dest_dir> --ocr         # PaddleOCR's text models instead
++    python3 tool/fetch_models.py <dest_dir> --print-urls  # list every URL tried, then exit
+ 
+ With --ocr it fetches the two PP-OCRv5 models TextReader needs (RapidOCR's
+ ONNX conversions, Apache-2.0, ~12.7 MB) for OcrModels.inAssetDir('<dest_dir>').
+@@ -13,8 +14,16 @@
+ no models (140+ MB); this script is how an app gets them at BUILD time, so
+ recognition needs no network at runtime.
+ 
++Each file is tried at every mirror in turn: our own copy first (a release of
++this repository that holds the exact pinned files, never edited), then the
++upstream host. Upstream hosts are not ours and have removed files before (homr
++dropped the 367 encoder/decoder from `onnx_checkpoints` in late 2026), which
++is why ours comes first. HOMR_MODELS_MIRROR=<base url> puts one more mirror in
++front of the list (a private copy, or file:///path/ for an offline folder).
++
+ Files already present with the right checksum are left alone, so re-running is
+-cheap. Any file with the wrong checksum is an error: this package version is
++cheap. A file with the wrong checksum is never kept: the next mirror is tried,
++and if none serves the right bytes the script fails. This package version is
+ tested against exactly these models (the same table as OmrModels.sha256).
+ 
+ Standard library only.
+@@ -26,11 +35,24 @@
+ import shutil
+ import sys
+ import tempfile
++import urllib.error
+ import urllib.request
+ import zipfile
+ 
+-RELEASE_BASE = "https://github.com/liebharc/homr/releases/download/onnx_checkpoints"
++# Our copy: a release of this repository whose assets are the bare .onnx files,
++# byte for byte the pinned ones. Created once per model set, immutable, never
++# edited; a new model set gets a new tag. (TAG TO BE DECIDED, see the app's
++# docs/model-hosting.md.)
++OWN_RELEASE = ("https://github.com/jameshowison/homr_flutter/releases/download/"
++               "models-homr-308-367")
+ 
++# (base URL, layout) in the order tried. "onnx": <base>/<name>.
++# "zip": <base>/<stem>.zip holding <stem>.onnx (homr's own layout).
++MIRRORS = [
++    (OWN_RELEASE, "onnx"),
++    ("https://github.com/liebharc/homr/releases/download/onnx_checkpoints", "zip"),
++]
++
+ # filename -> sha256 of the unzipped .onnx. Keep in step with OmrModels.sha256.
+ MODELS = {
+     "segnet_308-3296ccd40960f90ca6ab9c035cca945675d30a0f_fp16.onnx":
+@@ -41,9 +63,15 @@
+         "60c037e2eb30a142d746051e5c3aa0aa23445b3563c44673f95b8b1c5102a6aa",
+ }
+ 
+-OCR_BASE = "https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5"
++# The text models: our copy (bare files, flat), then RapidOCR on ModelScope,
++# which nests them under det/ and rec/ ("onnx-sub").
++OCR_MIRRORS = [
++    (OWN_RELEASE, "onnx"),
++    ("https://www.modelscope.cn/models/RapidAI/RapidOCR/resolve/v3.10.0/onnx/PP-OCRv5",
++     "onnx-sub"),
++]
+ 
+-# filename -> (path under OCR_BASE, sha256). Keep in step with OcrModels.sha256.
++# filename -> (subfolder at ModelScope, sha256). Keep in step with OcrModels.sha256.
+ OCR_MODELS = {
+     "ch_PP-OCRv5_det_mobile.onnx":
+         ("det", "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae"),
+@@ -60,27 +88,39 @@
+     return h.hexdigest()
+ 
+ 
+-def download(name: str, dest: str) -> None:
+-    """homr publishes each model as <stem>.zip holding <stem>.onnx."""
+-    stem = name[: -len(".onnx")]
+-    url = f"{RELEASE_BASE}/{stem}.zip"
+-    print(f"  downloading {url}", flush=True)
++def url_for(base: str, layout: str, name: str, sub: str = "") -> str:
++    base = base.rstrip("/")
++    if layout == "zip":
++        return f"{base}/{name[: -len('.onnx')]}.zip"
++    if layout == "onnx-sub":
++        return f"{base}/{sub}/{name}"
++    return f"{base}/{name}"
++
++
++def fetch_one(url: str, layout: str, dest: str) -> None:
++    """Download url to dest (a temp path), unzipping homr's layout."""
+     with tempfile.TemporaryDirectory() as tmp:
+-        zip_path = os.path.join(tmp, "model.zip")
+-        urllib.request.urlretrieve(url, zip_path)
+-        with zipfile.ZipFile(zip_path) as zf:
++        raw = os.path.join(tmp, "download")
++        req = urllib.request.Request(url, headers={"User-Agent": "homr_flutter-fetch_models"})
++        with urllib.request.urlopen(req, timeout=60) as resp, open(raw, "wb") as out:
++            shutil.copyfileobj(resp, out, 1 << 20)
++        if layout != "zip":
++            shutil.move(raw, dest)
++            return
++        with zipfile.ZipFile(raw) as zf:
+             members = [m for m in zf.namelist() if m.endswith(".onnx")]
+             if len(members) != 1:
+-                raise RuntimeError(f"{stem}.zip holds {members}, expected one .onnx")
++                raise RuntimeError(f"zip holds {members}, expected one .onnx")
+             with zf.open(members[0]) as src, open(dest, "wb") as out:
+-                shutil.copyfileobj(src, out)
++                shutil.copyfileobj(src, out, 1 << 20)
+ 
+ 
+-def download_ocr(name: str, dest: str) -> None:
+-    """RapidOCR publishes each model as a bare .onnx."""
+-    url = f"{OCR_BASE}/{OCR_MODELS[name][0]}/{name}"
+-    print(f"  downloading {url}", flush=True)
+-    urllib.request.urlretrieve(url, dest)
++def mirrors_for(ocr: bool):
++    mirrors = list(OCR_MIRRORS if ocr else MIRRORS)
++    extra = os.environ.get("HOMR_MODELS_MIRROR")
++    if extra:
++        mirrors.insert(0, (extra, "onnx"))
++    return mirrors
+ 
+ 
+ def main() -> int:
+@@ -91,33 +131,67 @@
+                         help="copy from this folder instead of downloading")
+     parser.add_argument("--ocr", action="store_true",
+                         help="fetch the text-recognition models (OcrModels), not homr's")
++    parser.add_argument("--print-urls", action="store_true",
++                        help="print each file's URLs and sha256, in the order tried, and exit")
+     args = parser.parse_args()
+ 
+     if args.ocr:
+-        models = {name: sha for name, (_, sha) in OCR_MODELS.items()}
+-        fetch = download_ocr
++        models = {name: (sub, sha) for name, (sub, sha) in OCR_MODELS.items()}
+     else:
+-        models, fetch = MODELS, download
++        models = {name: ("", sha) for name, sha in MODELS.items()}
++    mirrors = mirrors_for(args.ocr)
+ 
++    if args.print_urls:
++        for name, (sub, expected) in models.items():
++            print(f"{name}  sha256={expected}")
++            for base, layout in mirrors:
++                print(f"  {url_for(base, layout, name, sub)}")
++        return 0
++
+     os.makedirs(args.dest_dir, exist_ok=True)
+-    for name, expected in models.items():
++    for name, (sub, expected) in models.items():
+         dest = os.path.join(args.dest_dir, name)
+         if os.path.exists(dest) and sha256_of(dest) == expected:
+             print(f"ok       {name}")
+             continue
++        partial = dest + ".part"
+         if args.source:
+             src = os.path.join(args.source, name)
+             if not os.path.exists(src):
+                 print(f"missing  {src}", file=sys.stderr)
+                 return 1
+-            shutil.copyfile(src, dest)
++            shutil.copyfile(src, partial)
++            actual = sha256_of(partial)
++            if actual != expected:
++                os.remove(partial)
++                print(f"BAD      {src}: sha256 {actual}, expected {expected}", file=sys.stderr)
++                return 1
+         else:
+-            fetch(name, dest)
+-        actual = sha256_of(dest)
+-        if actual != expected:
+-            os.remove(dest)
+-            print(f"BAD      {name}: sha256 {actual}, expected {expected}", file=sys.stderr)
+-            return 1
++            failures = []
++            for base, layout in mirrors:
++                url = url_for(base, layout, name, sub)
++                print(f"  trying {url}", flush=True)
++                try:
++                    fetch_one(url, layout, partial)
++                except (urllib.error.URLError, OSError, RuntimeError,
++                        zipfile.BadZipFile) as e:
++                    if os.path.exists(partial):
++                        os.remove(partial)
++                    failures.append(f"{url}: {e}")
++                    continue
++                actual = sha256_of(partial)
++                if actual == expected:
++                    break
++                os.remove(partial)
++                failures.append(f"{url}: sha256 {actual}, expected {expected}")
++            else:
++                print(f"FAILED   {name}: no mirror served the pinned file.", file=sys.stderr)
++                for f in failures:
++                    print(f"         {f}", file=sys.stderr)
++                print("         Copy it from a checkout that has it (--from DIR), or set "
++                      "HOMR_MODELS_MIRROR to a folder or URL that does.", file=sys.stderr)
++                return 1
++        os.replace(partial, dest)
+         print(f"fetched  {name}")
+     print(f"models ready in {args.dest_dir}")
+     return 0

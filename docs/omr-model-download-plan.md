@@ -31,6 +31,9 @@ download works the same on both platforms.
 
 ## Design
 
+(Hosting, mirrors and per-platform delivery were revisited on 2026-12-15:
+see `docs/model-hosting.md`.)
+
 **Hosting.** A release on our own GitHub repo (e.g. `omr-models-v1`) holding
 the three files exactly as `tool/fetch_models.py` verifies them, not homr's
 `onnx_checkpoints` release: a mirror we control can't move under the app, and
