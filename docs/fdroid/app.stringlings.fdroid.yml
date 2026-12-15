@@ -94,6 +94,11 @@ Builds:
       - rm /tmp/GeneralUser-GS.sf2
       # android/app/src/main/cpp/CMakeLists.txt asks for CMake 3.22.1.
       - sdkmanager 'cmake;3.22.1'
+      # The repo's android/gradle.properties asks for -Xmx8G and a 4G metaspace,
+      # more than a build VM with ~8 GB has; cap Gradle, the Kotlin daemon and
+      # parallel workers (the Verovio C++ compile) so nothing is OOM-killed.
+      - sed -i -e 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m/' android/gradle.properties
+      - printf 'kotlin.daemon.jvmargs=-Xmx1g\norg.gradle.workers.max=4\n' >> android/gradle.properties
     # Remove (rather than ignore) what the scanner flags under the pub cache:
     # prebuilt .so/.jar files in plugin packages, including verovio_flutter's
     # bundled libverovio_flutter.so, which must come from source instead. So

@@ -720,10 +720,76 @@ xcrun simctl status_bar shots-iphone override --time 9:41 --dataNetwork wifi \
 
 ## Distribution
 
-- **Android**: F-Droid (pending submission) or direct APK
+- **Android**: Google Play (paid), F-Droid (being prepared; see
+  [The F-Droid build](#the-f-droid-build)), or a direct APK
 - **iOS**: TestFlight (internal and external testers; App Store to follow), or build from
   source with your own developer account. With a free account a build expires
   after 7 days — see [Installing on a physical device](#installing-on-a-physical-device)
+
+## The F-Droid build
+
+F-Droid builds the app itself, from this repository, on its own Linux build
+servers, with no proprietary code and no prebuilt binaries. The full story
+(policy findings, the recipe, what was measured) is in
+[docs/fdroid.md](docs/fdroid.md); this is how to build it.
+
+**What differs from the Play build.** One switch, `scripts/fdroid_prepare.sh`,
+turns a checkout into the F-Droid variant. It edits tracked files, so run it on a
+throwaway checkout or undo it afterwards (the script's header has the command):
+
+- it removes `flutter_doc_scanner` (Google's ML Kit document scanner, Play
+  Services) from `pubspec.yaml` and `pubspec.lock`, and points
+  `lib/services/doc_scanner.dart` at `doc_scanner_none.dart`, so "Scan with
+  Camera" opens the system camera and then the usual cropper;
+- it sets `stringlings.fdroid=true` in `android/gradle.properties`, which makes
+  `android/app/build.gradle.kts` give the app its own package id,
+  `app.stringlings.fdroid` (it installs beside the Play app), leave out every
+  ABI but arm64-v8a (about 212 MB instead of 314 MB; versionCode stays pubspec's
+  build number), and use the green, antennaed launcher icon from
+  `android/app/src/fdroid/res/`.
+
+Everything else F-Droid needs is in every build: Verovio is compiled from
+source (`packages/verovio_flutter`, the commit pinned in its CMake file), and
+release builds keep ONNX Runtime's classes from R8
+(`android/app/proguard-rules.pro`).
+
+**A candidate APK on your own machine** (minutes; Verovio compiles the first time):
+```bash
+bash scripts/fdroid_prepare.sh
+bash scripts/android_build.sh --release --target-platform android-arm64 --install <serial>
+git checkout -- pubspec.yaml pubspec.lock lib/services/ android/gradle.properties && flutter pub get
+```
+
+**With F-Droid's own tools** (the dry run before a submission). The recipe is
+[docs/fdroid/app.stringlings.fdroid.yml](docs/fdroid/app.stringlings.fdroid.yml),
+annotated; fdroiddata also needs [docs/fdroid/srclib-Verovio.yml](docs/fdroid/srclib-Verovio.yml)
+as `srclibs/Verovio.yml`. Clone `https://gitlab.com/fdroid/fdroiddata`, copy
+both in, set the recipe's `commit:` to the commit to build, then:
+```bash
+fdroid lint app.stringlings.fdroid
+fdroid rewritemeta app.stringlings.fdroid     # strips the comments; submit this form
+fdroid build --verbose --no-tarball app.stringlings.fdroid:<versionCode>
+fdroid scanner --exit-code <the built, unsigned APK>   # the APK scanner; fdroid build skips it
+```
+- **Linux is the reference.** Run the build in F-Droid's image,
+  `registry.gitlab.com/fdroid/fdroidserver:buildserver-trixie`. On an Apple
+  Silicon Mac that's amd64 under Rosetta (Docker Desktop ▸ General), about 16
+  minutes, and it needs ~12 GB of memory for the VM (Settings ▸ Resources): the
+  recipe caps Gradle at 3 GB, but under Rosetta the build still peaked near 9 GB.
+  Two Linux builds of one commit gave byte-identical APKs.
+- **macOS native is for iterating.** `pip install fdroidserver` in a venv with
+  `ANDROID_HOME` set runs lint in 2 s and a build in about 11 minutes, but its APK
+  is not byte-identical to Linux's, and BSD `sed` rejects the recipe's `sed -i`
+  lines.
+- **Flutter under Rosetta** can abort copying the large assets
+  (`file_linux.cc: Unexpected EINTR`); that's emulation, not F-Droid.
+
+**Before a submission:** the scan models must be downloadable. homr's release
+no longer has the pinned encoder/decoder (2026-12-15), so
+`scripts/fetch_omr_models.sh` fails on a fresh checkout, F-Droid's server
+included, until they have a stable home (in progress). Then tag a release that
+contains all of the above, put its commit in the recipe, and open the merge
+request on fdroiddata.
 
 ## Contributing
 
