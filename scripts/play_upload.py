@@ -15,7 +15,7 @@ Needs the Play Console app to exist and to have had its first bundle uploaded
 by hand: Google's API can't create an app or make its first upload.
 
 The service-account key lives in 1Password only: a Document item named
-"Google Play API" in the Private vault (the JSON Google Cloud gave). It is
+"Google Play API" in the howison-ssh-stuff vault (the JSON Google Cloud gave). It is
 read with `op document get` at run time and never written to disk.
 
 Tracks: internal, closed (Play's "alpha"), open ("beta"), production. A
@@ -45,7 +45,7 @@ NOTES_LIMIT = 500   # Play's "What's new", per language
 
 
 def credentials():
-    out = subprocess.run(["op", "document", "get", OP_ITEM, "--vault", "Private"],
+    out = subprocess.run(["op", "document", "get", OP_ITEM, "--vault", "howison-ssh-stuff"],
                          capture_output=True, text=True)
     if out.returncode:
         sys.exit(f"✘ couldn't read the Document '{OP_ITEM}' from 1Password: "

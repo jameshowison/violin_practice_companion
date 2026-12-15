@@ -3,7 +3,7 @@
 #
 #   bash scripts/play_build.sh [--flavor stringlings] [flutter args]
 #
-# The upload key lives in 1Password (Private vault, "Google Play upload key":
+# The upload key lives in 1Password (howison-ssh-stuff vault, "Google Play upload key":
 # the keystore attached as upload-keystore/jks, its password, alias "upload").
 # It is read with `op read` (Touch ID) into a private temp dir, handed to
 # Gradle through PLAY_UPLOAD_* (android/app/build.gradle.kts), and deleted on
@@ -33,7 +33,7 @@ done
 
 export JAVA_HOME="${JAVA_HOME:-/Applications/Android Studio.app/Contents/jbr/Contents/Home}"
 KEYTOOL="$JAVA_HOME/bin/keytool"
-ITEM="op://Private/Google Play upload key"
+ITEM="op://howison-ssh-stuff/Google Play upload key"
 
 KEYDIR="$(mktemp -d)"; chmod 700 "$KEYDIR"
 trap 'rm -rf "$KEYDIR"' EXIT

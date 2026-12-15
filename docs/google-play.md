@@ -25,9 +25,9 @@ upload (version 1.1.0, versionCode 7).
 
 Play App Signing: Google holds the app signing key and re-signs what users
 download. We sign uploads with the **upload key**, kept only in 1Password:
-Private vault, item **"Google Play upload key"**. The item holds the keystore
+howison-ssh-stuff vault, item **"Google Play upload key"**. The item holds the keystore
 (attached under the section "upload-keystore" as `jks`, so
-`op://Private/Google Play upload key/upload-keystore/jks`), its `password`
+`op://howison-ssh-stuff/Google Play upload key/upload-keystore/jks`), its `password`
 (store and key alike) and the alias `upload`. RSA 4096, valid to 2054.
 Upload certificate SHA-256:
 `60:5A:F6:6D:61:11:87:B7:FC:F6:FF:C5:89:4E:A1:06:6F:01:71:54:6B:59:53:E5:E0:B0:D1:7B:73:87:48:E0`.
@@ -84,8 +84,8 @@ One-time setup, the Play counterpart of the App Store Connect API key:
    API** enabled. Create a service account in it (no roles needed there),
    then Keys ▸ Add key ▸ JSON.
 2. Store the JSON in 1Password as a **Document** named **"Google Play API"**
-   in the Private vault, then delete the download:
-   `op document create ~/Downloads/<file>.json --title "Google Play API" --vault Private`.
+   in the howison-ssh-stuff vault, then delete the download:
+   `op document create ~/Downloads/<file>.json --title "Google Play API" --vault howison-ssh-stuff`.
 3. Play Console ▸ Users and permissions ▸ Invite new users: the service
    account's email, with access to Stringlings and the permission to release
    to testing tracks (and production, later).

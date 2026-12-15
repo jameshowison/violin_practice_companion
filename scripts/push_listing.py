@@ -9,7 +9,7 @@
     uv run scripts/push_listing.py --apply     # writes the fields that changed, then
                                                # sends the build to external testers
 
---compare and --apply need the API key. It lives in 1Password (item "App Store Connect API" in the Private
+--compare and --apply need the API key. It lives in 1Password (item "App Store Connect API" in the howison-ssh-stuff
 vault: key_id, issuer_id, and the AuthKey_<key_id>.p8 attachment). It is read
 with `op read` at run time and never written to disk.
 
@@ -26,7 +26,7 @@ import jwt
 import requests
 
 LISTING = Path(__file__).resolve().parent.parent / "docs" / "app-store-listing.md"
-OP_ITEM = "op://Private/App Store Connect API"
+OP_ITEM = "op://howison-ssh-stuff/App Store Connect API"
 API = "https://api.appstoreconnect.apple.com"
 LOCALE = "en-US"
 # External testers. --apply adds the build in "What to Test (build …)" to this
