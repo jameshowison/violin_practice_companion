@@ -13,8 +13,17 @@
 #           drawable-*/launch_image.png
 #   Dart    lib/ui/splash/stringlings_art.g.dart, the eyeless icon plus eye
 #           geometry, which the launch splash uses to blink
+#   F-Droid the green, antennaed variant (`droid` in the .mjs): Android
+#           android/app/src/fdroid/res/mipmap-*/ic_launcher{,_foreground}.png,
+#           which build.gradle.kts lays over the stringlings flavor only in the
+#           F-Droid build, and its listing icon
+#           fastlane/metadata/android/en-US/images/icon.png (512, opaque).
+#           The adaptive background and the launch images are shared.
+#
+#   bash scripts/gen_app_icons.sh --fdroid-only   # just the F-Droid icons
 set -euo pipefail
 cd "$(dirname "$0")/.."
+FDROID_ONLY=0; [[ "${1:-}" == --fdroid-only ]] && FDROID_ONLY=1
 
 CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 [[ -x "$CHROME" ]] || { echo "needs Google Chrome at $CHROME" >&2; exit 1; }
@@ -22,26 +31,46 @@ GEN=scripts/app_icon/stringlings_icon.mjs
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
-render() { # variant [css px] [device scale] → $TMP/<variant>.png
-  local px=${2:-1024} scale=${3:-1}
-  node "$GEN" "$1" > "$TMP/$1.html"
+render() { # variant [css px] [device scale] [droid] → $TMP/<variant>[-droid].png
+  local px=${2:-1024} scale=${3:-1} mod=${4:-} out="$1${4:+-$4}"
+  node "$GEN" "$1" $mod > "$TMP/$out.html"
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-device-scale-factor="$scale" \
     --default-background-color=00000000 --window-size="$px,$px" \
-    --screenshot="$TMP/$1.png" "file://$TMP/$1.html" >/dev/null 2>&1
+    --screenshot="$TMP/$out.png" "file://$TMP/$out.html" >/dev/null 2>&1
   local want=$((px * scale))
-  [[ "$(sips -g pixelWidth "$TMP/$1.png" | awk '/pixelWidth/{print $2}')" == "$want" ]] \
-    || { echo "render of $1 is not $want px wide" >&2; exit 1; }
+  [[ "$(sips -g pixelWidth "$TMP/$out.png" | awk '/pixelWidth/{print $2}')" == "$want" ]] \
+    || { echo "render of $out is not $want px wide" >&2; exit 1; }
 }
+# Flatten artwork: a BMP round trip drops the alpha channel.
+opaque() { # in.png out.png
+  sips -s format bmp "$1" --out "$TMP/flat.bmp" >/dev/null
+  sips -s format png "$TMP/flat.bmp" --out "$2" >/dev/null
+  [[ "$(sips -g hasAlpha "$2" | awk '/hasAlpha/{print $2}')" == no ]] \
+    || { echo "could not remove alpha from $1" >&2; exit 1; }
+}
+resize() { sips -z "$2" "$2" "$1" --out "$3" >/dev/null; }
+
+# F-Droid: the droid variant's legacy icon and adaptive foreground, laid over
+# the stringlings flavor by build.gradle.kts in the F-Droid build only.
+fdroid_icons() {
+  render full 1024 1 droid; render fg 1024 1 droid
+  opaque "$TMP/full-droid.png" "$TMP/full-droid_opaque.png"
+  local fres=android/app/src/fdroid/res
+  for d in mdpi:1 hdpi:1.5 xhdpi:2 xxhdpi:3 xxxhdpi:4; do
+    local name=${d%%:*} k=${d##*:}
+    mkdir -p "$fres/mipmap-$name"
+    resize "$TMP/full-droid_opaque.png" "$(python3 -c "print(round(48*$k))")" "$fres/mipmap-$name/ic_launcher.png"
+    resize "$TMP/fg-droid.png" "$(python3 -c "print(round(108*$k))")" "$fres/mipmap-$name/ic_launcher_foreground.png"
+  done
+  mkdir -p fastlane/metadata/android/en-US/images
+  resize "$TMP/full-droid_opaque.png" 512 fastlane/metadata/android/en-US/images/icon.png
+  echo "fdroid  $fres, fastlane icon"
+}
+if (( FDROID_ONLY )); then fdroid_icons; echo "done"; exit 0; fi
+
 render full; render fg; render bg
 render launch 200 4   # 200 pt box at 4x = 800 px, scaled down per density below
-
-# Flatten the full artwork: a BMP round trip drops the alpha channel.
-sips -s format bmp "$TMP/full.png" --out "$TMP/full.bmp" >/dev/null
-sips -s format png "$TMP/full.bmp" --out "$TMP/full_opaque.png" >/dev/null
-[[ "$(sips -g hasAlpha "$TMP/full_opaque.png" | awk '/hasAlpha/{print $2}')" == no ]] \
-  || { echo "could not remove alpha from the iOS artwork" >&2; exit 1; }
-
-resize() { sips -z "$2" "$2" "$1" --out "$3" >/dev/null; }
+opaque "$TMP/full.png" "$TMP/full_opaque.png"
 
 # iOS: one PNG per entry in Contents.json, at size × scale pixels.
 SET=ios/Runner/Assets.xcassets/AppIcon.appiconset
@@ -91,4 +120,5 @@ echo "launch images"
 mkdir -p lib/ui/splash
 node "$GEN" dart > lib/ui/splash/stringlings_art.g.dart
 echo "lib/ui/splash/stringlings_art.g.dart"
+fdroid_icons
 echo "done"

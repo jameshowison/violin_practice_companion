@@ -44,6 +44,9 @@ android {
         // back all three of its ABIs (FlutterPlugin.configureAbiWithoutSplits),
         // so drop the other ABIs' libraries (plugins' AARs carry them) here.
         packaging.jniLibs.excludes += listOf("lib/armeabi-v7a/**", "lib/x86_64/**", "lib/x86/**")
+        // Its launcher icon: the green, antennaed stringlings
+        // (scripts/gen_app_icons.sh), over main's icons of the same names.
+        sourceSets.maybeCreate("stringlings").res.srcDir("src/fdroid/res")
     }
 
     flavorDimensions += "edition"

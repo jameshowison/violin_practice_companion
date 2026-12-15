@@ -334,12 +334,17 @@ library; a `.stringlings` export carries pieces across.
 **Images.** `test/repo_content_policy_test.dart` allows
 `fastlane/metadata/android/` (2026-12-15) for the icon and screenshots of the
 app itself.
-- **Icon** (512×512, opaque, committed): `sips -z 512 512
-  ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png
-  --out fastlane/metadata/android/en-US/images/icon.png`. That's the full
-  artwork from `scripts/gen_app_icons.sh`, the same as Android's legacy
-  `ic_launcher.png`. Without a file F-Droid takes the icon from the APK, so
-  this is optional.
+- **Icon (decided 2026-12-15):** the F-Droid build has its own launcher icon,
+  the stringlings in Android green (`#3DDC84`) with two antennae, a nod to the
+  Android robot (CC BY 3.0) without copying it. No "DROID" text: that word is
+  a Lucasfilm trademark. `scripts/gen_app_icons.sh` renders it (the `droid`
+  option of `scripts/app_icon/stringlings_icon.mjs`; `--fdroid-only` for just
+  these) into `android/app/src/fdroid/res/` (legacy icon and adaptive
+  foreground; background and launch images are shared), which
+  `build.gradle.kts` lays over the stringlings flavor only when
+  `stringlings.fdroid=true`, and into the 512×512 opaque listing icon
+  `fastlane/metadata/android/en-US/images/icon.png`. Checked on PaperT, beside
+  the Play app's icon.
 - **Screenshots: TODO.** The only phone screenshots in the repo
   (`docs/images/site/shot-*.jpg`, 552×1200) are captioned iPhone frames with
   the Dynamic Island and iOS controls, and one shows the iOS cropper. They

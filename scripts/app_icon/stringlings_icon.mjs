@@ -10,11 +10,14 @@
 //   note size 73 · staff firmness 59 · stem nudge 2.5 · stem start 11 ·
 //   background paper · ink auto
 //
-// Usage: node scripts/app_icon/stringlings_icon.mjs <full|fg|bg> > out.html
+// Usage: node scripts/app_icon/stringlings_icon.mjs <full|fg|bg> [droid] > out.html
 //   full — the whole icon on its paper background (iOS, Android legacy)
 //   fg   — Android adaptive foreground: notes and stringlings on transparent,
 //          shrunk into the 66 dp safe zone of the 108 dp layer
 //   bg   — Android adaptive background: paper plus the staff lines, edge to edge
+//   droid — the F-Droid build's icon (chosen 2026-12-15): the stringlings in
+//          Android green with two antennae, a nod to the Android robot
+//          (CC BY 3.0) without copying it. Notes, staff and rules unchanged.
 // Prints an HTML page holding a 1024×1024 SVG; scripts/gen_app_icons.sh
 // screenshots it with headless Chrome. No SVG/PNG is committed outside the
 // platform icon folders (test/repo_content_policy_test.dart).
@@ -24,6 +27,10 @@ const P = {
   bg1: '#FFF9EE', bg2: '#F2E5CE', ink: '#2B2340', eyeWhite: '#FFFFFF',
   ruleA: '#C62828', ruleE: '#C9961C', // E yellow darkened for a light ground
 };
+// The F-Droid build's look (see Usage): body colour and antennae.
+const DROID = process.argv[3] === 'droid';
+const DROID_GREEN = '#3DDC84';
+
 const STAFF = [500, 596, 692, 788, 884];
 const HEADS = [[235, 596], [505, 644], [790, 500]];
 
@@ -55,12 +62,25 @@ function eyes(cx, dx, ey, ew, eh, rx, pr) {
 function peeker(cx, ruleY, h, rx, ry, ruleC, x1, x2) {
   const id = 'c' + (uid++), top = ruleY - h / 2, cy = ruleY - ry * 0.45;
   const ey = cy - ry * 0.22, dx = rx * 0.34, ew = rx * 0.22, eh = ry * 0.3, pr = rx * 0.12;
+  const body = DROID ? DROID_GREEN : P.ink;
   const fw = Math.max(14, rx * 0.12), fingers = [];
   for (const hx of [cx - rx * 0.78, cx + rx * 0.78])
     for (const k of [-1, 0, 1])
-      fingers.push(`<rect x="${hx + k * fw * 1.15 - fw / 2}" y="${top - fw * 0.55}" width="${fw}" height="${h * 0.75 + fw * 0.55}" rx="${fw / 2}" fill="${P.ink}"/>`);
-  return `<clipPath id="${id}"><rect x="0" y="-100" width="1024" height="${top + 101}"/></clipPath>
-    <g clip-path="url(#${id})"><ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${P.ink}"/>
+      fingers.push(`<rect x="${hx + k * fw * 1.15 - fw / 2}" y="${top - fw * 0.55}" width="${fw}" height="${h * 0.75 + fw * 0.55}" rx="${fw / 2}" fill="${body}"/>`);
+  // Antennae: from 0.42 rx either side of centre on the head's outline,
+  // leaning 30° out from vertical, 0.62 ry long, with round tips.
+  let antennae = '';
+  if (DROID) {
+    const len = ry * 0.62, w = Math.max(12, rx * 0.1), lean = 30 * Math.PI / 180;
+    for (const sgn of [-1, 1]) {
+      const bx = cx + sgn * rx * 0.42, by = cy - ry * Math.sqrt(1 - 0.42 * 0.42) + 6;
+      antennae += `<line x1="${bx}" y1="${by}" x2="${bx + sgn * len * Math.sin(lean)}" y2="${by - len * Math.cos(lean)}" stroke="${body}" stroke-width="${w}" stroke-linecap="round"/>`;
+    }
+  }
+  // The clip lets nothing below the rule's top edge show; its top is far
+  // enough up for the antennae.
+  return `<clipPath id="${id}"><rect x="0" y="${DROID ? -300 : -100}" width="1024" height="${top + (DROID ? 301 : 101)}"/></clipPath>
+    <g clip-path="url(#${id})">${antennae}<ellipse cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}" fill="${body}"/>
       ${eyes(cx, dx, ey, ew, eh, rx, pr)}</g>
     ${rule(x1, x2, ruleY, h, ruleC)}${fingers.join('')}`;
 }

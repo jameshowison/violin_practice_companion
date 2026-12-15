@@ -12,6 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// Images, documents, audio, video and model files: allowed only here.
 const _mediaAllowed = <String>[
   'android/app/src/main/res/', // launcher icons
+  'android/app/src/fdroid/res/', // the F-Droid build's launcher icons
   'ios/Runner/Assets.xcassets/',
   'docs/images/', // screenshots of the app itself
   'fastlane/metadata/android/', // F-Droid icon and screenshots of the app itself
