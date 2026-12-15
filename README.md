@@ -469,7 +469,7 @@ a re-trust (see above).
    (Touch ID prompts; the key goes in as an argument, never to disk — altool
    can't read `--p8-file-path` from a pipe):
    ```bash
-   I="op://Private/App Store Connect API"; KID=$(op read "$I/key_id")
+   I="op://howison-ssh-stuff/App Store Connect API"; KID=$(op read "$I/key_id")
    xcrun altool --upload-app --type ios -f build/ios/ipa/Stringlings.ipa \
      --apiKey "$KID" --apiIssuer "$(op read "$I/issuer_id")" \
      --auth-string "$(op read "$I/AuthKey_$KID.p8" | grep -v -- ----- | tr -d '\n')"

@@ -675,7 +675,7 @@ uv run scripts/push_listing.py --compare   # live vs. file, field by field
 uv run scripts/push_listing.py --apply     # write what changed
 ```
 
-- **The API key is in 1Password** (Private vault, item "App Store Connect API":
+- **The API key is in 1Password** (howison-ssh-stuff vault, item "App Store Connect API":
   `key_id`, `issuer_id`, the `AuthKey_<key_id>.p8` attachment), read with `op read`
   at run time — Touch ID prompts. Never copy the `.p8` to disk or into the repo.
   The review contact's `review_phone` and `review_email` live there too, never in
