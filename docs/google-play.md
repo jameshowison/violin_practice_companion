@@ -84,8 +84,8 @@ One-time setup, the Play counterpart of the App Store Connect API key:
    API** enabled. Create a service account in it (no roles needed there),
    then Keys ▸ Add key ▸ JSON.
 2. Store the JSON in 1Password as a **Document** named **"Google Play API"**
-   in the Private vault, then delete the download:
-   `op document create ~/Downloads/<file>.json --title "Google Play API" --vault Private`.
+   in the howison-ssh-stuff vault, then delete the download:
+   `op document create ~/Downloads/<file>.json --title "Google Play API" --vault howison-ssh-stuff`.
 3. Play Console ▸ Users and permissions ▸ Invite new users: the service
    account's email, with access to Stringlings and the permission to release
    to testing tracks (and production, later).
