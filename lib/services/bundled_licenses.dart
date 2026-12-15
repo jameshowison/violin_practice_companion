@@ -12,10 +12,6 @@ const kSourceRepoUrl =
 /// Each entry: the names it covers, and its text under assets/.
 const bundledLicenseAssets = <(List<String>, String)>[
   (['homr'], 'assets/engine/licenses/homr.txt'),
-  (
-    ['OpenSheetMusicDisplay', 'VexFlow', 'JSZip', 'pako'],
-    'assets/engine/licenses/opensheetmusicdisplay.txt'
-  ),
   (['abcjs'], 'assets/engine/licenses/abcjs.txt'),
   (['GeneralUser GS'], 'assets/engine/licenses/generaluser_gs.txt'),
   // The Playful skin's typeface; SIL OFL 1.1 asks for it to travel with it.
