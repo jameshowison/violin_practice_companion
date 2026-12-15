@@ -17,11 +17,14 @@
 #      only file that imports the package;
 #   3. drops its entry from pubspec.lock and runs `flutter pub get
 #      --enforce-lockfile` (as F-Droid resolves), which regenerates the
-#      plugin registrants without it.
+#      plugin registrants without it;
+#   4. sets stringlings.fdroid=true in android/gradle.properties: package id
+#      app.stringlings.fdroid, arm64-v8a only.
 #
 # Idempotent: a second run finds nothing left to change. It edits tracked
 # files, so undo with
-#   git checkout -- pubspec.yaml pubspec.lock lib/services/ && flutter pub get
+#   git checkout -- pubspec.yaml pubspec.lock lib/services/ android/gradle.properties \
+#     && flutter pub get
 #
 # Check the result (needs a JDK; Android Studio's will do):
 #   cd android && ./gradlew :app:dependencies \
@@ -69,4 +72,12 @@ if grep -q 'flutter_doc_scanner' pubspec.lock; then
   echo "✘ pubspec.lock still lists flutter_doc_scanner" >&2; exit 1
 fi
 flutter pub get --enforce-lockfile
+
+# 4. The Gradle switch (android/app/build.gradle.kts): package id
+# app.stringlings.fdroid, and arm64-v8a only, with versionCode left at
+# pubspec's build number.
+if ! grep -q '^stringlings.fdroid=true$' android/gradle.properties; then
+  printf '\nstringlings.fdroid=true\n' >> android/gradle.properties
+  echo "android/gradle.properties: stringlings.fdroid=true"
+fi
 echo "✔ F-Droid variant prepared (no flutter_doc_scanner, no Play Services)"

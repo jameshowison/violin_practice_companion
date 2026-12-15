@@ -31,10 +31,23 @@ android {
     // Two apps from one codebase (docs/family/mandolin-app.md): the Dart side
     // reads the flavor through `appFlavor`. `default-flavor` in pubspec.yaml
     // makes a plain `flutter run` build stringlings.
+    // The F-Droid build (docs/fdroid.md): scripts/fdroid_prepare.sh sets
+    // stringlings.fdroid=true in gradle.properties. It gets its own package id,
+    // so it installs beside the Play app rather than clashing with its
+    // signature, and arm64-v8a only (the engraver has no 32-bit library, and
+    // each ABI carries the ~165 MB of models). Filtering here rather than with
+    // --split-per-abi keeps versionCode equal to pubspec's build number, which
+    // is what F-Droid names the changelogs by.
+    val fdroid = (project.findProperty("stringlings.fdroid") as String?) == "true"
+    if (fdroid) {
+        defaultConfig.ndk { abiFilters += "arm64-v8a" }
+    }
+
     flavorDimensions += "edition"
     productFlavors {
         create("stringlings") {
             dimension = "edition"
+            if (fdroid) applicationIdSuffix = ".fdroid"
             manifestPlaceholders["appName"] = "Stringlings"
         }
         create("mandolin") {

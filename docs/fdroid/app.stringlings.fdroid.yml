@@ -30,10 +30,11 @@ Repo: https://github.com/jameshowison/violin_practice_companion.git
 
 Builds:
   - versionName: 1.2.1
-    # 2000 + pubspec's build number: `--split-per-abi` makes Flutter give the
-    # arm64-v8a APK versionCode 2*1000 + N (FlutterPluginConstants.ABI_VERSION).
-    # See VercodeOperation below.
-    versionCode: 2010
+    # pubspec's build number, unchanged: the arm64-only filter is a Gradle
+    # abiFilter switched on by fdroid_prepare.sh, not --split-per-abi (which
+    # would make it 2000 + N). Package id app.stringlings.fdroid, from the
+    # same switch.
+    versionCode: 10
     # TODO: the full SHA of the first tagged release that contains
     # scripts/fdroid_prepare.sh and the Verovio-from-source step. v1.2.1+10
     # (a43a9a7) has neither, so this entry will move to the next release.
@@ -43,6 +44,12 @@ Builds:
     # A tag of the flutter srclib (srclibs/flutter.yml: github.com/flutter/flutter).
     srclibs:
       - flutter@3.44.1
+      # Verovio's C++ source at the commit verovio_flutter 0.3.1 pins
+      # (version-6.2.1). Gradle compiles it (packages/verovio_flutter). Needs a
+      # srclibs/Verovio.yml for https://github.com/rism-digital/verovio in
+      # fdroiddata if there is none; without it, CMake downloads the same
+      # commit's archive and checks its SHA-256.
+      - Verovio@8d42439dc9231f6c87779287b542febcb3d609b3
     # Only the Android build is needed; the iOS project (Runner, the share
     # extension, XCUITests) is left out of the scan and the build.
     rm:
@@ -51,8 +58,7 @@ Builds:
     # own CMake build (Rubber Band, android/app/src/main/cpp) uses it, so pin it
     # here: an unpinned NDK is a known cause of non-reproducible Flutter builds.
     ndk: r28c
-    # Glob, because Flutter names a flavored split APK by ABI and flavor.
-    output: build/app/outputs/flutter-apk/app-arm64-v8a-*release.apk
+    output: build/app/outputs/flutter-apk/app-stringlings-release.apk
     prebuild:
       # Keep pub's downloads inside the build dir, so the scanner sees them and
       # scandelete can remove any prebuilt binaries they carry.
@@ -60,12 +66,11 @@ Builds:
       # fetch_omr_models.sh calls a bare `flutter`, so put the srclib on PATH.
       - export PATH=$$flutter$$/bin:$PATH
       - flutter config --no-analytics
-      # Play-Services-free variant (other branch): removes flutter_doc_scanner
-      # (ML Kit document scanner, Google Play Services) from pubspec.yaml and
-      # pubspec.lock. If it ships a fixed lockfile or a lock patch, keep
-      # --enforce-lockfile below; if it re-resolves, drop the flag.
+      # The F-Droid variant: removes flutter_doc_scanner (ML Kit document
+      # scanner, Google Play Services) from pubspec.yaml and pubspec.lock,
+      # resolves with `flutter pub get --enforce-lockfile`, and sets the Gradle
+      # switch (package id app.stringlings.fdroid, arm64-v8a only).
       - bash scripts/fdroid_prepare.sh
-      - flutter pub get --enforce-lockfile
       # lib/build_info.dart is gitignored and needed to compile. The dev
       # script stamps the clock time into it, which would make every build
       # differ; it is shown only in debug builds, so a constant is fine.
@@ -98,26 +103,18 @@ Builds:
       - .pub-cache
     build:
       - export PUB_CACHE=$(pwd)/.pub-cache
-      # >>> PLACEHOLDER: VEROVIO FROM SOURCE (other branch, route not decided).
-      # >>> Build libverovio_flutter.so for arm64-v8a with $$NDK$$ and put it
-      # >>> where verovio_flutter's android/src/main/jniLibs/arm64-v8a/ expects
-      # >>> it (under $PUB_CACHE/hosted/pub.dev/verovio_flutter-0.3.1/), or
-      # >>> wherever that branch's route puts it. Until then the build has no
-      # >>> Verovio library and the app cannot draw a score.
       # Release builds run R8, which strips Flutter's unused Play Store
       # deferred-components classes (com/google/android/play/core/...) that
       # F-Droid's APK scanner rejects. 1.1.0's release APK had none left.
-      # arm64-v8a only: verovio_flutter 0.3.1 ships no armeabi-v7a library, and
-      # the models make each extra ABI a separate ~200 MB APK.
-      - $$flutter$$/bin/flutter build apk --release --flavor stringlings --split-per-abi
-        --target-platform android-arm64
+      # --target-platform makes Flutter compile Dart (and Gradle Verovio) for
+      # arm64 only; the Gradle abiFilter drops the other ABIs' plugin
+      # libraries. VEROVIO_SOURCE_DIR goes on this line so it reaches Gradle.
+      - VEROVIO_SOURCE_DIR=$$Verovio$$ $$flutter$$/bin/flutter build apk --release
+        --flavor stringlings --target-platform android-arm64
 
 # Tag-driven updates: tags look like v1.2.1+10; take the version from pubspec.
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+\+[0-9]+$
 UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
-# Matches Flutter's per-ABI versionCode (arm64-v8a = 2000 + N).
-VercodeOperation:
-  - 2000 + %c
 CurrentVersion: 1.2.1
-CurrentVersionCode: 2010
+CurrentVersionCode: 10

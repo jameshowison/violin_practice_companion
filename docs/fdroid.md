@@ -315,15 +315,19 @@ six instruments, free software and the licences named, and a line saying the
 F-Droid build has no Google document scanner. Like every file in this repo it
 names no method or edition (CLAUDE.md, "Content and copyright").
 
-**Changelog file name vs versionCode.** F-Droid looks changelogs up by *its*
-versionCode, and with `--split-per-abi` the arm64 APK's is 2000 + N (2010 for
-build 10). Pick one:
-1. Write each release's changelog as `changelogs/20NN.txt`, or both files.
-2. Make the build single-ABI without the split. Add a Gradle property that
-   sets `ndk { abiFilters }` in `android/app/build.gradle.kts` (Flutter
-   respects an app's own abiFilters), so the versionCode stays N, the
-   changelog stays `N.txt`, and the recipe drops `VercodeOperation`. This is
-   the cleaner option, but it's a code change for whoever owns the Gradle files.
+**Changelog file name vs versionCode (decided).** F-Droid looks changelogs
+up by the APK's versionCode. `--split-per-abi` would make the arm64 APK's
+2000 + N, so the build doesn't use it: `fdroid_prepare.sh` sets
+`stringlings.fdroid=true` in `android/gradle.properties`, and
+`android/app/build.gradle.kts` then adds `ndk { abiFilters += "arm64-v8a" }`
+(and the package id suffix `.fdroid`). The versionCode stays pubspec's build
+number, so build 10's changelog is `changelogs/10.txt`.
+
+**Package id: `app.stringlings.fdroid` (decided 2026-12-15).** A separate id
+from Play's `app.stringlings`, from the same Gradle switch, so the two install
+side by side and neither claims to update the other (F-Droid signs with its
+own key, Play with Google's). A user moving between them starts with an empty
+library; a `.stringlings` export carries pieces across.
 
 **Images: not committed, because the content guard refuses them.**
 `test/repo_content_policy_test.dart` allows images only under
@@ -353,27 +357,28 @@ Then:
 
 ## Recipe
 
-Draft: [`docs/fdroid/app.stringlings.yml`](fdroid/app.stringlings.yml),
+Draft: [`docs/fdroid/app.stringlings.fdroid.yml`](fdroid/app.stringlings.fdroid.yml),
 annotated line by line. It goes to fdroiddata as
-`metadata/app.stringlings.yml` once the open items below are settled.
+`metadata/app.stringlings.fdroid.yml` once the open items below are settled.
 fdroiddata's `rewritemeta` strips the comments.
 
 What it does, in order:
-1. **srclib** `flutter@3.44.1`; `rm: ios`; `ndk: r28c`.
+1. **srclibs** `flutter@3.44.1` and `Verovio@8d42439…` (version-6.2.1, the
+   commit verovio_flutter 0.3.1 pins); `rm: ios`; `ndk: r28c`.
 2. **prebuild:** pub cache inside the build dir, `flutter config
-   --no-analytics`, `scripts/fdroid_prepare.sh` (drops `flutter_doc_scanner`),
-   `flutter pub get --enforce-lockfile`, a constant `lib/build_info.dart` (the
-   dev script stamps the clock time), `scripts/fetch_omr_models.sh`, the
-   soundfont, and CMake 3.22.1.
+   --no-analytics`, `scripts/fdroid_prepare.sh` (drops `flutter_doc_scanner`,
+   resolves with `--enforce-lockfile`, sets the Gradle switch), a constant
+   `lib/build_info.dart` (the dev script stamps the clock time),
+   `scripts/fetch_omr_models.sh`, the soundfont, and CMake 3.22.1.
 3. **scandelete** `.pub-cache`: prebuilt `.so`/`.jar` files in plugin
-   packages are removed. That includes `verovio_flutter`'s bundled library,
-   so **the Verovio-from-source step must run in `build:`**, after the scan,
-   or its output gets deleted too. The placeholder is there.
-4. **build:** `flutter build apk --release --flavor stringlings
-   --split-per-abi --target-platform android-arm64`, output
-   `app-arm64-v8a-*release.apk`.
+   packages are removed. Verovio is no longer one of them: it is vendored
+   (`packages/verovio_flutter`) and compiled by Gradle in `build:`.
+4. **build:** `VEROVIO_SOURCE_DIR=$$Verovio$$ flutter build apk --release
+   --flavor stringlings --target-platform android-arm64`, output
+   `app-stringlings-release.apk`, package `app.stringlings.fdroid`, arm64-v8a
+   only.
 5. **Updates:** `UpdateCheckMode: Tags ^v[0-9.]+\+[0-9]+$` (our tags look like
-   `v1.2.1+10`), version from `pubspec.yaml`, `VercodeOperation: 2000 + %c`.
+   `v1.2.1+10`), version and versionCode from `pubspec.yaml` unchanged.
 
 **`fetch_omr_models.sh` on the build server (checked by reading it):** it
 needs no `../homr_flutter` sibling. Without one it downloads from homr's
@@ -397,11 +402,12 @@ bundled bank (`61ec6045…`, 3.9 MB), so the recipe checks that too.
 - `commit:` must name the first tagged release that has
   `scripts/fdroid_prepare.sh` and the Verovio step. v1.2.1+10 has neither, so
   the first F-Droid build will be a later version.
-- The Verovio build (other branch) fills the placeholder.
+- fdroiddata may need a `srclibs/Verovio.yml`; without the srclib, CMake
+  downloads the pinned archive at configure time, which the build server may
+  not allow.
 - Run `fdroid build`, `fdroid lint` and `fdroid scanner` on it (a fork of
   fdroiddata's CI does all three), and check the APK scanner finds no
   `play/core`, `gms` or `mlkit` classes.
-- Decide the changelog/versionCode question above.
 - `flutter_js`'s prebuilt QuickJS runtime from JitPack may need a
   from-source answer if a reviewer asks.
 - A snackbar in `lib/widgets/alignment_rating.dart` tells the user that
