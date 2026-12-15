@@ -1436,10 +1436,9 @@ packages:
   verovio_flutter:
     dependency: "direct main"
     description:
-      name: verovio_flutter
-      sha256: "39725851b3f4a2a33079b0b3aca3569578ecc1037f952224da69b556ca71695c"
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/verovio_flutter"
+      relative: true
+    source: path
     version: "0.3.1"
   video_player:
     dependency: "direct main"

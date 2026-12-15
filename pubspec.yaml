@@ -9,8 +9,9 @@ environment:
 
 # A pub workspace: the app at the root, and the libraries under packages/
 # that it is being split into (docs/libraries-migration.md). One resolution
-# and one pubspec.lock for all of them. packages/jovial_svg is vendored third
-# party, so it stays a plain path dependency, not a member.
+# and one pubspec.lock for all of them. packages/jovial_svg and
+# packages/verovio_flutter are vendored third party, so they stay plain path
+# dependencies, not members.
 workspace:
   - packages/musicxml_tools
   - packages/score_sync
@@ -69,7 +70,10 @@ dependencies:
   # Used only in omr_service_io.dart to detect a simulator/emulator, where the
   # VisionKit document camera is unavailable and would hard-crash the app.
   device_info_plus: ^11.1.1
-  verovio_flutter: ^0.3.1
+  # Vendored 0.3.1, built from source on Android (no prebuilt .so, for
+  # F-Droid). See packages/verovio_flutter/CHANGELOG.md and docs/fdroid.md.
+  verovio_flutter:
+    path: packages/verovio_flutter
   flutter_svg: ^2.3.0
   # Vendored 1.1.29 with one local patch, so an SVG's font-family is actually
   # used (upstream only ever passes it as a fallback, which leaves Verovio's

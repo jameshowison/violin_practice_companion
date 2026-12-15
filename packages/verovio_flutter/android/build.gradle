@@ -1,0 +1,79 @@
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+
+    dependencies {
+        classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:1.7.10"
+    }
+}
+
+apply plugin: "com.android.library"
+apply plugin: "kotlin-android"
+
+// Vendored change (../CHANGELOG.md): libverovio_flutter.so is built here from
+// source by CMake (../src/CMakeLists.txt) instead of shipped prebuilt in
+// src/main/jniLibs, so the app can go to F-Droid.
+//
+// The NDK is the app's (flutter.ndkVersion), read off :app, which the root
+// build evaluates first. The ABIs are upstream's two (a 32-bit ARM build was
+// never shipped), narrowed to the ones Flutter is building for
+// (-Ptarget-platform, which `flutter build --target-platform` and
+// `flutter run` set), so an arm64-only build compiles Verovio once.
+// -Pverovio.abis=arm64-v8a,armeabi-v7a,x86_64 overrides both.
+// VEROVIO_SOURCE_DIR (environment) or -Pverovio.sourceDir points CMake at an
+// unpacked Verovio tree instead of downloading the pinned archive.
+def appAndroid = rootProject.findProject(":app")?.extensions?.findByName("android")
+def flutterAbi = ["android-arm": "armeabi-v7a", "android-arm64": "arm64-v8a",
+                  "android-x64": "x86_64", "android-x86": "x86"]
+def verovioAbis = ["arm64-v8a", "x86_64"]
+def targetPlatforms = project.findProperty("target-platform")
+if (targetPlatforms) {
+    def wanted = targetPlatforms.toString().split(",").collect { flutterAbi[it.trim()] }
+    def narrowed = verovioAbis.findAll { wanted.contains(it) }
+    if (narrowed) verovioAbis = narrowed
+}
+if (project.findProperty("verovio.abis")) {
+    verovioAbis = project.findProperty("verovio.abis").toString()
+            .split(",").collect { it.trim() }.findAll { it }
+}
+def verovioSourceDir = System.getenv("VEROVIO_SOURCE_DIR") ?: project.findProperty("verovio.sourceDir")
+
+android {
+    namespace = "com.csa8820.verovio_flutter"
+    compileSdk = 34
+    if (appAndroid?.ndkVersion) {
+        ndkVersion = appAndroid.ndkVersion
+    }
+
+    defaultConfig {
+        minSdk = 21
+        ndk {
+            abiFilters(*verovioAbis)
+        }
+        externalNativeBuild {
+            cmake {
+                if (verovioSourceDir) {
+                    arguments "-DVEROVIO_SOURCE_DIR=${verovioSourceDir}"
+                }
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("../src/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}

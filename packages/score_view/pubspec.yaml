@@ -20,7 +20,8 @@ dependencies:
     path: ../musicxml_tools
   path_provider: ^2.1.5
   # Its xml ^6.5.0 is overridden to xml 7 at the workspace root.
-  verovio_flutter: ^0.3.1
+  verovio_flutter:
+    path: ../verovio_flutter
   xml: ^7.0.1
 
 dev_dependencies:

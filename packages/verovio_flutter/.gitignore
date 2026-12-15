@@ -1,0 +1,6 @@
+# Built or fetched at build time, never committed (README.md, "Vendored copy").
+android/.cxx/
+android/build/
+ios/Frameworks/
+third_party/
+build/
