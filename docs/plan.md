@@ -1791,3 +1791,62 @@ done: README, "Android store screenshots".
 tablet AVD); a 1024×500 feature graphic for Play and F-Droid
 (`fastlane/.../images/featureGraphic.png`).
 
+
+## 15. Towards full availability (2026-12-16)
+
+Where each store stands, and how we get people onto the app without
+asking teachers and young families to do any testing chores.
+
+**Principle: teachers and families install from the public store, never
+through a test.** TestFlight and Play's closed test each take an extra app
+or a group, an opt-in and (on Play) a code, which is too much for busy,
+non-technical users. Evidence: three TestFlight invites sent on 2026-11-16
+were still unopened a month later. Testing tracks are for people who want to
+report back, invited when there's a fix for them to try. The iOS side of
+this is in `docs/app-store-listing.md`, "Who gets TestFlight".
+
+**iOS.** Build 11 passed Beta App Review (Testing, both groups). Version
+1.2.1 (build 11) is *Waiting for Review* for the App Store, set to manual
+release. When it's approved: Release This Version, tag `v1.2.1`, check a
+real App Store install shows only the string instruments, and update
+"Release history" in `docs/app-store-listing.md`. It's free until
+2027-01-10, and an App Store download before then keeps it free; a
+TestFlight install doesn't count. So tell teachers about it once it's on
+the App Store, not before.
+
+**Android: Play.** A personal account has to run a closed test with **12+
+testers opted in at once, continuously for 14 days**, then apply for
+production access (a questionnaire about how testers engaged and what
+changed; up to ~a week), then the production release goes through review
+(docs/google-play.md, "Getting to production"). The closed release 1.2.1+10
+is live (approved by 2026-12-16).
+- **Who the 12 are:** friends, colleagues and family with Android phones,
+  doing a favour, never teachers. Opting in is what counts; they don't
+  have to install or pay. Recruit 14–15 so one dropping out doesn't reset
+  the clock.
+- **Codes only for people who'll actually use it:** a few real users
+  give honest answers for the production questionnaire. Promo codes:
+  "Closed test: code check" (2) and "Closed test: testers batch 1" (20),
+  paid-app, single-use, valid 2026-12-16 20:00 to 2027-03-31; the CSVs
+  are downloaded from Play Console ▸ Promo codes, never committed. Quota:
+  500 a quarter.
+- **Sending them:** a single message to a closed list of friends with all
+  the codes numbered is fine ("if one says already redeemed, take
+  another"; ask people to reply with the number they used). Forwarding
+  costs at most a free $1.99 app. Who redeemed which code isn't needed;
+  Play Console's tester stats show opt-ins and installs.
+- **Open question (test 2026-12-16):** does a promo code redeem for an
+  app that's only on a closed track? Redeem one with a personal account
+  (not the developer account) before sending any. Proof is a $0.00 promo
+  entry in Play's order history and the price gone from the listing. If
+  it fails, the fallback is buy and refund.
+- **PaperT** keeps the sideloaded profile build: Play's copy is signed by
+  Play App Signing and can't install over it, and the dev-library sync
+  needs a debuggable build. A code redeems against the Google account, so
+  it can be tested there without installing Play's copy.
+- **Timing:** about 14 days of testing plus up to a week of review after
+  the 12th tester opts in, so early January at the soonest.
+
+**Android: F-Droid.** No tester rule; waiting on review of
+fdroiddata!62549 (§14). It's free, but installing the F-Droid store is
+its own chore, so point only the more technical parents there.
