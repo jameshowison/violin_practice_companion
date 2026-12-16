@@ -493,6 +493,26 @@ out of that set.
 5. Tag the commit it was built from with the full version: `git tag -a v1.0.0+4`,
    and push the tag.
 
+**Submitting to the App Store** uses an upload that's already on TestFlight:
+there's no separate App Store build. Build numbers carry no meaning beyond
+going up (no even/odd scheme); whichever build passes testing is the release.
+
+1. On the version page (App Store Connect ▸ Distribution), **choose the build
+   by hand**. `push_listing.py` writes the text but never attaches a build, and
+   the page keeps whatever was attached before: 1.2.1 first went into review
+   with build 10 when build 11 was meant (2026-12-15).
+2. Keep **Manually release this version** for anything you want to check first.
+3. Add for Review ▸ Submit for Review. To change the build afterwards, use
+   "remove this version from review" (status becomes Developer Rejected, which
+   is harmless), Delete the build row (it only detaches it), Add Build, Save,
+   and submit again. You lose your place in the queue, nothing else.
+4. Once approved and released, tag the commit `v1.2.1` as well, and check an
+   App Store install offers the strings only (see the instruments note above:
+   no install you can make yourself shows the App Store behaviour).
+
+Header assets ("Header and Search Results" on the version page) are optional,
+and can be added later through Asset Library without a new version.
+
 Internal testers (people on the App Store Connect team) need no review; external
 testers need Beta App Review and the test information (description, feedback
 email). TestFlight builds expire after 90 days. Upload when there's something to

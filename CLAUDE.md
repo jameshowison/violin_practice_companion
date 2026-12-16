@@ -624,6 +624,15 @@ whose `xattr` does the same with a native `find` in ~5 s. A bare
 `flutter build ios` pays the full price. Worktrees under `.claude/worktrees`
 are walked too: remove them once merged.
 
+**A bare `flutter build ios --simulator` fails here whatever the code**
+("Exited with status code 255"; with `-v`, `debug_unpack_ios` says
+Flutter.framework "does not contain architectures arm64 x86_64" while `lipo`
+lists exactly those). Its thinning step trips on its own fat binary. `flutter
+run` and device builds are unaffected. For a compile check, build one arch:
+`xcodebuild -workspace ios/Runner.xcworkspace -scheme stringlings
+-configuration Debug-stringlings -sdk iphonesimulator ARCHS=arm64
+ONLY_ACTIVE_ARCH=YES -derivedDataPath <scratch> build`.
+
 **Watch it, don't wait on it.** The script copies everything to
 `device_install.log` with a `▶` line per phase and a heartbeat every 30s while a
 phase is quiet; the last line is `✔ done` or `✘ FAILED while <phase>`. Run it in
@@ -685,6 +694,9 @@ uv run scripts/push_listing.py --apply     # write what changed
 - **`--apply` also releases that build to external testers:** it adds it to
   "First round testers" and submits it for Beta App Review (testers are emailed
   on approval). Run it only once the build has processed; before that it skips.
+- **It never attaches the App Store build.** Choose it on the version page by
+  hand before submitting (README, "Submitting to the App Store"); pricing,
+  countries and compliance state are in the listing file's own section.
 - **What to Test belongs to one build** — the number in its heading, `(build 1.0.0+4)`.
   Bump it when a new build is uploaded, or the text lands on the old build.
 - **Subtitle and description/keywords are editable only while a version is in

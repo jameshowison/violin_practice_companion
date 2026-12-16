@@ -59,6 +59,24 @@ The instrument choice in Settings may also show recorder and Irish flute: they a
 
 Playback uses the GeneralUser GS soundfont under its free license. The microphone is used only for the tuner, for recording a teacher and for calibrating a speaker's delay; the camera only to add music or to film a teacher; the photo library only to add music. The app collects no data.
 
+## Pricing, availability and compliance
+
+Set on the web; recorded here so the state isn't rediscovered.
+
+- **Price:** free until 2027-01-10, then the scheduled price for all 175
+  countries (Pricing and Availability ▸ Price Schedule). Free Apps and Paid
+  Apps agreements, tax and banking are done; EU trader status is declared.
+- **Countries:** 174 of 175. China mainland is left out: it would need an ICP
+  filing, a Security Assessment and an AIGC services declaration (App
+  Compliance).
+- **App Privacy:** Data Not Collected. The app's privacy manifest is
+  `ios/Runner/PrivacyInfo.xcprivacy`.
+- **Age rating:** two newer questions (Location Sharing, Dating) are due by
+  2027-01-15; both are no. `push_listing.py --apply` answers every question
+  "none".
+- **Release history:** 1.2.1 (build 11) submitted for review 2026-12-15,
+  manual release.
+
 ## TestFlight beta app description
 
 Stringlings helps with learning violin and other beginner instruments. Designed by and for parents helping their kids through the early stages.
