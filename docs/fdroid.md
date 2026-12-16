@@ -418,9 +418,10 @@ bundled bank (`61ec6045…`, 3.9 MB), so the recipe checks that too.
 - ~~`commit:`~~ done: v1.2.1+11 (`f132c82`), the build sent to App Review
   and Play's closed test on 2026-12-15, is the first tag with both
   `scripts/fdroid_prepare.sh` and the Verovio step.
-- fdroiddata may need a `srclibs/Verovio.yml`; without the srclib, CMake
-  downloads the pinned archive at configure time, which the build server may
-  not allow.
+- fdroiddata has no `srclibs/Verovio.yml` (checked 2026-12-15), so the merge
+  request adds one: [`docs/fdroid/srclibs/Verovio.yml`](fdroid/srclibs/Verovio.yml).
+  Without the srclib, CMake downloads the pinned archive at configure time,
+  which the build server may not allow.
 - Run `fdroid build`, `fdroid lint` and `fdroid scanner` on it (a fork of
   fdroiddata's CI does all three), and check the APK scanner finds no
   `play/core`, `gms` or `mlkit` classes.
