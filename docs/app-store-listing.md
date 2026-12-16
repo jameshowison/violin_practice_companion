@@ -1,6 +1,6 @@
 # Stringlings — App Description
 
-Source of truth for the App Store Connect and TestFlight fields. Last updated 2026-11-23; edit here, then `uv run scripts/push_listing.py` (offline preview), `--compare` (vs. live) and `--apply`.
+Source of truth for the App Store Connect and TestFlight fields. Last updated 2026-12-15; edit here, then `uv run scripts/push_listing.py` (offline preview), `--compare` (vs. live) and `--apply`.
 
 ## Name, subtitle and promotional text
 
@@ -55,6 +55,8 @@ To try it: open any piece and the fingering appears above each note. Play it to 
 
 Scanning is optional: photographing any page of printed violin music adds it as a new piece, with fingerings.
 
+The instrument choice in Settings may also show recorder and Irish flute: they are offered only in TestFlight and review installs while players test them, and App Store installs show the string instruments only.
+
 Playback uses the GeneralUser GS soundfont under its free license. The microphone is used only for the tuner, for recording a teacher and for calibrating a speaker's delay; the camera only to add music or to film a teacher; the photo library only to add music. The app collects no data.
 
 ## TestFlight beta app description
@@ -75,7 +77,7 @@ Violin is the instrument we have tested most. Viola, cello, mandolin and the woo
 
 This is a beta. Use the screenshot-and-feedback option in TestFlight, and tell us what you expected to see.
 
-## What to Test (build 1.2.1+10)
+## What to Test (build 1.2.1+11)
 
 Thank you for trying Stringlings. Please try these with music your child is actually learning:
 
@@ -116,12 +118,18 @@ Every piece in view must be a bundled public-domain one.
 
 **Description**
 
-Stringlings is a practice companion for violin, made for parents helping their kids through the first years of lessons.
+Stringlings is a practice companion for violin, viola, cello and mandolin, made for parents helping their kids through the first years of lessons.
 
 You don't need to read music to help. Take a photo of the page your child is learning and Stringlings does the rest.
 
 FINGERINGS ON EVERY NOTE
 Stringlings reads the photo and writes the fingering above each note, so you can both see which finger goes where.
+
+VIOLIN, VIOLA, CELLO OR MANDOLIN
+Choose the instrument your child plays. The fingerings, the tuner and the sound all follow it.
+
+ONE FOR EACH CHILD
+If more than one child practises, add each as a player, with their own instrument, settings and recordings.
 
 PRACTICE IN SECTIONS
 The piece is reflowed into short sections that follow the music's own phrases. Work on one phrase at a time instead of the whole page.
@@ -136,13 +144,13 @@ MUSIC AS NUMBERS
 Show any piece in jianpu, the numbered notation sometimes used in China, where 1 to 7 stand for the notes of the scale. If the staff is hard to follow, the numbers may be easier.
 
 A TUNER, TOO
-A built-in tuner helps you get the strings in tune before you start.
+A built-in tuner helps you get the strings in tune before you start, with a drone to tune by ear.
 
 PRIVATE BY DESIGN
 Stringlings collects no data and has no accounts or sign-ups. Everything works on your device.
 
-**Keywords** (98 of 100 characters; none repeat a word from the name or subtitle, since Apple combines words across all three)
+**Keywords** (97 of 100 characters; none repeat a word from the name or subtitle, since Apple combines words across all three)
 
 ```
-music,family,beginner,learn,lessons,tuner,notes,finger chart,sheet,teacher,parent,jianpu,orchestra
+music,family,beginner,learn,lessons,tuner,finger chart,teacher,parent,jianpu,viola,cello,mandolin
 ```
