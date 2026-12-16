@@ -6,8 +6,14 @@ Stringlings reads printed sheet music with homr_flutter, a Dart port of homr's
 pipeline, and with homr's own trained models (staff segmentation and the
 transformer that reads notes), bundled unchanged.
 
-homr, its models and homr_flutter are licensed under the GNU Affero General
-Public License, version 3 or (at your option) any later version. The full text
-of that licence appears in this list under homr_flutter.
+homr model weights by the homr contributors, https://github.com/liebharc/homr,
+licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/).
+Stringlings ships them unchanged. (homr published these weights under the GNU
+AGPL-3.0; since 2026-11-26 they are also available under CC BY-SA 4.0, see
+LICENSE_WEIGHTS.md in homr's repository.)
+
+homr's code and homr_flutter are licensed under the GNU Affero General Public
+License, version 3 or (at your option) any later version. The full text of
+that licence appears in this list under homr_flutter.
 
 Source for homr_flutter: https://github.com/jameshowison/homr_flutter

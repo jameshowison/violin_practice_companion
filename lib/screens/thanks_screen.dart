@@ -82,8 +82,10 @@ class ThanksScreen extends StatelessWidget {
               'everyone who built and trained it.'),
           linkButton(const ValueKey('thanks_homr'), Icons.document_scanner,
               'homr on GitHub', _homrUrl),
-          para('homr and homr_flutter are licensed under the GNU Affero '
-              'General Public License, version 3 or later.',
+          para('homr model weights by the homr contributors, licensed '
+              'under CC BY-SA 4.0, used unchanged. homr\'s code and '
+              'homr_flutter are licensed under the GNU Affero General Public '
+              'License, version 3 or later.',
               style: muted),
           heading('Also thanks to'),
           for (final (name, what) in const [
