@@ -360,11 +360,12 @@ app itself.
 - **Screenshots: TODO.** The only phone screenshots in the repo
   (`docs/images/site/shot-*.jpg`, 552×1200) are captioned iPhone frames with
   the Dynamic Island and iOS controls, and one shows the iOS cropper. They
-  would misrepresent the Android app, so they're not reused. Capture a set on
-  `dev-android` (1080×2400) following the table in `docs/app-store-listing.md`
-  (bundled public-domain pieces only; Marionette `resetUi` first), into
-  `images/phoneScreenshots/1.png` … . The F-Droid client's Latest tab shows
-  only apps with at least one screenshot or feature graphic.
+  would misrepresent the Android app, so they're not reused, and neither are
+  Play's (the same iPhone set). The plan, one Android set for both stores
+  captured on a clean `shots-android` emulator, is `docs/plan.md` §14. The
+  F-Droid client's Latest tab shows only apps with at least one screenshot or
+  feature graphic, and F-Droid reads them from the commit it builds, so they
+  arrive with the first tag after they're committed.
 
 ## Recipe
 
@@ -430,12 +431,28 @@ columns, long values in shell variables. Check locally with
 in a scratch fdroiddata layout. Verovio stays a srclib unless a reviewer asks
 for a submodule (decided 2026-12-15).
 
+**Updating the merge request** (a reviewer's change, before it merges):
+clone the fork shallowly (`git clone --depth 1 -b app.stringlings.fdroid
+https://gitlab.com/jameshowison/fdroiddata.git`), edit
+`metadata/app.stringlings.fdroid.yml`, mirror the change in the annotated copy
+here, and push without saving the token:
+`T=$(op read 'op://howison-ssh-stuff/GitLab API/credential'); git -c
+http.extraHeader="Authorization: Basic $(printf 'oauth2:%s' "$T" | base64)" push`.
+Each push runs the fork's pipeline again (the build takes ~18 min); read job
+logs with `GITLAB_TOKEN=$T glab api projects/<id>/jobs/<job>/trace`. Its
+description and reviewer notes are on the merge request itself (edit with
+`glab api -X PUT projects/fdroid%2Ffdroiddata/merge_requests/62549`). Don't
+rebase unless there's a conflict (their template asks). Comments email the
+owner (GitLab notifications: participating, subscribed). After it merges,
+new `v*+N` tags are picked up automatically; the recipe needs editing only
+when the build changes.
+
 **Open items (some settled by the submission):**
 - ~~`commit:`~~ done: v1.2.1+11 (`f132c82`), the build sent to App Review
   and Play's closed test on 2026-12-15, is the first tag with both
   `scripts/fdroid_prepare.sh` and the Verovio step.
 - fdroiddata has no `srclibs/Verovio.yml` (checked 2026-12-15), so the merge
-  request adds one: [`docs/fdroid/srclibs/Verovio.yml`](fdroid/srclibs/Verovio.yml).
+  request adds one, from [`docs/fdroid/srclib-Verovio.yml`](fdroid/srclib-Verovio.yml).
   Without the srclib, CMake downloads the pinned archive at configure time,
   which the build server may not allow.
 - ~~Run `fdroid build`, `fdroid lint` and `fdroid scanner`~~ done: the fork's

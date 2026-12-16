@@ -810,6 +810,14 @@ fdroid scanner --exit-code <the built, unsigned APK>   # the APK scanner; fdroid
   minutes, and it needs ~12 GB of memory for the VM (Settings ▸ Resources): the
   recipe caps Gradle at 3 GB, but under Rosetta the build still peaked near 9 GB.
   Two Linux builds of one commit gave byte-identical APKs.
+- **Use fdroidserver master's `rewritemeta`, not a release.** fdroiddata's CI
+  fails a merge request on any formatting difference, and fdroidserver
+  versions fold long lines at different widths, so keep every recipe command
+  under 80 columns (long values in shell variables) and check with
+  `uvx --from git+https://gitlab.com/fdroid/fdroidserver.git fdroid rewritemeta`.
+- **Submitted** 2026-12-15 as
+  [fdroiddata!62549](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62549);
+  how it went and how to update it: docs/fdroid.md, "Recipe".
 - **macOS native is for iterating.** `pip install fdroidserver` in a venv with
   `ANDROID_HOME` set runs lint in 2 s and a build in about 11 minutes, but its APK
   is not byte-identical to Linux's, and BSD `sed` rejects the recipe's `sed -i`

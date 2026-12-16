@@ -101,6 +101,11 @@ can apply for production access. Order:
 3. Closed testing: 12+ testers for 14 days.
 4. Store listing, Data safety, content rating, then apply for production.
 
+Screenshots: the listing's six phone screenshots are the captioned iPhone
+set (padded to 1434×2868), not the Android app; replace them before applying
+for production. Plan: `docs/plan.md` §14 (one Android set for Play and
+F-Droid, and a `scripts/push_play_images.py` to upload it).
+
 Data safety: the app collects nothing (as on iOS, docs/privacy.md). But the
 document scanner (`flutter_doc_scanner`, ML Kit via Play Services) sends
 usage logs to Google (`firebaselogging.googleapis.com`, no images). Weigh how

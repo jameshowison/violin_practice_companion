@@ -202,6 +202,10 @@ app insets the frame by 56dp (`ucrop_padding_crop_frame`,
 edge can still fire Back, so drag purely vertically. And wait ~2s after the crop screen appears,
 or the drag lands before the image loads and is silently lost.
 
+**Store screenshots** for Play and F-Droid aren't taken yet; the plan
+(a clean `shots-android` AVD, demo-mode status bar, media pushed to
+`/data/local/tmp`, framing at 1440×2880) is `docs/plan.md` §14.
+
 **Muting:** `cmd media_session volume --set 0` silently does nothing right after
 boot. Use `adb shell cmd audio set-volume 3 0` and read it back with
 `cmd media_session volume --stream 3 --get`.
