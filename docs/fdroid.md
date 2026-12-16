@@ -447,11 +447,13 @@ commonest form in fdroiddata (about 40 recipes):
 F-Droid build from the same one. To move Flutter, upgrade and edit `.fvmrc`
 in the same commit.
 
-**Waiting for the next tag** (the recipe builds a tagged commit, so these
-reach the merge request only with a new `v*+N` tag and a `commit:` bump,
-pushed to the same merge request, never a new one):
-- the `.fvmrc` checkout above, replacing `flutter@3.44.1`;
-- ACCESS_NETWORK_STATE removed from the F-Droid build (open items below).
+**In the merge request since 2026-12-16:** the recipe builds `d4233f0`, an
+untagged commit whose pubspec is still `1.2.1+11`, so both changes (the
+`.fvmrc` checkout and the ACCESS_NETWORK_STATE removal) went in without a new
+release. A full hash is what reviewers ask for anyway. A reviewer's request
+is answered the same way: make the change upstream, point `commit:` at it,
+push to the same merge request (never a new one), and comment once CI is
+green, rather than promising it for a later tag.
 
 **Updating the merge request** (a reviewer's change, before it merges):
 clone the fork shallowly (`git clone --depth 1 -b app.stringlings.fdroid
@@ -487,8 +489,9 @@ when the build changes.
   the source set only when `stringlings.fdroid=true`); Media3 catches the
   `SecurityException` and reports an unknown network type (checked in the
   1.9.2 bytecode). The Play build keeps it: ML Kit's `datatransport` there
-  calls `getActiveNetworkInfo()` unguarded. Reaches F-Droid with the first
-  tag after 2026-12-16.
+  calls `getActiveNetworkInfo()` unguarded. Tested
+  2026-12-16: the F-Droid APK played a rendered score through ExoPlayer on
+  dev-android (AudioTrack started, no SecurityException or ExoPlayer error).
 - A snackbar in `lib/widgets/alignment_rating.dart` tells the user that
   "TestFlight will offer to send" a screenshot. That's wrong on Android
   (cosmetic; not an F-Droid rule).

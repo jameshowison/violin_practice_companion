@@ -37,17 +37,16 @@ Builds:
     # would make it 2000 + N). Package id app.stringlings.fdroid, from the
     # same switch.
     versionCode: 11
-    # Tag v1.2.1+11, the build that went to App Review and to Play's closed
-    # test. The first tag with scripts/fdroid_prepare.sh and the
-    # Verovio-from-source step (v1.2.1+10 had neither).
-    commit: f132c829c8049d884bc525ef4c40421aaff7b927
+    # d4233f0 (2026-12-16): v1.2.1+11 (f132c82, the App Review / Play
+    # closed-test build) plus the .fvmrc pin and the F-Droid manifest that
+    # drops ACCESS_NETWORK_STATE. Untagged, but pubspec still says 1.2.1+11,
+    # so a full hash is fine (reviewers want hashes, not tags); auto-update
+    # takes the next v*+N tag.
+    commit: d4233f056373c53d8b262c6d0598cefc12c5ab81
     # The flutter srclib (srclibs/flutter.yml: github.com/flutter/flutter).
     # The first prebuild lines check out the version the repo pins in .fvmrc
     # (fdroiddata's usual pattern, templates/build-flutter.yml), so moving
-    # Flutter upstream needs no recipe edit. PENDING: .fvmrc exists from the
-    # first tag after 2026-12-16; f132c82 has none, so the submitted recipe
-    # still says flutter@3.44.1 with no checkout, and both lines change with
-    # the commit bump.
+    # Flutter upstream needs no recipe edit.
     srclibs:
       - flutter@stable
       # Verovio's C++ source at the commit verovio_flutter 0.3.1 pins
