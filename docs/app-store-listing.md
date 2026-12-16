@@ -77,6 +77,24 @@ Set on the web; recorded here so the state isn't rediscovered.
 - **Release history:** 1.2.1 (build 11) submitted for review 2026-12-15,
   manual release.
 
+## Who gets TestFlight
+
+Not read by `push_listing.py`; this is the policy, decided 2026-12-16.
+
+- **Teachers and families install from the App Store.** TestFlight costs them
+  an extra app, an invite and a build that expires after 90 days, which is too
+  much for busy, non-technical users. Only an App Store download made while
+  the app is free (until 2027-01-10) keeps it free, and a TestFlight install
+  doesn't count.
+- **TestFlight is for people who want to report back:** us, and anyone who
+  turns out to be keen to report problems. Invite them by email to "First
+  round testers" when there's a fix for them to try, rather than sending the
+  general link. The public link stays on the website for anyone who goes
+  looking.
+- **Switching is safe both ways.** A TestFlight build installs over the App
+  Store copy and keeps the library. Reinstalling from the App Store goes
+  back, and the pieces stay.
+
 ## TestFlight beta app description
 
 Stringlings helps with learning violin and other beginner instruments. Designed by and for parents helping their kids through the early stages.
