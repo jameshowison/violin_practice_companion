@@ -78,7 +78,7 @@ for f in lib/services/omr_model_source_download.dart lib/services/model_store.da
          test/model_store_test.dart; do
   if [[ -f "$f" ]]; then rm "$f"; echo "removed $f"; fi
 done
-if left="$(grep -rlnE "model_store\.dart|model_store_io\.dart|model_source_app_io\.dart|omr_model_source_download\.dart" \
+if left="$(grep -rlnE "^(import|export) .*(model_store|model_store_io|model_source_app_io|omr_model_source_download)\.dart" \
     lib test integration_test 2>/dev/null)"; then
   echo "✘ the model download code is still imported by: $left" >&2; exit 1
 fi
