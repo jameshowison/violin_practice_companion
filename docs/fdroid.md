@@ -235,9 +235,9 @@ would delete the result.
   --enforce-lockfile` in prebuild, and puts `.pub-cache` under `scandelete`
   (confirmed: Immich, Saber, LocalSend, Mobile Maia). The scan runs after
   prebuild, so anything pub fetched is scanned.
-- **Pub git dependencies** (homr_flutter at tag v0.7.1, a public repo) are
+- **Pub git dependencies** (homr_flutter at tag v0.7.2, a public repo) are
   fetched by `pub get` like hosted ones. The lockfile pins the commit
-  (`df3de98…`), so `--enforce-lockfile` keeps it fixed (inference; nothing
+  (`06a3498…`), so `--enforce-lockfile` keeps it fixed (inference; nothing
   special in any recipe).
 - **Play Core / deferred components:** the F-Droid APK scanner rejects
   `com/google/android/play/core/...` classes, which Flutter's embedding

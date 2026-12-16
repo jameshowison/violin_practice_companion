@@ -75,10 +75,11 @@ Builds:
       # script stamps the clock time into it, which would make every build
       # differ; it is shown only in debug builds, so a constant is fine.
       - printf "const String kBuildRef = 'fdroid';\n" > lib/build_info.dart
-      # homr's three ONNX models (~150 MB, AGPL-3.0, GitHub release
-      # liebharc/homr onnx_checkpoints) and PaddleOCR's two text models
-      # (~12.7 MB, Apache-2.0, RapidOCR on modelscope.cn), each checked against
-      # the SHA-256 pinned in homr_flutter v0.7.1's tool/fetch_models.py. With
+      # homr's three ONNX models (~150 MB, CC BY-SA 4.0) and PaddleOCR's two
+      # text models (~12.7 MB, Apache-2.0), from the immutable GitHub release
+      # jameshowison/homr_flutter models-homr-308-367 (upstream hosts as
+      # fallback), each checked against the SHA-256 pinned in homr_flutter
+      # v0.7.2's tool/fetch_models.py. With
       # no ../homr_flutter sibling (none on the build server) it downloads.
       - bash scripts/fetch_omr_models.sh
       # GeneralUser GS 2.0.3 (S. Christian Collins). Upstream has no tags or
