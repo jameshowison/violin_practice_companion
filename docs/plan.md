@@ -1770,14 +1770,16 @@ done: README, "Android store screenshots".
   (after granting the store-listing permission) and is in Play's review.
   Check it shows on the listing; `uv run scripts/push_play_images.py`
   should then print "already matches".
-- **F-Droid:** the images reach the listing only with the next tag
-  (`v1.2.1+12` or later). Note that on
+- **F-Droid:** done. Since 2026-12-16 the recipe on
   [fdroiddata!62549](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62549)
-  if it's still open.
+  builds `d4233f0`, which contains the screenshots (`9144a44`), so they
+  come with the first listing. The MR waits on linsui (likely next asks:
+  docs/fdroid.md, "What the reviewer is likely to ask next").
 - **Website, once F-Droid accepts the app** (fdroiddata!62549 merged and
   the app live on f-droid.org): edit `site/index.html`'s Android section so
   F-Droid reads as a clear route of its own: free, no Google account, no
-  tester sign-up. Link `https://f-droid.org/packages/app.stringlings/`.
+  tester sign-up. Link `https://f-droid.org/packages/app.stringlings.fdroid/`
+  (the F-Droid build's own id, not Play's `app.stringlings`).
   Keep the Play testing route and its 12-testers favour beside it while
   that test runs.
 - **Title OCR on Android** didn't read "Song of the Wind" from the photo

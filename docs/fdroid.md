@@ -455,6 +455,25 @@ is answered the same way: make the change upstream, point `commit:` at it,
 push to the same merge request (never a new one), and comment once CI is
 green, rather than promising it for a later tag.
 
+**What the reviewer is likely to ask next** (from linsui's 1,327 comments
+on 400 recent new-app MRs, read 2026-12-16; inference, not policy):
+- **Reproducible builds:** asked of nearly everyone (`Binaries` +
+  `AllowedAPKSigningKeys`); a refusal is accepted only for a concrete
+  technical reason. Ours ("Play re-signs") is weak, since the F-Droid build
+  has its own id anyway. Decide before it's asked: commit to it for a later
+  release, or name the real obstacle (Verovio's native build, the
+  template's fixed build path, a 200 MB APK).
+- **ABI split:** a stock note for Flutter apps. We explained arm64-only (no
+  32-bit Verovio); an x86_64 entry could still be asked for.
+- **Soundfont prebuild steps:** the longest, data-only part of the
+  prebuild. linsui steered engender to "put data files in scanignore, no
+  need to re-download them", so committing the 3.9 MB subset (gitignored
+  today) or moving the steps into a script may be suggested.
+- Already fine: R8 full mode, `--enforce-lockfile`, full commit hash,
+  Fastlane metadata, Verovio as a srclib.
+- Once satisfied, linsui posts "mostly ready… we'll test it later"; then
+  the queue waits on volunteer testers.
+
 **Updating the merge request** (a reviewer's change, before it merges):
 clone the fork shallowly (`git clone --depth 1 -b app.stringlings.fdroid
 https://gitlab.com/jameshowison/fdroiddata.git`), edit
