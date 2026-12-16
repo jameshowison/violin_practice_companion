@@ -414,7 +414,23 @@ copy in `../GeneralUser-GS`. `scripts/subset_soundfont.py` is deterministic:
 run on that download with the README's `--keep` list, it gives exactly the
 bundled bank (`61ec6045…`, 3.9 MB), so the recipe checks that too.
 
-**Open items before submitting:**
+**Submitted 2026-12-15:** [fdroiddata!62549](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62549),
+"New app: Stringlings", from the fork `gitlab.com/jameshowison/fdroiddata`,
+branch `app.stringlings.fdroid` (recipe plus `srclibs/Verovio.yml`). Its CI
+passed every job: `fdroid build` made `app.stringlings.fdroid:11` from
+`f132c82` (212 MB, ~18 min including the NDK download and Verovio). The
+fork's CI ran only after the GitLab account was identity-verified. The token
+for `glab` and pushes is in 1Password (howison-ssh-stuff, "GitLab API",
+field `credential`); pass it as `GITLAB_TOKEN` per command, never
+`glab auth login`. **rewritemeta trap:** CI fails on any formatting
+difference, and fdroidserver versions fold long lines at different widths
+(2.4.6, master and CI's all differed), so keep every command under 80
+columns, long values in shell variables. Check locally with
+`uvx --from git+https://gitlab.com/fdroid/fdroidserver.git fdroid rewritemeta`
+in a scratch fdroiddata layout. Verovio stays a srclib unless a reviewer asks
+for a submodule (decided 2026-12-15).
+
+**Open items (some settled by the submission):**
 - ~~`commit:`~~ done: v1.2.1+11 (`f132c82`), the build sent to App Review
   and Play's closed test on 2026-12-15, is the first tag with both
   `scripts/fdroid_prepare.sh` and the Verovio step.
@@ -422,9 +438,8 @@ bundled bank (`61ec6045…`, 3.9 MB), so the recipe checks that too.
   request adds one: [`docs/fdroid/srclibs/Verovio.yml`](fdroid/srclibs/Verovio.yml).
   Without the srclib, CMake downloads the pinned archive at configure time,
   which the build server may not allow.
-- Run `fdroid build`, `fdroid lint` and `fdroid scanner` on it (a fork of
-  fdroiddata's CI does all three), and check the APK scanner finds no
-  `play/core`, `gms` or `mlkit` classes.
+- ~~Run `fdroid build`, `fdroid lint` and `fdroid scanner`~~ done: the fork's
+  CI passed all three, and its `check apk` job too.
 - `flutter_js`'s prebuilt QuickJS runtime from JitPack may need a
   from-source answer if a reviewer asks.
 - A snackbar in `lib/widgets/alignment_rating.dart` tells the user that
