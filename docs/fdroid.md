@@ -191,8 +191,9 @@ would delete the result.
   v0.7.2's `tool/fetch_models.py`). The ONNX files are not flagged by the
   scanner: Mobile Maia had to *drop* a `scanignore` for its `.onnx`, because
   an unused `scanignore` fails the build ([forum](https://forum.f-droid.org/t/34788), post 8).
-- **Our licences:** homr and its released weights are AGPL-3.0 (`liebharc/homr`);
-  RapidOCR's PP-OCRv5 ONNX conversions are Apache-2.0. Both free (inference:
+- **Our licences:** homr's code is AGPL-3.0 (`liebharc/homr`) and its model
+  weights are now CC BY-SA 4.0 (we ship them unchanged, with attribution);
+  RapidOCR's PP-OCRv5 ONNX conversions are Apache-2.0. All free (inference:
   no anti-feature).
 - **ONNX Runtime from Maven Central** (`com.microsoft.onnxruntime:onnxruntime-android`,
   pulled in by `flutter_onnxruntime` 1.8.0): accepted in practice. Mobile
