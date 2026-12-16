@@ -129,7 +129,7 @@ Every piece in view must be a bundled public-domain one.
 | 2 | With your teacher's OK, take a video of them | The record-a-demo screen, recording, its camera picture a silhouette of a teacher (README, "App Store screenshots": `SCREENSHOT_CAMERA`) | |
 | 3 | …and it's synced up, even slowed down | Same piece, one bar selected, playing at 60%, the teacher's video ("Teacher demo", a silhouette still) floating over the score |
 | 4 | Snap a photo of your music | "Crop to Music" on a photo of a printed public-domain page |
-| 5 | …and see fingerings, so you can help | The piece that scan made, Annotated, laid out like the printed page | iphone 405,492 → 586,1990 r440 ×2.2 |
+| 5 | …and see fingerings, so you can help | The piece that scan made, Annotated, laid out like the printed page | iphone 405,492 → 586,1990 r440 ×2.2; android 227,350 → 480,1665 r360 ×2.2 |
 | 6 | Tune up before you practice | The tuner, in the Playful look |
 
 ## App Store description and keywords

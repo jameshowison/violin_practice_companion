@@ -1758,138 +1758,29 @@ certificate error there. Not worth fixing. If it ever matters, delete the
 `www` DNS record so the name simply doesn't exist, rather than making `www`
 work.
 
-## 14. Android screenshots for Google Play and F-Droid (planned 2026-12-15)
+## 14. Android screenshots for Google Play and F-Droid (taken 2026-12-15)
 
-**Why.** Neither Android store shows the Android app. Play's listing
-(`app.stringlings`, en-US) holds six phone screenshots that are the captioned
-**iPhone** set (Dynamic Island, iOS status bar, the iOS cropper in "Snap a
-photo"), padded to 1434×2868, plus a 1024×500 feature graphic and the
-512×512 icon. Play's listing rules expect the app as it looks on Android, so
-a reviewer could flag them when we apply for production
-(docs/google-play.md, "Getting to production"). F-Droid has none at all
-(`fastlane/metadata/android/en-US/images/` holds only `icon.png`), and its
-client's Latest tab skips apps without a screenshot or feature graphic
-(docs/fdroid.md, "Images"). The F-Droid merge request,
-[fdroiddata!62549](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62549),
-went in without them.
+The six-shot Android set is made: captured on the `shots-android` emulator,
+framed at 1440×2880 (`frame_screenshots.py android`), committed for F-Droid
+under `fastlane/metadata/android/en-US/images/phoneScreenshots/`. How it's
+done: README, "Android store screenshots".
 
-**One set serves both stores.** The F-Droid build differs from the Play build
-only in its launcher icon, its package id and the camera route (no ML Kit
-document scanner; README, "The F-Droid build"), and none of those is in a
-screenshot as long as shot 4 uses the **photo** route (picker ▸ uCrop), which
-both builds share. So capture the ordinary debug build.
+**Left:**
+- **Play:** the set is OK'd (2026-12-16), but `--apply` failed at the
+  commit: the service account lacks **Edit store listing, pricing &
+  distribution** (Play Console ▸ Users and permissions). Grant it, then
+  `uv run scripts/push_play_images.py --apply` again (Touch ID); it
+  replaces the iPhone frames Play shows today.
+- **F-Droid:** the images reach the listing only with the next tag
+  (`v1.2.1+12` or later). Note that on
+  [fdroiddata!62549](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62549)
+  if it's still open.
+- **Title OCR on Android** didn't read "Song of the Wind" from the photo
+  the iOS scan named its piece from (`song_of_the_wind_…` on `shots-iphone`; both the picker route and `scanFiles` on the
+  full photo, 2026-12-15); the shot's piece was renamed by hand. Worth a
+  look with `integration_test/title_recognition_test.dart` on the emulator.
 
-### 14.1 Steps
+**Optional, later:** tablet sets for Play's 7" and 10" slots (PaperT or a
+tablet AVD); a 1024×500 feature graphic for Play and F-Droid
+(`fastlane/.../images/featureGraphic.png`).
 
-1. **A clean emulator, `shots-android`**, like `shots-iphone`: a Pixel 8a
-   profile (1080×2400, density 420), same system image as `dev-android`,
-   never synced with the dev library, so the piece list holds only the
-   bundled public-domain pieces. Don't use `dev-android` itself: it carries
-   the dev library (two-way sync; feedback memory "no pulling from the
-   emulator"), and clearing its data would make the next sync refuse a "wiped
-   device".
-   ```bash
-   export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
-   ~/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager create avd -n shots-android \
-     -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_8a
-   ~/Library/Android/sdk/emulator/emulator -avd shots-android &
-   adb devices   # read the serial (emulator-5554/5556 by boot order)
-   ```
-   Add it to the README's emulator notes and CLAUDE.md "Android emulator" when
-   made.
-2. **Run it in screenshot mode** on its own fifo (CLAUDE.md "Android
-   emulator": `dev_run.sh` is iOS-only):
-   `flutter run -d <serial> --dart-define=SCREENSHOTS=true` behind
-   `/tmp/flutter_ctl_android`, log `flutter_run_android.log`. Leave
-   `EXPERIMENTAL_INSTRUMENTS` and `TUNER_RECORDING` off. A debug build
-   already offers the recorder and Irish flute; no shot shows the instrument
-   list, so that doesn't matter, but check none does. Marionette drives it as
-   on iOS (load the `marionette` skill; `resetUi` first).
-3. **Status bar:** Android's demo mode, the counterpart of
-   `simctl status_bar … override`:
-   ```bash
-   adb -s <serial> shell settings put global sysui_demo_allowed 1
-   d() { adb -s <serial> shell am broadcast -a com.android.systemui.demo -e command "$@"; }
-   d enter; d clock -e hhmm 0941; d battery -e level 100 -e plugged false
-   d network -e wifi show -e level 4 -e mobile show -e level 4; d notifications -e visible false
-   ```
-   Re-run after an emulator reboot. `d exit` leaves it.
-4. **Media for shots 2 and 3** (unverified on Android; work it out first):
-   - Shot 2, the record-a-demo screen: `SCREENSHOT_CAMERA` already works on
-     Android in code (`teacher_recording_capture_io.dart` shows the still
-     instead of the camera), but the path is read **on the device**, which
-     can't see the Mac's disk. Push the silhouette
-     (`build/screenshots/camera/teacher_silhouette.jpg`, gitignored, AI-drawn,
-     no real person) to `/data/local/tmp/`, `chmod a+r` it, and pass that
-     device path in the dart-define.
-   - Shot 3, the teacher video floating over Lightly Row: `sim_add_media.sh`
-     is iOS-only. Likeliest route: on `shots-iphone`, which already has the
-     "Teacher demo" recording on Lightly Row, share the piece with its
-     recordings (the share sheet is native, so take the `.stringlings` from
-     the app's `Library/Caches/share_out_*/`; CLAUDE.md "Sharing a piece"),
-     `adb push` it to `/data/local/tmp/`, and import it with the debug
-     extension `openFiles` (device path). It matches Lightly Row by id and
-     asks Update / Add as new; choose Update. Fallback: write a
-     `sim_add_media.sh` counterpart over `adb run-as` (copy into the medium's
-     folder, add the `PieceMedia` row), mindful of the plist traps it encodes
-     having Android counterparts in shared_preferences XML.
-   - Shot 4's photo: the printed public-domain page the iPhone shot used
-     (photographed for real, kept outside the repo; ask the owner where if
-     it isn't under `build/screenshots/`). Push it to `/sdcard/Pictures/`,
-     broadcast `MEDIA_SCANNER_SCAN_FILE`, `touch` it on the device so the
-     picker lists it first. Unlike iOS, an agent can drive the picker and
-     uCrop here: `scripts/android_ui.sh` (`ui_tap "Choose from Photos"`,
-     `ui_wait "Crop"`). Capture uCrop's screen before confirming. Shot 5 is
-     the piece that scan made (`deletePieces` it afterwards).
-5. **Capture** with `adb -s <serial> exec-out screencap -p > /tmp/NN.png`,
-   into `build/screenshots/raw/android/NN.png` (gitignored), shot numbers
-   and screens from docs/app-store-listing.md, "Screenshots" (same captions;
-   check each still reads right on Android). Shot 1's three-bar selection,
-   shot 3's 60% speed etc. as in that table.
-6. **Frame:** add `"android": (1440, 2880)` to `SIZES` in
-   `scripts/frame_screenshots.py`. Play wants each side 320–3840 px with the
-   long side at most twice the short one (Play Console help, as of 2026-12;
-   recheck), so the output canvas must be **exactly 1:2 or squarer**; the
-   1080×2400 capture is 1:2.22 and fits only because it's scaled under the
-   caption band. A magnifier for shot 5 is an `android x,y → x,y rN ×k` entry
-   in that table's Magnifier column, in the raw capture's pixels. Output PNGs
-   must have no alpha (Play, like App Store Connect, rejects it; the script
-   already writes RGB).
-7. **Show the owner the framed set** before anything goes up: it replaces
-   what closed testers see on Play.
-8. **Play:** there's no script yet. Write `scripts/push_play_images.py`,
-   modelled on `push_screenshots.py` (compare by default, `--apply` to
-   replace) and using `play_upload.py`'s `credentials()` (service account
-   from 1Password). The API is an edit: `edits.insert`, then
-   `edits.images.deleteall` and `edits.images.upload` for
-   `language=en-US, imageType=phoneScreenshots`, then `edits.commit`; a
-   read-only check deletes its edit instead of committing. Managed
-   publishing is off, so a committed listing change goes to review and then
-   live by itself. The feature graphic and icon stay as they are unless the
-   owner wants an Android-flavoured feature graphic.
-9. **F-Droid:** commit the same framed PNGs as
-   `fastlane/metadata/android/en-US/images/phoneScreenshots/1.png` … `6.png`
-   (`test/repo_content_policy_test.dart` already allows the folder; run it).
-   Keep them small, as the repo is public and every image stays in history
-   forever: convert to JPEG (F-Droid accepts `.jpg`; quality ~85) if a PNG is
-   over ~1 MB. F-Droid reads fastlane images **from the commit it builds**,
-   so they reach the listing only with the next tag (`v1.2.1+12` or later)
-   once F-Droid builds it. Note that in a comment on fdroiddata!62549 if it's
-   still open.
-
-### 14.2 Optional, later
-
-- **Tablet sets** for Play's 7" and 10" slots, on PaperT (TCL NXTPAPER 14) or
-  a tablet AVD: the app has a tablet layout, and Play features apps with
-  tablet screenshots in tablet search. Not needed for production.
-- **A feature graphic** (1024×500) drawn for Android/F-Droid, in
-  `fastlane/.../images/featureGraphic.png` too; F-Droid's client shows it as
-  the listing's banner.
-
-### 14.3 Done when
-
-`push_play_images.py` (compare) shows the Play listing matches
-`build/screenshots/out/android/`; the six images are in `fastlane/` on main;
-`flutter test test/repo_content_policy_test.dart` passes; docs/fdroid.md
-"Images" and docs/google-play.md no longer call screenshots a to-do; and
-this section is pruned.

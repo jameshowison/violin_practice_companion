@@ -751,6 +751,79 @@ xcrun simctl status_bar shots-iphone override --time 9:41 --dataNetwork wifi \
   build (`AppIcon` 1024×1024 in `ios/Runner/Assets.xcassets`), so it shows
   once a build is attached to the version.
 
+## Android store screenshots
+
+One phone set serves Google Play and F-Droid: same shot list and captions
+(`docs/app-store-listing.md`, "Screenshots"), framed at 1440×2880 (Play wants
+each side 320–3840 px, the long side at most twice the short). The F-Droid
+build differs only in its icon, package id and camera route, none of which a
+shot shows, as long as shot 4 uses the photo route (picker ▸ uCrop). So
+capture the ordinary debug build.
+
+They're taken on an emulator kept just for this, **`shots-android`** (Pixel 8a
+profile, 1080×2400, density 420, 8 GB, the same system image as
+`dev-android`), never synced with the dev library, so it holds only the
+bundled pieces. Don't use `dev-android`: it carries the dev library, and
+clearing its data makes the next sync refuse a "wiped device".
+
+```bash
+export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+~/Library/Android/sdk/cmdline-tools/latest/bin/avdmanager create avd -n shots-android \
+  -k "system-images;android-37.0;google_apis_playstore;arm64-v8a" -d pixel_8a
+~/Library/Android/sdk/emulator/emulator -avd shots-android -no-snapshot-save &
+adb devices          # its serial (emulator-5554/5556 by boot order)
+```
+
+- **Status bar** (demo mode; re-run after an emulator reboot, `d exit` leaves it):
+  ```bash
+  adb -s <serial> shell settings put global sysui_demo_allowed 1
+  d() { adb -s <serial> shell am broadcast -a com.android.systemui.demo -e command "$@"; }
+  d enter; d clock -e hhmm 0941; d battery -e level 100 -e plugged false
+  d network -e mobile hide; d network -e wifi show -e level 4; d notifications -e visible false
+  ```
+  With `-e mobile show` the emulator's bar reads "3G" whatever `datatype` says,
+  so the mobile signal is hidden.
+- **Camera still for shot 2:** the device can't read the Mac's disk, so push
+  the silhouette (`build/screenshots/camera/teacher_silhouette.jpg`) to
+  `/data/local/tmp/`, `chmod a+r` it, and pass that path.
+- **Run** on its own pipe and log, so it can't collide with another run:
+  ```bash
+  F=/tmp/flutter_ctl_android_shots; rm -f $F && mkfifo $F
+  nohup sleep 86400 > $F 2>/dev/null &
+  nohup bash -c "flutter run -d <serial> --flavor stringlings --dart-define=SCREENSHOTS=true \
+    --dart-define=SCREENSHOT_CAMERA=/data/local/tmp/teacher_silhouette.jpg \
+    < $F > flutter_run_android_shots.log 2>&1" >/dev/null 2>&1 &
+  ```
+- **The teacher recording for shot 3:** `scripts/emu_add_media.sh`, the
+  Android counterpart of `sim_add_media.sh` (over `adb run-as`, so a debuggable
+  build). The 2026-12-15 set used the files `shots-iphone` holds for its
+  "Teacher demo" (`Documents/media/lightly_row/<id>/source.mp3` and
+  `video.mp4`):
+  `bash scripts/emu_add_media.sh --kind recorded --video video.mp4 <serial> lightly_row source.mp3 "Teacher demo"`.
+  Then relaunch, pick it in the tray, and tap the docked video to float it.
+- **The scan photo for shots 4 and 5:** the same printed page as the iPhone
+  set (on `shots-iphone`, `IMG_0007.HEIC` in its `DCIM`; convert with
+  `sips -s format jpeg`). `adb push` it to `/sdcard/Pictures/`, `touch` it
+  there and broadcast `MEDIA_SCANNER_SCAN_FILE`. An agent can drive the
+  picker and uCrop (`scripts/android_ui.sh`). Capture uCrop before
+  confirming. The Android scan didn't read this photo's title (the iOS one
+  did), so the piece was renamed to its printed title before shot 5, which
+  uses Layout ▸ Like original scan.
+- **A three-bar selection (shot 1)** needs the corner drag right after the
+  bar tap, before the corner marks fade, so send both from one shell:
+  `adb shell input tap …; sleep 0.5; adb shell input swipe <corner> <bar> 1000`.
+- **Capture** with `adb -s <serial> exec-out screencap -p` into
+  `build/screenshots/raw/android/NN.png`, then
+  `uv run scripts/frame_screenshots.py android` writes
+  `build/screenshots/out/android/`.
+- **Play:** `uv run scripts/push_play_images.py` compares those with the
+  listing's en-US phone screenshots; `--apply` replaces them and commits the
+  edit (Play then reviews the change). Same 1Password key as `play_upload.py`.
+- **F-Droid:** the same files, committed as
+  `fastlane/metadata/android/en-US/images/phoneScreenshots/1.png` … `6.png`
+  (a PNG over ~1 MB as a JPEG, quality 85). F-Droid reads them from the
+  commit it builds, so they reach the listing with the next tag.
+
 ## Distribution
 
 - **Android**: Google Play (paid), F-Droid (being prepared; see

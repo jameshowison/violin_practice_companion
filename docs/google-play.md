@@ -88,7 +88,10 @@ One-time setup, the Play counterpart of the App Store Connect API key:
    `op document create ~/Downloads/<file>.json --title "Google Play API" --vault howison-ssh-stuff`.
 3. Play Console ▸ Users and permissions ▸ Invite new users: the service
    account's email, with access to Stringlings and the permission to release
-   to testing tracks (and production, later).
+   to testing tracks (and production, later). `push_play_images.py` also
+   needs **Edit store listing, pricing & distribution**: without it the
+   uploads succeed but the edit's commit fails with "The caller does not
+   have permission" (2026-12-16), and the script deletes the edit.
 
 ## Getting to production (personal account)
 
@@ -101,10 +104,12 @@ can apply for production access. Order:
 3. Closed testing: 12+ testers for 14 days.
 4. Store listing, Data safety, content rating, then apply for production.
 
-Screenshots: the listing's six phone screenshots are the captioned iPhone
-set (padded to 1434×2868), not the Android app; replace them before applying
-for production. Plan: `docs/plan.md` §14 (one Android set for Play and
-F-Droid, and a `scripts/push_play_images.py` to upload it).
+Screenshots: six captioned phone screenshots of the Android app, taken on
+the `shots-android` emulator (2026-12-15) and shared with F-Droid. Compare
+with `uv run scripts/push_play_images.py`, replace with `--apply`; how
+they're made is in the README, "Android store screenshots". (Before that the
+listing held the iPhone set padded to 1434×2868.) Tablet sets (7" and 10")
+are optional and not made yet.
 
 Data safety: the app collects nothing (as on iOS, docs/privacy.md). But the
 document scanner (`flutter_doc_scanner`, ML Kit via Play Services) sends

@@ -357,15 +357,15 @@ app itself.
   `stringlings.fdroid=true`, and into the 512×512 opaque listing icon
   `fastlane/metadata/android/en-US/images/icon.png`. Checked on PaperT, beside
   the Play app's icon.
-- **Screenshots: TODO.** The only phone screenshots in the repo
-  (`docs/images/site/shot-*.jpg`, 552×1200) are captioned iPhone frames with
-  the Dynamic Island and iOS controls, and one shows the iOS cropper. They
-  would misrepresent the Android app, so they're not reused, and neither are
-  Play's (the same iPhone set). The plan, one Android set for both stores
-  captured on a clean `shots-android` emulator, is `docs/plan.md` §14. The
-  F-Droid client's Latest tab shows only apps with at least one screenshot or
-  feature graphic, and F-Droid reads them from the commit it builds, so they
-  arrive with the first tag after they're committed.
+- **Screenshots (2026-12-15):** six captioned phone screenshots of the
+  Android app in `fastlane/metadata/android/en-US/images/phoneScreenshots/`,
+  the same set as Play's, taken on the `shots-android` emulator (README,
+  "Android store screenshots"). Not the iPhone frames in
+  `docs/images/site/`: those show the Dynamic Island and the iOS cropper.
+  The F-Droid client's Latest tab shows only apps with at least one
+  screenshot or feature graphic, and F-Droid reads them from the commit it
+  builds, so they arrive with the first tag after they're committed
+  (`v1.2.1+12` or later). A feature graphic is optional and not made yet.
 
 ## Recipe
 

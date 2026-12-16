@@ -202,9 +202,12 @@ app insets the frame by 56dp (`ucrop_padding_crop_frame`,
 edge can still fire Back, so drag purely vertically. And wait ~2s after the crop screen appears,
 or the drag lands before the image loads and is silently lost.
 
-**Store screenshots** for Play and F-Droid aren't taken yet; the plan
-(a clean `shots-android` AVD, demo-mode status bar, media pushed to
-`/data/local/tmp`, framing at 1440×2880) is `docs/plan.md` §14.
+**Store screenshots** for Play and F-Droid are taken on a third AVD,
+**`shots-android`** (Pixel 8a, 8 GB, never synced with the dev library),
+on its own pipe `/tmp/flutter_ctl_android_shots` and log
+`flutter_run_android_shots.log`; procedure in the README, "Android store
+screenshots". `scripts/emu_add_media.sh` attaches a recording to a piece
+over `run-as` (the counterpart of `sim_add_media.sh`).
 
 **Muting:** `cmd media_session volume --set 0` silently does nothing right after
 boot. Use `adb shell cmd audio set-volume 3 0` and read it back with

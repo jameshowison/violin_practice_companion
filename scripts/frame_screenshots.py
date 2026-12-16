@@ -8,9 +8,11 @@
     uv run scripts/frame_screenshots.py iphone     # just one
 
 Reads   build/screenshots/raw/<device>/NN.png  (straight `simctl io screenshot`
-        captures, already rotated if the sim was in landscape)
-Writes  build/screenshots/out/<device>/NN.png  at exactly the App Store size
-        for that device and orientation, RGB with no alpha (ASC rejects alpha).
+        or `adb exec-out screencap -p` captures, already rotated if the
+        device was in landscape)
+Writes  build/screenshots/out/<device>/NN.png  at exactly the store size
+        for that device and orientation, RGB with no alpha (App Store Connect
+        and Play both reject alpha).
 
 Captions come from docs/app-store-listing.md, section "Screenshots": the table
 row whose # is NN. A row may also give a magnifier for one device, in that
@@ -34,8 +36,12 @@ LISTING = ROOT / "docs/app-store-listing.md"
 FONT = ROOT / "assets/engine/fonts/Nunito-ExtraBold.ttf"
 
 # Portrait sizes App Store Connect takes for the 6.9" iPhone and 13" iPad
-# slots; landscape is the same pair swapped.
-SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752)}
+# slots; landscape is the same pair swapped. "android" is the Play and F-Droid
+# phone set: Play wants each side 320–3840 px and the long side at most twice
+# the short one, so exactly 1:2 (the 1080×2400 capture is scaled under the
+# caption band to fit).
+SIZES = {"iphone": (1320, 2868), "ipad": (2064, 2752), "android": (1440, 2880)}
+PHONES = {"iphone", "android"}
 
 PAPER_TOP, PAPER_BOTTOM = (0xFF, 0xF9, 0xEE), (0xF2, 0xE5, 0xCE)
 INK = (0x2B, 0x23, 0x40)
@@ -121,7 +127,7 @@ def frame(raw: Path, caption: str, device: str, magnifier: str = "") -> Image.Im
 
     # Caption band: the top ~17% of the canvas, text centred in it.
     band = round(H * (0.17 if H > W else 0.16))
-    font = ImageFont.truetype(str(FONT), round(min(W, H) * (0.072 if device == "iphone" else 0.05)))
+    font = ImageFont.truetype(str(FONT), round(min(W, H) * (0.072 if device in PHONES else 0.05)))
     lines = wrap(draw, caption, font, W * 0.86)
     if len(lines) == 2:
         # Balance the two lines, so a short word isn't left alone under a long one.
@@ -175,7 +181,7 @@ def main():
             print(f"{device}/{raw.name}  {img.width}×{img.height}  “{caption}”")
             made += 1
     if not made:
-        sys.exit(f"nothing framed; put captures in {RAW.relative_to(ROOT)}/<iphone|ipad>/NN.png")
+        sys.exit(f"nothing framed; put captures in {RAW.relative_to(ROOT)}/<iphone|ipad|android>/NN.png")
 
 
 if __name__ == "__main__":
