@@ -7,7 +7,10 @@
 #   bash scripts/dev_stop.sh --list           # every session's claims
 # A simulator is left running when another live session's claim names it, when
 # some other flutter run is still on it, or when it was already booted before
-# any of our launches (someone else's, or booted by hand).
+# any of our launches (someone else's, or booted by hand). Android emulators
+# (device "android:<avd>", from emu_boot.sh / dev_run_android.sh) follow the
+# same rules and are stopped with `adb emu kill`; a physical device is never
+# touched beyond its flutter run.
 set -u
 . "$(dirname "$0")/dev_claims.sh"
 
@@ -36,19 +39,45 @@ CLAIM="$CLAIMS_DIR/$SID.tsv"
 echo "$(date '+%F %T') stopping session $SID"
 SHUTDOWN=()
 while IFS=$'\t' read -r fifo device booted _; do
-  pids=$(fifo_pids "$fifo")
-  if [[ -n "$pids" ]]; then
-    echo "  $device: killing flutter run + pipe holder on $fifo (pid $(echo $pids))"
-    kill $pids 2>/dev/null
+  if [[ "$fifo" != emu:* ]]; then   # emu:<avd> = a boot with no pipe (emu_boot.sh)
+    pids=$(fifo_pids "$fifo")
+    if [[ -n "$pids" ]]; then
+      echo "  $device: killing flutter run + pipe holder on $fifo (pid $(echo $pids))"
+      kill $pids 2>/dev/null
+    fi
+    rm -f "$fifo"
   fi
-  rm -f "$fifo"
   [[ "$booted" == 1 ]] && SHUTDOWN+=("$device")
 done < "$CLAIM"
 rm -f "$CLAIM"
 
 # Let the killed runs exit before asking whether anything else is on the device.
 [[ ${#SHUTDOWN[@]} -gt 0 ]] && sleep 2
+ADB="${ANDROID_HOME:-$HOME/Library/Android/sdk}/platform-tools/adb"
+emu_serial() {   # adb serial of the running emulator for AVD $1, if any
+  local s
+  for s in $("$ADB" devices 2>/dev/null | awk 'NR>1 && $1 ~ /^emulator-/ {print $1}'); do
+    [[ "$("$ADB" -s "$s" emu avd name 2>/dev/null | head -1 | tr -d '\r')" == "$1" ]] \
+      && { echo "$s"; return 0; }
+  done
+  return 1
+}
 for device in $(printf '%s\n' ${SHUTDOWN[@]+"${SHUTDOWN[@]}"} | sort -u); do
+  if [[ "$device" == android:* ]]; then
+    avd=${device#android:}
+    serial=$(emu_serial "$avd")
+    if [[ -z "$serial" ]]; then
+      echo "  $device: not running"
+    elif claim_device_elsewhere "$device" "$SID"; then
+      echo "  $device: another session claims it, leaving it running"
+    elif pgrep -f "flutter_tools.snapshot run .*-d $serial( |\$)" >/dev/null; then
+      echo "  $device: another flutter run is on it, leaving it running"
+    else
+      echo "  $device: killing emulator $serial"
+      "$ADB" -s "$serial" emu kill 2>&1 | sed 's/^/    /'
+    fi
+    continue
+  fi
   if claim_device_elsewhere "$device" "$SID"; then
     echo "  $device: another session claims it, leaving it booted"
   elif pgrep -f "flutter_tools.snapshot run .*-d $device( |\$)" >/dev/null; then

@@ -138,7 +138,10 @@ and shuts down any simulator its launches booted. A simulator is left up if it w
 already booted before the session launched on it, if another live session claims
 it, or if some other `flutter run` is on it. Log: `/tmp/vpc_sim_claims/stop.log`.
 `bash scripts/dev_stop.sh --list` shows every claim; with no flags it stops
-this session's runs by hand. Android runs aren't tracked (`dev_run.sh` is iOS-only). Still global, and still one session at a time:
+this session's runs by hand. Android emulators are tracked the same way when
+booted with `scripts/emu_boot.sh` or run with `scripts/dev_run_android.sh`
+(device `android:<avd>`, killed with `adb emu kill`); an emulator booted by
+hand with `emulator -avd` is not. Still global, and still one session at a time:
 `device_install.sh` and `sim_add_media.sh` (both kill every `flutter run`),
 dev-library sync of a device the other session is on, and
 `pkill -f flutter_tools.snapshot` by hand.
@@ -152,15 +155,24 @@ on 2 GB / 1 core an OMR scan swapped and sat on "Detecting staves…" forever wi
 the CPU idle, which looks exactly like an app hang. A scan peaks at ~1.7 GB PSS.
 
 ```bash
-~/Library/Android/sdk/emulator/emulator -avd dev-android &   # own window, not in Studio
-adb devices          # serial is emulator-5554 or -5556 by boot order — read it, don't assume
+SERIAL=$(bash scripts/emu_boot.sh dev-android | tail -1)   # boots if needed, waits, mutes
 ```
+Boot through `emu_boot.sh`, never a bare `emulator -avd … &`: it records the
+boot against the session, so session end kills an emulator the session
+started (an idle one still costs a core or two of host CPU, and two left over
+from earlier sessions once made the Mac crawl, 2026-12-16). The serial is
+emulator-5554 or -5556 by boot order, so read it, don't assume.
 `avdmanager` needs Studio's JDK: `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
 
-**Dev server:** the same fifo pattern, but on its **own** pipe and log so it can't
-collide with an iOS run — `/tmp/flutter_ctl_android`, `flutter_run_android.log`,
-`flutter run -d <serial>`. `scripts/dev_run.sh` is iOS-only. Quit with
-`echo q > /tmp/flutter_ctl_android`; never `pkill -f "sleep 86400"`, which also
+**Dev server:** `bash scripts/dev_run_android.sh dev-android` (an AVD name, or
+a physical device's adb serial): the same fifo pattern on its **own** pipe and
+log, so it can't collide with an iOS run — `/tmp/flutter_ctl_android`,
+`flutter_run_android.log` (`FLUTTER_FIFO`/`FLUTTER_LOG` for a second one). It
+boots the emulator through `emu_boot.sh`, kills only the run on its own pipe,
+refuses a device another run holds (`--takeover`), and passes `--` flags to
+flutter run. It never syncs the dev library (two-way; run
+`sync_dev_library.sh` yourself). Quit with `echo q > /tmp/flutter_ctl_android`,
+or `bash scripts/dev_stop.sh`; never `pkill -f "sleep 86400"`, which also
 kills other sessions' iOS pipe holders.
 
 **Unlike iOS, an agent CAN drive native UI here** — the photo picker, the file
