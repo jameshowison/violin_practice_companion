@@ -463,8 +463,10 @@ installs, and Play release builds, offer the strings only. The same binary does
 both, so one upload serves TestFlight and the App Store
 (`lib/services/install_source.dart`). Play can't tell a testing track from
 production, so an Android test build for Play needs
-`--dart-define=EXPERIMENTAL_INSTRUMENTS=true`. To graduate an instrument, take it
-out of that set.
+`--dart-define=EXPERIMENTAL_INSTRUMENTS=true`, and such a bundle must never be
+promoted to production: build a plain one for that. The F-Droid recipe passes
+the same flag (decided 2026-12-15), so F-Droid offers all six. To graduate an
+instrument, take it out of that set.
 
 **Each upload:**
 

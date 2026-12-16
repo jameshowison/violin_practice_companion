@@ -308,7 +308,7 @@ fastlane/metadata/android/en-US/
   title.txt               Stringlings
   short_description.txt   79 of 80 characters
   full_description.txt    ~2.7 of 4000 characters
-  changelogs/10.txt       first F-Droid release, ≤500 characters
+  changelogs/11.txt       first F-Droid release, ≤500 characters
 ```
 
 It is adapted from `docs/app-store-listing.md`: no store or pricing talk, all
@@ -324,7 +324,18 @@ up by the APK's versionCode. `--split-per-abi` would make the arm64 APK's
 the APK (`packaging.jniLibs.excludes`; `ndk.abiFilters` doesn't work, since
 Flutter's Gradle plugin clears it and puts its three ABIs back) and adds the
 package id suffix `.fdroid`. Measured: 212 MB, `native-code: 'arm64-v8a'`. The versionCode stays pubspec's build
-number, so build 10's changelog is `changelogs/10.txt`.
+number, so build 11's changelog is `changelogs/11.txt`. F-Droid reads the
+fastlane text from the commit it builds: the v1.2.1+11 commit still has the
+same text as `changelogs/10.txt` (renamed after the tag), so the first
+release may show no "what's new"; the description is the same either way.
+
+**Instruments (decided 2026-12-15).** The recipe builds with
+`--dart-define=EXPERIMENTAL_INSTRUMENTS=true`, so F-Droid offers the recorder
+and Irish flute that App Store and Play production installs hide (README,
+"Instruments still being tried out are TestFlight-only"). F-Droid users are
+treated as a testing community, like TestFlight's and Play's testers: people
+who expect some beta features. The description and changelog already list all
+six, and say the newer instruments want feedback.
 
 **Package id: `app.stringlings.fdroid` (decided 2026-12-15).** A separate id
 from Play's `app.stringlings`, from the same Gradle switch, so the two install
@@ -374,11 +385,13 @@ What it does, in order:
    packages are removed. Verovio is no longer one of them: it is vendored
    (`packages/verovio_flutter`) and compiled by Gradle in `build:`.
 4. **build:** `VEROVIO_SOURCE_DIR=$$Verovio$$ flutter build apk --release
-   --flavor stringlings --target-platform android-arm64`, output
+   --flavor stringlings --target-platform android-arm64
+   --dart-define=EXPERIMENTAL_INSTRUMENTS=true`, output
    `app-stringlings-release.apk`, package `app.stringlings.fdroid`, arm64-v8a
    only.
 5. **Updates:** `UpdateCheckMode: Tags ^v[0-9.]+\+[0-9]+$` (our tags look like
-   `v1.2.1+10`), version and versionCode from `pubspec.yaml` unchanged.
+   `v1.2.1+11`), version and versionCode from `pubspec.yaml` unchanged.
+   `AutoUpdateMode` copies the last build entry, `--dart-define` included.
 
 **`fetch_omr_models.sh` on the build server (checked by reading it):** it
 needs no `../homr_flutter` sibling. Without one it downloads every model
@@ -402,9 +415,9 @@ run on that download with the README's `--keep` list, it gives exactly the
 bundled bank (`61ec6045…`, 3.9 MB), so the recipe checks that too.
 
 **Open items before submitting:**
-- `commit:` must name the first tagged release that has
-  `scripts/fdroid_prepare.sh` and the Verovio step. v1.2.1+10 has neither, so
-  the first F-Droid build will be a later version.
+- ~~`commit:`~~ done: v1.2.1+11 (`f132c82`), the build sent to App Review
+  and Play's closed test on 2026-12-15, is the first tag with both
+  `scripts/fdroid_prepare.sh` and the Verovio step.
 - fdroiddata may need a `srclibs/Verovio.yml`; without the srclib, CMake
   downloads the pinned archive at configure time, which the build server may
   not allow.

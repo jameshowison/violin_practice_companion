@@ -34,11 +34,11 @@ Builds:
     # ABI exclusion switched on by fdroid_prepare.sh, not --split-per-abi (which
     # would make it 2000 + N). Package id app.stringlings.fdroid, from the
     # same switch.
-    versionCode: 10
-    # TODO: the full SHA of the first tagged release that contains
-    # scripts/fdroid_prepare.sh and the Verovio-from-source step. v1.2.1+10
-    # (a43a9a7) has neither, so this entry will move to the next release.
-    commit: 'TODO-full-commit-sha'
+    versionCode: 11
+    # Tag v1.2.1+11, the build that went to App Review and to Play's closed
+    # test. The first tag with scripts/fdroid_prepare.sh and the
+    # Verovio-from-source step (v1.2.1+10 had neither).
+    commit: f132c829c8049d884bc525ef4c40421aaff7b927
     # Pinned to the Flutter the release was built and tested with
     # (`flutter --version`: 3.44.1, Dart 3.12.1; pubspec needs Dart ^3.12.0).
     # A tag of the flutter srclib (srclibs/flutter.yml: github.com/flutter/flutter).
@@ -115,12 +115,17 @@ Builds:
       # --target-platform makes Flutter compile Dart (and Gradle Verovio) for
       # arm64 only; the Gradle packaging exclusion drops the other ABIs' plugin
       # libraries. VEROVIO_SOURCE_DIR goes on this line so it reaches Gradle.
+      # EXPERIMENTAL_INSTRUMENTS offers the recorder and Irish flute, which a
+      # release build otherwise hides (lib/services/install_source_io.dart);
+      # F-Droid gets them, as TestFlight and Play's testers do, and the
+      # description lists them.
       - VEROVIO_SOURCE_DIR=$$Verovio$$ $$flutter$$/bin/flutter build apk --release
         --flavor stringlings --target-platform android-arm64
+        --dart-define=EXPERIMENTAL_INSTRUMENTS=true
 
-# Tag-driven updates: tags look like v1.2.1+10; take the version from pubspec.
+# Tag-driven updates: tags look like v1.2.1+11; take the version from pubspec.
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[0-9.]+\+[0-9]+$
 UpdateCheckData: pubspec.yaml|version:\s.+\+(\d+)|.|version:\s(.+)\+
 CurrentVersion: 1.2.1
-CurrentVersionCode: 10
+CurrentVersionCode: 11
