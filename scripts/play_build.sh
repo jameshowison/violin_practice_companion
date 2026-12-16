@@ -54,6 +54,7 @@ for d in merged_jni_libs merged_native_libs stripped_native_libs; do
   rm -rf "$INT/$d/$VARIANT"
 done
 
+bash scripts/check_flutter_version.sh
 bash scripts/gen_build_info.sh >/dev/null
 STAMP="$(sed -n "s/.*kBuildRef = '\(.*\)';.*/\1/p" lib/build_info.dart)"
 VERSION="$(sed -n 's/^version: //p' pubspec.yaml)"

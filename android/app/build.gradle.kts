@@ -47,6 +47,8 @@ android {
         // Its launcher icon: the green, antennaed stringlings
         // (scripts/gen_app_icons.sh), over main's icons of the same names.
         sourceSets.maybeCreate("stringlings").res.srcDir("src/fdroid/res")
+        // Drops Media3's ACCESS_NETWORK_STATE (see the manifest's comment).
+        sourceSets.maybeCreate("stringlings").manifest.srcFile("src/fdroid/AndroidManifest.xml")
     }
 
     flavorDimensions += "edition"

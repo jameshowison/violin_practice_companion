@@ -41,11 +41,15 @@ Builds:
     # test. The first tag with scripts/fdroid_prepare.sh and the
     # Verovio-from-source step (v1.2.1+10 had neither).
     commit: f132c829c8049d884bc525ef4c40421aaff7b927
-    # Pinned to the Flutter the release was built and tested with
-    # (`flutter --version`: 3.44.1, Dart 3.12.1; pubspec needs Dart ^3.12.0).
-    # A tag of the flutter srclib (srclibs/flutter.yml: github.com/flutter/flutter).
+    # The flutter srclib (srclibs/flutter.yml: github.com/flutter/flutter).
+    # The first prebuild lines check out the version the repo pins in .fvmrc
+    # (fdroiddata's usual pattern, templates/build-flutter.yml), so moving
+    # Flutter upstream needs no recipe edit. PENDING: .fvmrc exists from the
+    # first tag after 2026-12-16; f132c82 has none, so the submitted recipe
+    # still says flutter@3.44.1 with no checkout, and both lines change with
+    # the commit bump.
     srclibs:
-      - flutter@3.44.1
+      - flutter@stable
       # Verovio's C++ source at the commit verovio_flutter 0.3.1 pins
       # (version-6.2.1). Gradle compiles it (packages/verovio_flutter). Needs a
       # srclibs/Verovio.yml for https://github.com/rism-digital/verovio in
@@ -62,6 +66,12 @@ Builds:
     ndk: r28c
     output: build/app/outputs/flutter-apk/app-stringlings-release.apk
     prebuild:
+      # The Flutter version pinned in the repo (.fvmrc, FVM's format; 3.44.1,
+      # Dart 3.12.1, as of 2026-12-16); scripts/check_flutter_version.sh
+      # warns when a local store build uses another.
+      - FV=$(grep flutter .fvmrc | cut -d ":" -f2 | cut -d "\"" -f2)
+      - '[[ $FV ]]'
+      - git -C $$flutter$$ checkout -f $FV
       # Keep pub's downloads inside the build dir, so the scanner sees them and
       # scandelete can remove any prebuilt binaries they carry.
       - export PUB_CACHE=$(pwd)/.pub-cache

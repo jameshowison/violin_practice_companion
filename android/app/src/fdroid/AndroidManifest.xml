@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- F-Droid build only (android/app/build.gradle.kts, stringlings.fdroid). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Media3 (ExoPlayer, used by VideoTransportPlugin and video_player)
+         declares this for streaming bandwidth estimates. The app plays only
+         local files and never touches the network; without the permission
+         Media3 catches the SecurityException and reports an unknown network
+         type. Not removed in the Play build: ML Kit's datatransport there
+         calls getActiveNetworkInfo() unguarded. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"
+        tools:node="remove"/>
+</manifest>

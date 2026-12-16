@@ -229,8 +229,9 @@ would delete the result.
   the source (`git -C $$flutter$$ checkout -f $flutterVersion`, as current
   Immich and Mobile Maia do). Some apps instead keep Flutter as a git
   submodule (LocalSend, Saber). The Flutter SDK's prebuilts are allowed by
-  policy (confirmed). Ours: **Flutter 3.44.1** (Dart 3.12.1), pinned as
-  `flutter@3.44.1` in the draft.
+  policy (confirmed). Ours: **Flutter 3.44.1** (Dart 3.12.1), pinned in the
+  repo's `.fvmrc` (FVM's format) since 2026-12-16; see "Flutter version"
+  below.
 - **Pub cache:** every recent recipe sets `export PUB_CACHE=$(pwd)/.pub-cache`,
   runs `flutter config --no-analytics` and `flutter pub get
   --enforce-lockfile` in prebuild, and puts `.pub-cache` under `scandelete`
@@ -375,7 +376,9 @@ annotated line by line. It goes to fdroiddata as
 fdroiddata's `rewritemeta` strips the comments.
 
 What it does, in order:
-1. **srclibs** `flutter@3.44.1` and `Verovio@8d42439…` (version-6.2.1, the
+1. **srclibs** `flutter@stable` (checked out at `.fvmrc`'s version by the
+   first prebuild lines; the submitted recipe still says `flutter@3.44.1`)
+   and `Verovio@8d42439…` (version-6.2.1, the
    commit verovio_flutter 0.3.1 pins); `rm: ios`; `ndk: r28c`.
 2. **prebuild:** pub cache inside the build dir, `flutter config
    --no-analytics`, `scripts/fdroid_prepare.sh` (drops `flutter_doc_scanner`,
@@ -431,6 +434,25 @@ columns, long values in shell variables. Check locally with
 in a scratch fdroiddata layout. Verovio stays a srclib unless a reviewer asks
 for a submodule (decided 2026-12-15).
 
+**Flutter version.** linsui asks Flutter apps, in almost those words, to
+"pin the flutter version in your repo and extract it"
+(`templates/build-flutter.yml`), and our first recipe pinned
+`flutter@3.44.1` in fdroiddata, which auto-update would carry past a Flutter
+upgrade. The pin is now `.fvmrc` (`{"flutter": "3.44.1"}`). Reading it is the
+commonest form in fdroiddata (about 40 recipes):
+`grep flutter .fvmrc | cut -d ":" -f2 | cut -d "\"" -f2`, then
+`git -C $$flutter$$ checkout -f` that version of a `flutter@stable` srclib.
+`scripts/check_flutter_version.sh` (run by `android_build.sh` and
+`play_build.sh`) warns when the Flutter on PATH differs, so the stores and
+F-Droid build from the same one. To move Flutter, upgrade and edit `.fvmrc`
+in the same commit.
+
+**Waiting for the next tag** (the recipe builds a tagged commit, so these
+reach the merge request only with a new `v*+N` tag and a `commit:` bump,
+pushed to the same merge request, never a new one):
+- the `.fvmrc` checkout above, replacing `flutter@3.44.1`;
+- ACCESS_NETWORK_STATE removed from the F-Droid build (open items below).
+
 **Updating the merge request** (a reviewer's change, before it merges):
 clone the fork shallowly (`git clone --depth 1 -b app.stringlings.fdroid
 https://gitlab.com/jameshowison/fdroiddata.git`), edit
@@ -459,6 +481,14 @@ when the build changes.
   CI passed all three, and its `check apk` job too.
 - `flutter_js`'s prebuilt QuickJS runtime from JitPack may need a
   from-source answer if a reviewer asks.
+- **ACCESS_NETWORK_STATE** (flagged in the MR's code quality report) came
+  from Media3 (ExoPlayer), for streaming bandwidth estimates. The F-Droid
+  build removes it (`android/app/src/fdroid/AndroidManifest.xml`, added to
+  the source set only when `stringlings.fdroid=true`); Media3 catches the
+  `SecurityException` and reports an unknown network type (checked in the
+  1.9.2 bytecode). The Play build keeps it: ML Kit's `datatransport` there
+  calls `getActiveNetworkInfo()` unguarded. Reaches F-Droid with the first
+  tag after 2026-12-16.
 - A snackbar in `lib/widgets/alignment_rating.dart` tells the user that
   "TestFlight will offer to send" a screenshot. That's wrong on Android
   (cosmetic; not an F-Droid rule).
