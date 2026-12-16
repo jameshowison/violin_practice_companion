@@ -188,7 +188,7 @@ would delete the result.
   precedent): Mobile Maia pulls its model with `git lfs pull` and checks a
   pinned SHA-256; Immich downloads a jar from Maven Central in prebuild. Our
   `scripts/fetch_omr_models.sh` already pins every SHA-256 (in homr_flutter
-  v0.7.1's `tool/fetch_models.py`). The ONNX files are not flagged by the
+  v0.7.2's `tool/fetch_models.py`). The ONNX files are not flagged by the
   scanner: Mobile Maia had to *drop* a `scanignore` for its `.onnx`, because
   an unused `scanignore` fails the build ([forum](https://forum.f-droid.org/t/34788), post 8).
 - **Our licences:** homr and its released weights are AGPL-3.0 (`liebharc/homr`);
@@ -380,15 +380,18 @@ What it does, in order:
    `v1.2.1+10`), version and versionCode from `pubspec.yaml` unchanged.
 
 **`fetch_omr_models.sh` on the build server (checked by reading it):** it
-needs no `../homr_flutter` sibling. Without one it downloads from homr's
-GitHub release (`liebharc/homr`, tag `onnx_checkpoints`) and from RapidOCR on
-`modelscope.cn`. Every file is checked against the SHA-256 that
-homr_flutter v0.7.1 pins, and any mismatch fails the build. It needs
-`python3` (standard library only) and `flutter` on `PATH`. It runs its own
-`flutter pub get` (a no-op after the locked one). Both hosts answered on
-2026-12-15. `modelscope.cn` is the less certain of the two, and a mirror
-(RapidOCR on Hugging Face) would be a change in homr_flutter's
-`fetch_models.py`.
+needs no `../homr_flutter` sibling. Without one it downloads every model
+(homr's three and PaddleOCR's two) from our own immutable GitHub release,
+`jameshowison/homr_flutter`, tag `models-homr-308-367` (published
+2026-12-15, with `SHA256SUMS` and the weights' licences). Only if a file
+fails there does it fall back to the upstream hosts: homr's release
+(`liebharc/homr`, tag `onnx_checkpoints`, which no longer has the pinned 367
+encoder/decoder) and RapidOCR on `modelscope.cn`. Every file is checked
+against the SHA-256 that homr_flutter v0.7.2 pins, and a file that doesn't
+match is never kept; if no host serves the right bytes the build fails. It
+needs `python3` (standard library only) and `flutter` on `PATH`. It runs its
+own `flutter pub get` (a no-op after the locked one). A fresh fetch from our
+release was checked on 2026-12-15.
 
 **Soundfont:** upstream (`github.com/mrbumpy409/GeneralUser-GS`) has no tags
 or release assets. The recipe pins commit `97049183…` ("Update SoundFont to
