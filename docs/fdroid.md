@@ -31,13 +31,20 @@ with the same API, `scanDocumentPages()`:
 `bash scripts/fdroid_prepare.sh` makes the switch. It deletes the
 `flutter_doc_scanner` line from `pubspec.yaml` and its entry from
 `pubspec.lock`, points `doc_scanner.dart` at the stub, deletes
-`doc_scanner_gms.dart`, and runs `flutter pub get --enforce-lockfile`. F-Droid
+`doc_scanner_gms.dart`, and runs `flutter pub get --enforce-lockfile`. It also
+keeps the scanning models bundled: the other builds download them at first
+open (`docs/omr-model-download-plan.md`), which here would carry NonFreeNet. So
+it points `lib/services/omr_model_source.dart` at
+`omr_model_source_bundled.dart`, puts `assets/engine/omr_models/` and
+`ocr_models/` back into `pubspec.yaml`, and deletes the download code
+(`model_store*.dart`, `model_source_app_io.dart`,
+`omr_model_source_download.dart`) and its test. F-Droid
 resolves with that flag, which refuses a lock that doesn't match the pubspec
 exactly, so the edited lock is checked and no other package's version can
 move. (Left with the committed lock, it fails.) It is idempotent, and
 F-Droid's recipe runs it in `prebuild`. Then build as usual
 (`bash scripts/android_build.sh --release`). It edits tracked files; undo with
-`git checkout -- pubspec.yaml pubspec.lock lib/services/ && flutter pub get`.
+`git checkout -- pubspec.yaml pubspec.lock lib/services/ test/ android/gradle.properties && flutter pub get`.
 
 Check that nothing proprietary is left (needs a JDK; Android Studio's will do,
 `export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`):

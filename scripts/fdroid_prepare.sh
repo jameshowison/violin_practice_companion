@@ -19,11 +19,17 @@
 #      --enforce-lockfile` (as F-Droid resolves), which regenerates the
 #      plugin registrants without it;
 #   4. sets stringlings.fdroid=true in android/gradle.properties: package id
-#      app.stringlings.fdroid, arm64-v8a only.
+#      app.stringlings.fdroid, arm64-v8a only;
+#   5. bundles the scanning models instead of downloading them at first open
+#      (a runtime download would carry NonFreeNet; docs/omr-model-download-plan.md):
+#      points lib/services/omr_model_source.dart at omr_model_source_bundled.dart,
+#      puts assets/engine/omr_models/ and ocr_models/ back into pubspec.yaml
+#      (scripts/fetch_omr_models.sh fills them, in the recipe's prebuild), and
+#      deletes the download code and its test.
 #
 # Idempotent: a second run finds nothing left to change. It edits tracked
 # files, so undo with
-#   git checkout -- pubspec.yaml pubspec.lock lib/services/ android/gradle.properties \
+#   git checkout -- pubspec.yaml pubspec.lock lib/services/ test/ android/gradle.properties \
 #     && flutter pub get
 #
 # Check the result (needs a JDK; Android Studio's will do):
@@ -57,6 +63,43 @@ if left="$(grep -rln 'package:flutter_doc_scanner' lib packages 2>/dev/null)"; t
   echo "✘ still imported by: $left" >&2; exit 1
 fi
 
+# 5. The scanning models: bundled, not downloaded. Before the resolve below,
+# so the deleted files are gone when it runs.
+models_seam=lib/services/omr_model_source.dart
+if grep -q "^export 'omr_model_source_download.dart';" "$models_seam"; then
+  sed -i.bak "s/^export 'omr_model_source_download.dart';/export 'omr_model_source_bundled.dart';/" "$models_seam" \
+    && rm -f "$models_seam.bak"
+  echo "$models_seam: now exports omr_model_source_bundled.dart"
+fi
+grep -q "^export 'omr_model_source_bundled.dart';" "$models_seam" \
+  || { echo "✘ $models_seam does not export omr_model_source_bundled.dart" >&2; exit 1; }
+for f in lib/services/omr_model_source_download.dart lib/services/model_store.dart \
+         lib/services/model_store_io.dart lib/services/model_source_app_io.dart \
+         test/model_store_test.dart; do
+  if [[ -f "$f" ]]; then rm "$f"; echo "removed $f"; fi
+done
+if left="$(grep -rlnE "model_store\.dart|model_store_io\.dart|model_source_app_io\.dart|omr_model_source_download\.dart" \
+    lib test integration_test 2>/dev/null)"; then
+  echo "✘ the model download code is still imported by: $left" >&2; exit 1
+fi
+if ! grep -qE '^[[:space:]]*- assets/engine/omr_models/$' pubspec.yaml; then
+  # After the licences line, inside flutter: assets:.
+  awk '
+    { print }
+    /^    - assets\/engine\/licenses\/$/ {
+      print "    # The scanning models, bundled in the F-Droid build (scripts/fdroid_prepare.sh)."
+      print "    - assets/engine/omr_models/"
+      print "    - assets/engine/ocr_models/"
+    }
+  ' pubspec.yaml > pubspec.yaml.tmp && mv pubspec.yaml.tmp pubspec.yaml
+  grep -qE '^    - assets/engine/omr_models/$' pubspec.yaml \
+    || { echo "✘ could not put the model assets back into pubspec.yaml" >&2; exit 1; }
+  echo "pubspec.yaml: bundles assets/engine/omr_models/ and ocr_models/"
+fi
+if [[ $(ls assets/engine/omr_models/*.onnx assets/engine/ocr_models/*.onnx 2>/dev/null | wc -l) -lt 5 ]]; then
+  echo "note: the five models aren't fetched yet; run scripts/fetch_omr_models.sh before the build" >&2
+fi
+
 # 3. Drop its entry from pubspec.lock by hand (it has no dependencies of its
 # own that nothing else uses, so that is its whole footprint), then resolve
 # with --enforce-lockfile: F-Droid's recipe resolves that way, and it fails
@@ -80,4 +123,4 @@ if ! grep -q '^stringlings.fdroid=true$' android/gradle.properties; then
   printf '\nstringlings.fdroid=true\n' >> android/gradle.properties
   echo "android/gradle.properties: stringlings.fdroid=true"
 fi
-echo "✔ F-Droid variant prepared (no flutter_doc_scanner, no Play Services)"
+echo "✔ F-Droid variant prepared (no flutter_doc_scanner, no Play Services, models bundled)"
