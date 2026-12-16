@@ -883,11 +883,13 @@ fdroid scanner --exit-code <the built, unsigned APK>   # the APK scanner; fdroid
   minutes, and it needs ~12 GB of memory for the VM (Settings ▸ Resources): the
   recipe caps Gradle at 3 GB, but under Rosetta the build still peaked near 9 GB.
   Two Linux builds of one commit gave byte-identical APKs.
-- **Use fdroidserver master's `rewritemeta`, not a release.** fdroiddata's CI
-  fails a merge request on any formatting difference, and fdroidserver
-  versions fold long lines at different widths, so keep every recipe command
-  under 80 columns (long values in shell variables) and check with
-  `uvx --from git+https://gitlab.com/fdroid/fdroidserver.git fdroid rewritemeta`.
+- **Format with CI's `rewritemeta`: fdroidserver master and ruamel.yaml
+  0.18.10** (Debian trixie's). fdroiddata's CI fails a merge request on any
+  formatting difference, and the fold width of long lines depends on both:
+  0.18.10 folds at about 100 columns, 0.19 at 80 with trailing spaces. Check with
+  `uvx --with 'ruamel.yaml==0.18.10' --from git+https://gitlab.com/fdroid/fdroidserver.git fdroid rewritemeta`.
+  Don't dodge long lines with one-use shell variables: the reviewer asks
+  for them to go.
 - **Submitted** 2026-12-15 as
   [fdroiddata!62549](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62549);
   how it went and how to update it: docs/fdroid.md, "Recipe".
@@ -936,8 +938,10 @@ and `docs/plan.md` for the remaining roadmap.
 | `docs/` | design notes, plans, our own ABC sources | no |
 | `packages/` | vendored `jovial_svg`, and our own libraries (`musicxml_tools`, `score_sync`, `pitch_tuner`), members of the pub workspace; `bash scripts/test_all.sh` runs their tests too ([docs/libraries-migration.md](docs/libraries-migration.md)) | yes, as code |
 
-**The soundfont** is not committed. Download GeneralUser GS (S. Christian
-Collins, schristiancollins.com) and cut it down to the sounds the app plays:
+**The soundfont** is not committed. `bash scripts/fetch_soundfont.sh` puts it
+in place: it downloads GeneralUser GS (S. Christian Collins,
+schristiancollins.com) at a pinned commit, checks it, and cuts it down to the
+sounds the app plays (by hand, below), checking the result too. The sounds it keeps:
 the violin (40), the viola (41), the cello (42), the recorder (73), the mandolin (bank 16,
 program 25: a GeneralUser GS variation, since GM has none) and the rendered
 score's count-in woodblocks (76, 77) (31 MB → 2.9 MB):
@@ -953,7 +957,8 @@ before the viola (or the cello, or the recorder) plays that part silently, and o
 before the mandolin plays it as a steel guitar;
 `test/score_renderer_test.dart` fails on each.
 
-If the app starts playing another instrument, add its `--keep` and rerun.
+If the app starts playing another instrument, add its `--keep` in
+`scripts/fetch_soundfont.sh` too, and rerun it with `--update` for the new checksum.
 
 Material that can't be public lives in a private companion checkout
 (`../violin_practice_restricted`); tests that use it skip without it. See

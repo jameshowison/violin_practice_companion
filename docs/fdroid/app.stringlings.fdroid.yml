@@ -4,8 +4,10 @@
 # This copy is annotated. fdroiddata's `fdroid rewritemeta` strips comments, so
 # take them out before opening the merge request (or let rewritemeta do it).
 # The submitted copy is on the fork: gitlab.com/jameshowison/fdroiddata,
-# branch app.stringlings.fdroid, in the canonical form CI checks (fdroidserver
-# master's rewritemeta; the 2.4.6 release formats differently).
+# branch app.stringlings.fdroid, in the canonical form CI checks: fdroidserver
+# master's rewritemeta with Debian trixie's ruamel.yaml 0.18.10, which folds
+# lines at about 100 columns (0.19 folds at 80 and leaves trailing spaces;
+# the 2.4.6 release differs again).
 # Each prebuild/build list is joined with `&&` into ONE shell command, so an
 # `export` lasts to the end of its own list, not into the next one. That is
 # also why the notes below are YAML comments and never list items.
@@ -80,7 +82,10 @@ Builds:
       # The F-Droid variant: removes flutter_doc_scanner (ML Kit document
       # scanner, Google Play Services) from pubspec.yaml and pubspec.lock,
       # resolves with `flutter pub get --enforce-lockfile`, and sets the Gradle
-      # switch (package id app.stringlings.fdroid, arm64-v8a only).
+      # switch (package id app.stringlings.fdroid, arm64-v8a only). It also
+      # caps Gradle (-Xmx3g, where the repo asks for 8G), the Kotlin daemon
+      # and parallel workers (the Verovio C++ compile), so a build VM with
+      # ~8 GB doesn't OOM-kill it.
       - bash scripts/fdroid_prepare.sh
       # lib/build_info.dart is gitignored and needed to compile. The dev
       # script stamps the clock time into it, which would make every build
@@ -93,38 +98,15 @@ Builds:
       # v0.7.2's tool/fetch_models.py. With
       # no ../homr_flutter sibling (none on the build server) it downloads.
       - bash scripts/fetch_omr_models.sh
-      # GeneralUser GS 2.0.3 (S. Christian Collins). Upstream has no tags or
-      # release assets, so pin the commit that added 2.0.3 (2026-02-23) and the
-      # file's SHA-256, then cut it to the six presets the app plays with the
-      # repo's own script. The subset is deterministic: this reproduces the
-      # developers' bundled bank byte for byte (checked 2026-12-15).
-      # Every command is kept under 80 columns, with long values in shell
-      # variables (each list is one shell, joined with &&): fdroiddata's CI
-      # runs rewritemeta, which folds long lines at a width that differs
-      # between fdroidserver versions, and fails the MR on any difference. A
-      # fold inside a quoted string would also turn sha256sum's two-space
-      # separator into one.
-      - GUGS=https://raw.githubusercontent.com/mrbumpy409/GeneralUser-GS/97049183643d5fc5a9322a69c5b09efb667c6c3a
-      - GUGS_SHA=9575028c7a1f589f5770fccc8cff2734566af40cd26ed836944e9a5152688cfe
-      - SUBSET_SHA=61ec604554ef9672492ec82a20dbca0c7208f4e5de76f6e32d402ed4218f6638
-      - SF2=assets/engine/soundfonts/generaluser_gs.sf2
-      - K1='--keep 0:40 --keep 0:41 --keep 0:42'
-      - K2='--keep 0:73 --keep 16:25 --keep 128:0:76,77'
-      - curl -sSL -o /tmp/gugs.sf2 $GUGS/GeneralUser-GS.sf2
-      - echo "$GUGS_SHA  /tmp/gugs.sf2" | sha256sum -c -
-      - python3 scripts/subset_soundfont.py /tmp/gugs.sf2 $SF2 $K1 $K2
-      - echo "$SUBSET_SHA  $SF2" | sha256sum -c -
-      - rm /tmp/gugs.sf2
+      # GeneralUser GS 2.0.3 (S. Christian Collins), cut to the six presets
+      # the app plays. Upstream has no tags or release assets, so the script
+      # pins the commit that added 2.0.3 (2026-02-23) and the file's SHA-256,
+      # subsets it with scripts/subset_soundfont.py (deterministic) and checks
+      # the result's SHA-256: the developers' bundled bank, byte for byte.
+      # Moved out of the recipe into the repo at linsui's request (2026-12-16).
+      - bash scripts/fetch_soundfont.sh
       # android/app/src/main/cpp/CMakeLists.txt asks for CMake 3.22.1.
       - sdkmanager 'cmake;3.22.1'
-      # The repo's android/gradle.properties asks for -Xmx8G and a 4G metaspace,
-      # more than a build VM with ~8 GB has; cap Gradle, the Kotlin daemon and
-      # parallel workers (the Verovio C++ compile) so nothing is OOM-killed.
-      - GP=android/gradle.properties
-      - JVM='-Xmx3g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m'
-      - sed -i -e "s/^org.gradle.jvmargs=.*/org.gradle.jvmargs=$JVM/" $GP
-      - echo kotlin.daemon.jvmargs=-Xmx1g >> $GP
-      - echo org.gradle.workers.max=4 >> $GP
     # Remove (rather than ignore) what the scanner flags under the pub cache:
     # prebuilt .so/.jar files in plugin packages, including verovio_flutter's
     # bundled libverovio_flutter.so, which must come from source instead. So
@@ -144,11 +126,11 @@ Builds:
       # release build otherwise hides (lib/services/install_source_io.dart);
       # F-Droid gets them, as TestFlight and Play's testers do, and the
       # description lists them.
+      # No one-use variables (linsui, 2026-12-16), so the command is long;
+      # this fold is what CI's rewritemeta writes (see the header).
       - export VEROVIO_SOURCE_DIR=$$Verovio$$
-      - F=$$flutter$$/bin/flutter
-      - ARM=--target-platform=android-arm64
-      - EXP=--dart-define=EXPERIMENTAL_INSTRUMENTS=true
-      - $F build apk --release --flavor stringlings $ARM $EXP
+      - $$flutter$$/bin/flutter build apk --release --flavor stringlings --target-platform=android-arm64
+        --dart-define=EXPERIMENTAL_INSTRUMENTS=true
 
 # Tag-driven updates: tags look like v1.2.1+11; take the version from pubspec.
 AutoUpdateMode: Version

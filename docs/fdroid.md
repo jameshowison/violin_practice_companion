@@ -412,11 +412,13 @@ own `flutter pub get` (a no-op after the locked one). A fresh fetch from our
 release was checked on 2026-12-15.
 
 **Soundfont:** upstream (`github.com/mrbumpy409/GeneralUser-GS`) has no tags
-or release assets. The recipe pins commit `97049183…` ("Update SoundFont to
-v2.0.3", 2026-02-23) and the file's SHA-256 `9575028c…`, which matches the
-copy in `../GeneralUser-GS`. `scripts/subset_soundfont.py` is deterministic:
-run on that download with the README's `--keep` list, it gives exactly the
-bundled bank (`61ec6045…`, 3.9 MB), so the recipe checks that too.
+or release assets. `scripts/fetch_soundfont.sh`, which the recipe runs, pins
+commit `97049183…` ("Update SoundFont to v2.0.3", 2026-02-23) and the file's
+SHA-256 `9575028c…`, which matches the copy in `../GeneralUser-GS`.
+`scripts/subset_soundfont.py` is deterministic: run on that download with the
+README's `--keep` list, it gives exactly the bundled bank (`61ec6045…`,
+3.9 MB), so the script checks that too. (Until 2026-12-16 these steps were
+inline in the recipe; linsui asked for a script.)
 
 **Submitted 2026-12-15:** [fdroiddata!62549](https://gitlab.com/fdroid/fdroiddata/-/merge_requests/62549),
 "New app: Stringlings", from the fork `gitlab.com/jameshowison/fdroiddata`,
@@ -427,11 +429,13 @@ fork's CI ran only after the GitLab account was identity-verified. The token
 for `glab` and pushes is in 1Password (howison-ssh-stuff, "GitLab API",
 field `credential`); pass it as `GITLAB_TOKEN` per command, never
 `glab auth login`. **rewritemeta trap:** CI fails on any formatting
-difference, and fdroidserver versions fold long lines at different widths
-(2.4.6, master and CI's all differed), so keep every command under 80
-columns, long values in shell variables. Check locally with
-`uvx --from git+https://gitlab.com/fdroid/fdroidserver.git fdroid rewritemeta`
-in a scratch fdroiddata layout. Verovio stays a srclib unless a reviewer asks
+difference, and the fold width depends on fdroidserver and ruamel.yaml
+(2.4.6, master and CI's all differed). CI is master with Debian trixie's
+ruamel.yaml 0.18.10, so check locally with
+`uvx --with 'ruamel.yaml==0.18.10' --from git+https://gitlab.com/fdroid/fdroidserver.git fdroid rewritemeta`
+in a scratch fdroiddata layout, and take its fold. (The first recipe kept
+every line under 80 columns with one-use shell variables; linsui asked for
+them to go, 2026-12-16.) Verovio stays a srclib unless a reviewer asks
 for a submodule (decided 2026-12-15).
 
 **Flutter version.** linsui asks Flutter apps, in almost those words, to

@@ -19,7 +19,10 @@
 #      --enforce-lockfile` (as F-Droid resolves), which regenerates the
 #      plugin registrants without it;
 #   4. sets stringlings.fdroid=true in android/gradle.properties: package id
-#      app.stringlings.fdroid, arm64-v8a only.
+#      app.stringlings.fdroid, arm64-v8a only;
+#   5. lowers Gradle's and Kotlin's memory limits and caps the workers, so the
+#      build fits on F-Droid's build server (the defaults here assume a dev
+#      Mac).
 #
 # Idempotent: a second run finds nothing left to change. It edits tracked
 # files, so undo with
@@ -80,4 +83,13 @@ if ! grep -q '^stringlings.fdroid=true$' android/gradle.properties; then
   printf '\nstringlings.fdroid=true\n' >> android/gradle.properties
   echo "android/gradle.properties: stringlings.fdroid=true"
 fi
+
+# 5. Memory for F-Droid's build server.
+gp=android/gradle.properties
+jvm='-Xmx3g -XX:MaxMetaspaceSize=1g -XX:ReservedCodeCacheSize=256m'
+sed -i.bak "s/^org.gradle.jvmargs=.*/org.gradle.jvmargs=$jvm/" "$gp" && rm -f "$gp.bak"
+for line in kotlin.daemon.jvmargs=-Xmx1g org.gradle.workers.max=4; do
+  grep -qx "$line" "$gp" || echo "$line" >> "$gp"
+done
+echo "$gp: memory limits for the build server"
 echo "✔ F-Droid variant prepared (no flutter_doc_scanner, no Play Services)"

@@ -104,7 +104,7 @@ pinned git tag, not from `../homr_flutter`; nor does it have the models, so run
 `bash scripts/fetch_omr_models.sh` there before anything that scans. It also
 lacks two more gitignored files: `lib/build_info.dart` (run
 `bash scripts/gen_build_info.sh`, or nothing compiles) and the soundfont
-`assets/engine/soundfonts/generaluser_gs.sf2` (copy it from the main checkout,
+`assets/engine/soundfonts/generaluser_gs.sf2` (`bash scripts/fetch_soundfont.sh`, or copy it from the main checkout,
 or opening a piece throws "Unable to load asset" and the rendered-score tests
 fail).
 
