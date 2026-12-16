@@ -54,9 +54,29 @@ if [[ -n "$FLAVOR" ]]; then
 fi
 LOG="${FLUTTER_LOG:-flutter_run.log}"
 
-# A dev build without homr's models runs, but scanning fails at recognition.
-if [[ $(ls "$(dirname "$0")/../assets/engine/omr_models/"*.onnx 2>/dev/null | wc -l) -lt 3 ]]; then
-  echo "warning: assets/engine/omr_models/ lacks homr's models; scanning will fail." >&2
+# The scanning models aren't bundled: the app downloads them on first open
+# (docs/omr-model-download-plan.md). A dev run must not download 162 MB, so it
+# reads them in place from a checkout's assets/engine (omr_models/ and
+# ocr_models/, put there by scripts/fetch_omr_models.sh) through the debug-only
+# OMR_MODELS_DIR define. The main checkout's first, so a worktree without
+# models still scans; then this checkout's. A simulator reads the Mac's disk.
+# Pass your own --dart-define=OMR_MODELS_DIR=... to override, or
+# OMR_MODELS_DIR=none to try the real download.
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+MAIN="$(cd "$HERE" && dirname "$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)")"
+has_models() { [[ $(ls "$1/omr_models/"*.onnx "$1/ocr_models/"*.onnx 2>/dev/null | wc -l) -ge 5 ]]; }
+MODELS_DIR="${OMR_MODELS_DIR:-}"
+if [[ -z "$MODELS_DIR" ]]; then
+  for candidate in "$MAIN/assets/engine" "$HERE/assets/engine"; do
+    if has_models "$candidate"; then MODELS_DIR="$candidate"; break; fi
+  done
+fi
+if [[ " ${FLUTTER_ARGS[*]+${FLUTTER_ARGS[*]}} " == *"OMR_MODELS_DIR="* || "$MODELS_DIR" == none ]]; then
+  :
+elif [[ -n "$MODELS_DIR" ]]; then
+  FLUTTER_ARGS+=("--dart-define=OMR_MODELS_DIR=$MODELS_DIR")
+else
+  echo "warning: no checkout has the scanning models; the app will download them (162 MB)." >&2
   echo "         run: bash scripts/fetch_omr_models.sh" >&2
 fi
 

@@ -3,7 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:homr_flutter/homr_flutter.dart';
 
-import 'bundled_asset_path.dart';
+import 'omr_model_source.dart' as source;
 import 'title_recognizer_base.dart';
 import 'title_region.dart';
 
@@ -17,10 +17,9 @@ import 'title_region.dart';
 /// 11 (docs/title_ocr.md). Both platform plugins are in git history at
 /// 8b18b5a, should a comparison ever be wanted again.
 class TitleRecognizer implements TitleRecognizerBase {
-  /// PaddleOCR's two models, put there by scripts/fetch_omr_models.sh, and
-  /// opened in place where the platform allows.
-  static final ocrModels =
-      OcrModels.inAssetDir('assets/engine/ocr_models', resolvePath: bundledAssetPath);
+  /// PaddleOCR's two models, from omr_model_source.dart (downloaded on first
+  /// open, or bundled in the F-Droid build), opened in place.
+  static OcrModels get ocrModels => source.ocrModels;
 
   @override
   Future<String?> recognise({required Uint8List original, required Uint8List cropped}) async {

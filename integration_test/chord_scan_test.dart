@@ -4,7 +4,13 @@
 // without CHORD_PAGES_DIR.
 //
 //   flutter test integration_test/chord_scan_test.dart -d dev-ipad \
-//     --dart-define=CHORD_PAGES_DIR=/abs/dir/of/pngs
+//     --dart-define=CHORD_PAGES_DIR=/abs/dir/of/pngs \
+//     --dart-define=OMR_MODELS_DIR=$PWD/assets/engine
+//
+// OMR_MODELS_DIR is the folder holding omr_models/ and ocr_models/ (the
+// scanning models are downloaded by the app, not bundled; a simulator reads
+// the Mac's disk, the emulator a folder pushed to /data/local/tmp). Without
+// it the test fails at once rather than downloading 162 MB.
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -12,7 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homr_flutter/homr_flutter.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
-import 'package:violin_practice_companion/services/bundled_asset_path.dart';
+import 'package:violin_practice_companion/services/omr_model_source.dart';
 import 'package:violin_practice_companion/services/chord_reader.dart';
 
 const _dir = String.fromEnvironment('CHORD_PAGES_DIR');
@@ -21,8 +27,12 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('chords read off scanned pages', (tester) async {
-    final models = OmrModels.inAssetDir('assets/engine/omr_models',
-        resolvePath: bundledAssetPath);
+    await tester.runAsync(() async {
+      final state = await omrModelSource.ensure();
+      expect(state, isA<ModelsReady>(),
+          reason: 'pass --dart-define=OMR_MODELS_DIR=<checkout>/assets/engine');
+    });
+    final models = omrModels;
     for (final f in Directory(_dir).listSync().whereType<File>()) {
       if (!f.path.endsWith('.png') && !f.path.endsWith('.jpg')) continue;
       await tester.runAsync(() async {

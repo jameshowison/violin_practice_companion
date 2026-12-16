@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../services/model_manifest.dart';
+import '../services/omr_model_source.dart';
 import '../services/omr_service.dart';
 import '../services/providers.dart';
 import '../services/piece_activity_store.dart';
@@ -26,14 +29,43 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   OmrScanStage? _stage;
   bool _scanning = false;
 
+  /// The scanning models' state (omr_model_source.dart). Until they are in,
+  /// the screen says so in place of the buttons, and shared files wait.
+  ModelStoreState _models = omrModelSource.state;
+  StreamSubscription<ModelStoreState>? _modelStates;
+  bool _sharedWaiting = false;
+
   @override
   void initState() {
     super.initState();
-    if (widget.sharedFiles.isNotEmpty) {
-      _scanning = true;
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _scan(OmrImageSource.shared));
+    _modelStates = omrModelSource.states.listen((s) {
+      if (!mounted) return;
+      setState(() => _models = s);
+      if (s is ModelsReady && _sharedWaiting) {
+        _sharedWaiting = false;
+        _scan(OmrImageSource.shared);
+      }
+    });
+    if (_models is! ModelsReady) {
+      // Absent until checked, or failed earlier: look again (a no-op while a
+      // download runs).
+      unawaited(omrModelSource.ensure());
     }
+    if (widget.sharedFiles.isNotEmpty) {
+      if (_models is ModelsReady) {
+        _scanning = true;
+        WidgetsBinding.instance
+            .addPostFrameCallback((_) => _scan(OmrImageSource.shared));
+      } else {
+        _sharedWaiting = true;
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _modelStates?.cancel();
+    super.dispose();
   }
 
   Future<void> _scan(OmrImageSource source) async {
@@ -154,7 +186,13 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           children: [
             const _NaturalAccidentalHint(),
             const SizedBox(height: 12),
-            if (_scanning) ...[
+            if (!_scanning && _models is! ModelsReady) ...[
+              _ModelsNotReady(
+                state: _models,
+                sharedWaiting: _sharedWaiting,
+                onRetry: () => omrModelSource.ensure(),
+              ),
+            ] else if (_scanning) ...[
               const Center(child: CircularProgressIndicator()),
               const SizedBox(height: 16),
               Center(child: Text(_stageLabel(_stage))),
@@ -184,6 +222,84 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// What the Scan screen shows while the music-reading models aren't on the
+/// device yet (docs/omr-model-download-plan.md, "Failure modes and copy
+/// outline"). Minimal for now; the full set of states is Phase 4.
+class _ModelsNotReady extends StatelessWidget {
+  const _ModelsNotReady({
+    required this.state,
+    required this.sharedWaiting,
+    required this.onRetry,
+  });
+
+  final ModelStoreState state;
+  final bool sharedWaiting;
+  final VoidCallback onRetry;
+
+  static String _mb(int bytes) => (bytes / 1e6).round().toString();
+
+  @override
+  Widget build(BuildContext context) {
+    final size = '${_mb(homrModelSetBytes)} MB';
+    final (String text, double? progress, bool retry) = switch (state) {
+      ModelsDownloading(:final bytes, :final total, :final fraction) => (
+          'Getting scanning ready… ${(fraction * 100).floor()}% '
+              '(${_mb(bytes)} of ${_mb(total)} MB)',
+          fraction,
+          false,
+        ),
+      ModelsWaitingForWifi() => (
+          'Scanning needs a one-time $size download. It will start on Wi-Fi.',
+          null,
+          false,
+        ),
+      ModelsFailed(reason: ModelFailure.diskFull) => (
+          'Not enough space: scanning needs $size free.',
+          null,
+          true,
+        ),
+      ModelsFailed(reason: ModelFailure.checksum || ModelFailure.notFound) => (
+          "The download didn't check out. We'll try again later.",
+          null,
+          true,
+        ),
+      ModelsFailed() => (
+          'Scanning needs a one-time download ($size). Connect to the '
+              'internet and it will start by itself.',
+          null,
+          true,
+        ),
+      ModelsAbsent() || ModelsReady() => ('Getting scanning ready…', null, false),
+    };
+    return Column(
+      key: const ValueKey('scan_models_not_ready'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(text, textAlign: TextAlign.center),
+        if (!retry) ...[
+          const SizedBox(height: 12),
+          LinearProgressIndicator(value: progress),
+        ],
+        if (sharedWaiting) ...[
+          const SizedBox(height: 12),
+          const Text("Your pages will be read when it's done.",
+              textAlign: TextAlign.center),
+        ],
+        if (retry) ...[
+          const SizedBox(height: 12),
+          Center(
+            child: TextButton(
+              key: const ValueKey('scan_models_retry'),
+              onPressed: onRetry,
+              child: const Text('Try now'),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

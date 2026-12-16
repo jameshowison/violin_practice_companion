@@ -5,6 +5,11 @@
 //   flutter test integration_test/omr_models_in_place_test.dart -d dev-iphone-se \
 //     --dart-define=OMR_PAGE=$PWD/../violin_dev_library/scan_sources/<id>/page_1_crop.jpg
 //
+// This is the BUNDLED route, which only the F-Droid build has (the other
+// builds download the models; omr_model_source.dart). Run it on a checkout
+// prepared with scripts/fdroid_prepare.sh, which puts the model assets back
+// in pubspec.yaml; elsewhere bundledAssetPath finds no model and it fails.
+//
 // Without OMR_PAGE it checks the paths only. The page is decoded before
 // recognition, so a JPEG crop is as good as the PNG the scan pipeline hands in.
 import 'dart:io';

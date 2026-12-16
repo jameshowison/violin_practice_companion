@@ -207,12 +207,10 @@ flutter:
     # Licences for the bundled JS, soundfont and homr models — the parts no pub
     # package carries a LICENSE for. Registered in lib/services/bundled_licenses.dart.
     - assets/engine/licenses/
-    # homr's ONNX models, bundled so scanning needs no network (gitignored;
-    # scripts/fetch_omr_models.sh puts them here).
-    - assets/engine/omr_models/
-    # PaddleOCR's text models, which read a scan's title (gitignored; the
-    # same script puts them here).
-    - assets/engine/ocr_models/
+    # The scanning models (assets/engine/omr_models/ and ocr_models/) are not
+    # bundled: the app downloads them on first open (lib/services/model_store_io.dart,
+    # docs/omr-model-download-plan.md). scripts/fdroid_prepare.sh puts the two
+    # asset lines back here for the F-Droid build.
     # The bundled pieces: assets/library/catalog.json lists them, with where
     # each comes from. Flutter does not bundle subfolders, so every piece
     # folder (and any audio/, gitignored) needs its own line;

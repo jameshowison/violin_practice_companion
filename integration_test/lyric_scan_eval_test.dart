@@ -5,7 +5,13 @@
 // lyrics under copyright (CONTRIBUTING.md, "Content and copyright").
 //
 //   flutter test integration_test/lyric_scan_eval_test.dart -d dev-iphone-se \
-//     --dart-define=LYRIC_PAGES_DIR=$PWD/lyrics_eval
+//     --dart-define=LYRIC_PAGES_DIR=$PWD/lyrics_eval \
+//     --dart-define=OMR_MODELS_DIR=$PWD/assets/engine
+//
+// OMR_MODELS_DIR is the folder holding omr_models/ and ocr_models/ (the
+// scanning models are downloaded by the app, not bundled; a simulator reads
+// the Mac's disk, the emulator a folder pushed to /data/local/tmp). Without
+// it the test fails at once rather than downloading 162 MB.
 //
 // LYRIC_PAGES_DIR holds one folder per page with `<name>.png` and the
 // spike's `answer.gt.txt` (one row per note, `bar pitch … | verse 1 | verse
@@ -17,7 +23,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:homr_flutter/homr_flutter.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:musicxml_tools/musicxml_tools.dart';
-import 'package:violin_practice_companion/services/bundled_asset_path.dart';
+import 'package:violin_practice_companion/services/omr_model_source.dart';
 import 'package:violin_practice_companion/services/lyric_reader.dart';
 
 const _dir = String.fromEnvironment('LYRIC_PAGES_DIR');
@@ -63,8 +69,12 @@ void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
 
   testWidgets('lyrics read and laid system by system', (tester) async {
-    final models = OmrModels.inAssetDir('assets/engine/omr_models',
-        resolvePath: bundledAssetPath);
+    await tester.runAsync(() async {
+      final state = await omrModelSource.ensure();
+      expect(state, isA<ModelsReady>(),
+          reason: 'pass --dart-define=OMR_MODELS_DIR=<checkout>/assets/engine');
+    });
+    final models = omrModels;
     final dirs = Directory(_dir).listSync().whereType<Directory>().toList()
       ..sort((a, b) => a.path.compareTo(b.path));
     var hitAll = 0, wantAll = 0, hitSysAll = 0;

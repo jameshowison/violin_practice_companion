@@ -6,7 +6,14 @@
 // simulator; the dev library is read straight off the host's disk:
 //
 //   flutter test integration_test/title_recognition_test.dart -d dev-iphone-se \
-//     --dart-define=TITLE_CORPUS_DIR=$PWD/../violin_dev_library
+//     --dart-define=TITLE_CORPUS_DIR=$PWD/../violin_dev_library \
+//     --dart-define=OMR_MODELS_DIR=$PWD/assets/engine
+//
+// OMR_MODELS_DIR is the folder holding ocr_models/ (the app downloads its
+// models rather than bundling them; TitleRecognizer.ocrModels reads them
+// from there, through omr_model_source.dart). On the emulator, push
+// assets/engine/ocr_models to /data/local/tmp/models/ocr_models and pass
+// OMR_MODELS_DIR=/data/local/tmp/models.
 //
 // On the Android emulator the host's disk isn't visible: push the corpus to
 // /data/local/tmp (the app's own dirs are wiped when the test reinstalls)

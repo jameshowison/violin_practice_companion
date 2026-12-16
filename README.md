@@ -861,16 +861,25 @@ homr_flutter:
 ```
 
 A fresh clone needs nothing next to it: `flutter pub get` fetches the tag.
-**Models** come separately. They're homr's FP16 ONNX weights (~150 MB, AGPL via
-`liebharc/homr`), which the app bundles from `assets/engine/omr_models/` (gitignored).
-Run this once per checkout:
+**Models** come separately: homr's FP16 ONNX weights and PaddleOCR's text
+models (162 MB). The app no longer bundles them; it downloads them once, at
+first open, from our immutable release (`models-homr-308-367`), checks every
+SHA-256, and keeps them in Application Support (iOS) or `noBackupFilesDir`
+(Android). See `docs/omr-model-download-plan.md` and
+`lib/services/model_store_io.dart`. The F-Droid build still bundles them
+(`scripts/fdroid_prepare.sh`).
+
+Dev runs and integration tests read them from a checkout instead, so run this
+once per checkout (it fills `assets/engine/omr_models/` and `ocr_models/`,
+gitignored):
 
 ```bash
 bash scripts/fetch_omr_models.sh   # copies from ../homr_flutter if present, else downloads; checksum-verified
 ```
 
-`device_install.sh` refuses to build, and `dev_run.sh` warns, while they're
-missing; without them scanning would fail at the first recognition.
+`dev_run.sh` passes the main checkout's `assets/engine` to the app as
+`--dart-define=OMR_MODELS_DIR=…` (debug builds only), so a dev run never
+downloads; integration tests that scan take the same define.
 
 **Working on both repos at once.** Create a `pubspec_overrides.yaml`
 (gitignored) so the app builds against the sibling checkout instead of the

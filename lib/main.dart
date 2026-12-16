@@ -13,6 +13,7 @@ import 'services/app_audio_session.dart';
 import 'services/bundled_licenses.dart';
 import 'package:score_view/score_view.dart';
 import 'services/launch_timing.dart';
+import 'services/omr_model_source.dart';
 import 'services/piece_display_prefs.dart';
 import 'services/providers.dart';
 import 'services/storage_cleanup.dart';
@@ -88,5 +89,9 @@ Future<void> main() async {
     VideoShrinker.instance.scheduleLaunchPass();
     LoudnessNormalizer.instance.scheduleLaunchPass();
     StorageCleanup.instance.scheduleLaunchSweep();
+    // The scanning models: on a complete store a listing and five sizes;
+    // otherwise starts or resumes their download in the background
+    // (docs/omr-model-download-plan.md). Never awaited: nothing else waits.
+    omrModelSource.ensure();
   });
 }

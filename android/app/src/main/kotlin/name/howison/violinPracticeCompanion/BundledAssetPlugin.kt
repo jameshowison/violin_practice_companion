@@ -34,6 +34,23 @@ class BundledAssetPlugin(
     fun dispose() = channel.setMethodCallHandler(null)
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
+        when (call.method) {
+            // The downloaded scanning models' store
+            // (lib/services/model_source_app_io.dart): out of Auto Backup,
+            // which skips noBackupFilesDir and would otherwise stop backing up
+            // the app at its 25 MB quota, and never cleared by the system.
+            "modelsDir" -> {
+                val dir = File(context.noBackupFilesDir, "models")
+                dir.mkdirs()
+                result.success(dir.path)
+                return
+            }
+            // iOS marks each file; noBackupFilesDir already covers it here.
+            "excludeFromBackup" -> {
+                result.success(null)
+                return
+            }
+        }
         val key = call.arguments as? String
         if (call.method != "path" || key == null) {
             result.notImplemented()

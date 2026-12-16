@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -10,11 +11,11 @@ import 'package:path_provider/path_provider.dart';
 import 'package:pdfx/pdfx.dart';
 
 import 'package:musicxml_tools/musicxml_tools.dart';
-import 'bundled_asset_path.dart';
 import 'chord_reader.dart';
 import 'doc_scanner.dart';
 import 'part_name_reader.dart';
 import 'lyric_reader.dart';
+import 'omr_model_source.dart';
 import 'omr_service_base.dart';
 import 'storage_cleanup_io.dart';
 import 'title_recognizer.dart';
@@ -27,11 +28,18 @@ class OmrService implements OmrServiceBase {
   static const _contentResolverChannel = MethodChannel('dev.homr/content_resolver');
   static const _orientationLock = MethodChannel('stringlings/orientation_lock');
 
-  /// homr's models, bundled with the app by scripts/fetch_omr_models.sh.
-  /// Opened by path: on iOS that reads them in place, where the plugin's own
-  /// asset loader would copy all 142 MB into Library/Caches first.
-  static final _models = OmrModels.inAssetDir('assets/engine/omr_models',
-      resolvePath: bundledAssetPath);
+  /// homr's models, from omr_model_source.dart: downloaded on first open, or
+  /// bundled in the F-Droid build. Opened by path, never copied.
+  static OmrModels get _models => omrModels;
+
+  /// Throws [ModelsNotReady] at once unless the models are in, and (re)starts
+  /// getting them: never waits on a download.
+  static Future<void> _requireModels() async {
+    final state = omrModelSource.state;
+    if (state is ModelsReady) return;
+    unawaited(omrModelSource.ensure());
+    throw ModelsNotReady(state);
+  }
 
   @override
   Future<OmrScanResult?> scan({
@@ -41,6 +49,10 @@ class OmrService implements OmrServiceBase {
     void Function(List<ScanSourcePage> pages)? onSourcePages,
     void Function(List<Uint8List> pdfs)? onSourceDocuments,
   }) async {
+    // Never let the user pick and crop pages that can't be read: the Scan
+    // screen holds its buttons back until the models are in, so this is only
+    // a backstop.
+    await _requireModels();
     onProgress?.call(OmrScanStage.capturing);
     final pages = await _acquire(source, sharedFiles);
     if (pages == null || pages.isEmpty) return null;
@@ -82,6 +94,7 @@ class OmrService implements OmrServiceBase {
   /// extension (`lib/debug/scan_files.dart`) runs it on files headlessly.
   Future<OmrScanResult> recognise(List<Uint8List> croppedPages,
       {Uint8List? firstOriginal, void Function(OmrScanStage stage)? onProgress}) async {
+    await _requireModels();
     // The title is printed over the first page's music: read it from the
     // page around the top of that crop. Never fails the scan.
     onProgress?.call(OmrScanStage.readingTitle);

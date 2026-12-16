@@ -130,12 +130,8 @@ else
 # every run, which forces flutter's otherwise-incremental build to recompile the
 # whole program. Confirm the build by the feature you came to test instead.
 
-# Scanning loads homr's models from the app's own assets; a build without them
-# installs fine and then fails at the first scan. Refuse rather than ship that.
-if [[ $(ls assets/engine/omr_models/*.onnx 2>/dev/null | wc -l) -lt 3 ]]; then
-  echo "assets/engine/omr_models/ is missing homr's models — run: bash scripts/fetch_omr_models.sh" >&2
-  exit 1
-fi
+# The scanning models are not bundled any more: the installed app downloads
+# them on first open (docs/omr-model-download-plan.md), so a build needs none.
 
 # A simulator dev server holds build/ios/; the two contend.
 pkill -f flutter_tools.snapshot 2>/dev/null || true
