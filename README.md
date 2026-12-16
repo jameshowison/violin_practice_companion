@@ -455,6 +455,17 @@ that has never had a dev build. Deleting the last app signed by the development
 certificate drops the developer trust, so the next `device_install.sh` will need
 a re-trust (see above).
 
+**Instruments still being tried out are TestFlight-only.** The recorder and the
+Irish flute (`experimentalInstruments` in `lib/services/instrument_setting.dart`)
+appear only in a prerelease install. On iOS that's TestFlight, a dev build or a
+debug run; on Android it's a debuggable (debug or profile) build. App Store
+installs, and Play release builds, offer the strings only. The same binary does
+both, so one upload serves TestFlight and the App Store
+(`lib/services/install_source.dart`). Play can't tell a testing track from
+production, so an Android test build for Play needs
+`--dart-define=EXPERIMENTAL_INSTRUMENTS=true`. To graduate an instrument, take it
+out of that set.
+
 **Each upload:**
 
 1. Bump the build number in `pubspec.yaml` (`1.0.0+3` → `+4`). Every upload

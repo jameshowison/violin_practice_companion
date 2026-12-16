@@ -11,6 +11,8 @@ import 'debug/reset_ui.dart';
 import 'debug/scan_files.dart';
 import 'services/app_audio_session.dart';
 import 'services/bundled_licenses.dart';
+import 'services/install_source.dart';
+import 'services/instrument_setting.dart';
 import 'package:score_view/score_view.dart';
 import 'services/launch_timing.dart';
 import 'services/piece_display_prefs.dart';
@@ -41,8 +43,14 @@ Future<void> main() async {
     prefs = await SharedPreferences.getInstance();
   } catch (_) {}
   LaunchTiming.mark('prefs ready');
+  // Before the first frame, like the prefs: the instrument list is read
+  // synchronously (instrumentsOfferedProvider).
+  final prerelease = await isPrereleaseInstall();
   final container = ProviderContainer(
-    overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+    overrides: [
+      sharedPreferencesProvider.overrideWithValue(prefs),
+      experimentalInstrumentsProvider.overrideWithValue(prerelease),
+    ],
   );
   // Load the piece list BEFORE the first frame, so the app opens on the list
   // rather than a spinner. Started after runApp, the load queued behind

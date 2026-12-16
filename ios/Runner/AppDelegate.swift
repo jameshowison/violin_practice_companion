@@ -36,6 +36,30 @@ import UIKit
       with: engineBridge.pluginRegistry.registrar(forPlugin: "VideoTransportPlugin")!)
     registerOrientationLock(
       engineBridge.pluginRegistry.registrar(forPlugin: "OrientationLock")!)
+    registerInstallSource(
+      engineBridge.pluginRegistry.registrar(forPlugin: "InstallSource")!)
+  }
+
+  // MARK: Install source (lib/services/install_source_io.dart)
+  //
+  // A prerelease install is a TestFlight one (its receipt is a sandbox
+  // receipt) or a development or ad hoc build (it carries a provisioning
+  // profile; the App Store strips it, and TestFlight too). Only an App Store
+  // install is neither. Instruments still being tried out are offered only in
+  // a prerelease install (experimentalInstruments in instrument_setting.dart).
+
+  private func registerInstallSource(_ registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "stringlings/install_source", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "isPrerelease" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      let sandbox = Bundle.main.appStoreReceiptURL?.lastPathComponent == "sandboxReceipt"
+      let provisioned = Bundle.main.path(forResource: "embedded", ofType: "mobileprovision") != nil
+      result(sandbox || provisioned)
+    }
   }
 
   // MARK: Orientation lock (the document scanner)

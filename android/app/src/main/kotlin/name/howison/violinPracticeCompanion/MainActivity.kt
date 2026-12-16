@@ -1,9 +1,11 @@
 package name.howison.violinPracticeCompanion
 
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     private var mediaTools: MediaToolsPlugin? = null
@@ -39,6 +41,20 @@ class MainActivity : FlutterActivity() {
         videoTransport = VideoTransportPlugin(
             flutterEngine.dartExecutor.binaryMessenger, applicationContext,
             flutterEngine.renderer, secondScreen)
+        // A prerelease install, as on iOS (AppDelegate.registerInstallSource):
+        // here a debuggable build, i.e. debug or profile (PaperT's standing
+        // build). Play gives an app no way to tell a testing track from
+        // production, so a Play test build passes
+        // --dart-define=EXPERIMENTAL_INSTRUMENTS=true instead.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "stringlings/install_source")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "isPrerelease") {
+                    result.success(
+                        applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0)
+                } else {
+                    result.notImplemented()
+                }
+            }
     }
 
     // The calibration asks for the microphone itself (as iOS's plugin does).

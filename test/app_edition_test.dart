@@ -17,12 +17,14 @@ void main() {
   late SharedPreferences prefs;
 
   Future<ProviderContainer> containerWith(
-      AppEdition edition, Map<String, Object> saved) async {
+      AppEdition edition, Map<String, Object> saved,
+      {bool experimental = true}) async {
     SharedPreferences.setMockInitialValues(saved);
     prefs = await SharedPreferences.getInstance();
     final c = ProviderContainer(overrides: [
       sharedPreferencesProvider.overrideWithValue(prefs),
       appEditionProvider.overrideWithValue(edition),
+      experimentalInstrumentsProvider.overrideWithValue(experimental),
     ]);
     addTearDown(c.dispose);
     return c;
@@ -51,6 +53,35 @@ void main() {
         InstrumentSet.irishFlute,
       ]);
       expect(c.read(instrumentSetProvider), InstrumentSet.violin);
+    });
+
+    test('an App Store install leaves out the instruments still being tried',
+        () async {
+      final c = await containerWith(AppEdition.stringlings, {},
+          experimental: false);
+      expect(c.read(instrumentsOfferedProvider), [
+        InstrumentSet.violin,
+        InstrumentSet.fiddle,
+        InstrumentSet.viola,
+        InstrumentSet.cello,
+        InstrumentSet.mandolin,
+      ]);
+    });
+
+    test('a woodwind chosen in TestFlight reads as the violin in the App Store '
+        'app, and stays stored', () async {
+      final c = await containerWith(
+          AppEdition.stringlings, {instrumentSetKey: 'recorder'},
+          experimental: false);
+      expect(c.read(instrumentSetProvider), InstrumentSet.violin);
+      expect(prefs.getString(instrumentSetKey), 'recorder');
+    });
+
+    test('Windlings keeps the recorder even outside a prerelease install',
+        () async {
+      final c = await containerWith(AppEdition.windlings, {},
+          experimental: false);
+      expect(c.read(instrumentsOfferedProvider), [InstrumentSet.recorder]);
     });
 
     test('a stored mandolin is the mandolin', () async {

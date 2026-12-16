@@ -140,23 +140,45 @@ class InstrumentFeatures {
 /// a single instrument here, and moving one out of Stringlings is a change to
 /// this table alone (plus a migration for those who chose it;
 /// docs/family/mandolin-app.md, windlings-app.md).
-List<InstrumentSet> instrumentsOffered(AppEdition edition) => switch (edition) {
-      AppEdition.stringlings => const [
-          InstrumentSet.violin,
-          InstrumentSet.fiddle,
-          InstrumentSet.viola,
-          InstrumentSet.cello,
-          InstrumentSet.mandolin,
-          InstrumentSet.recorder,
-          InstrumentSet.irishFlute,
+///
+/// Stringlings leaves out the [experimentalInstruments] unless [experimental]
+/// is set ([experimentalInstrumentsProvider]). An edition that is nothing but
+/// one of them, as Windlings is the recorder, keeps it.
+List<InstrumentSet> instrumentsOffered(AppEdition edition,
+        {bool experimental = true}) =>
+    switch (edition) {
+      AppEdition.stringlings => [
+          for (final set in const [
+            InstrumentSet.violin,
+            InstrumentSet.fiddle,
+            InstrumentSet.viola,
+            InstrumentSet.cello,
+            InstrumentSet.mandolin,
+            InstrumentSet.recorder,
+            InstrumentSet.irishFlute,
+          ])
+            if (experimental || !experimentalInstruments.contains(set)) set,
         ],
       AppEdition.mandolin => const [InstrumentSet.mandolin],
       AppEdition.windlings => const [InstrumentSet.recorder],
     };
 
-/// [instrumentsOffered] for this build's edition.
-final instrumentsOfferedProvider = Provider<List<InstrumentSet>>(
-    (ref) => instrumentsOffered(ref.watch(appEditionProvider)));
+/// Instruments still being tried out, untested by real players: offered in
+/// Stringlings only in a prerelease install (TestFlight, a dev build;
+/// [experimentalInstrumentsProvider]), never in the App Store app. Someone
+/// who chose one and then installs from the App Store reads as the violin
+/// ([instrumentFromStored]); their choice stays stored for when it returns.
+const experimentalInstruments = {InstrumentSet.recorder, InstrumentSet.irishFlute};
+
+/// Whether the [experimentalInstruments] are offered. `main()` overrides it
+/// with `isPrereleaseInstall()` (services/install_source.dart); unset (tests,
+/// the harness) it is true, the full table.
+final experimentalInstrumentsProvider = Provider<bool>((ref) => true);
+
+/// [instrumentsOffered] for this build's edition and install.
+final instrumentsOfferedProvider = Provider<List<InstrumentSet>>((ref) =>
+    instrumentsOffered(ref.watch(appEditionProvider),
+        experimental: ref.watch(experimentalInstrumentsProvider)));
 
 /// A stored `app.instruments` value as an instrument [offered]: the legacy
 /// combined setting is the mandolin, and anything missing, unreadable or not
