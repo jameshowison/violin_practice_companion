@@ -26,9 +26,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   OmrScanStage? _stage;
   bool _scanning = false;
 
+  /// False where the document camera would crash the app (the Simulator):
+  /// see [OmrService.cameraScanAvailable].
+  bool _cameraAvailable = true;
+
   @override
   void initState() {
     super.initState();
+    OmrService.cameraScanAvailable().then((ok) {
+      if (mounted && !ok) setState(() => _cameraAvailable = false);
+    });
     if (widget.sharedFiles.isNotEmpty) {
       _scanning = true;
       WidgetsBinding.instance
@@ -159,14 +166,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               const SizedBox(height: 16),
               Center(child: Text(_stageLabel(_stage))),
             ] else ...[
-              ElevatedButton.icon(
-                key: const ValueKey('scan_camera_button'),
-                onPressed: () => _scan(OmrImageSource.camera),
-                icon: const Icon(Icons.document_scanner),
-                label: const Text('Scan with Camera'),
-              ),
-              const _OrientationHint(),
-              const SizedBox(height: 12),
+              if (_cameraAvailable) ...[
+                ElevatedButton.icon(
+                  key: const ValueKey('scan_camera_button'),
+                  onPressed: () => _scan(OmrImageSource.camera),
+                  icon: const Icon(Icons.document_scanner),
+                  label: const Text('Scan with Camera'),
+                ),
+                const _OrientationHint(),
+                const SizedBox(height: 12),
+              ],
               ElevatedButton.icon(
                 key: const ValueKey('scan_photos_button'),
                 onPressed: () => _scan(OmrImageSource.photoLibrary),

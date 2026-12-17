@@ -644,6 +644,28 @@ week later. Check the profile, not the membership (README, "Builds expire with t
 provisioning profile"). For TestFlight vs. dev builds and the upload steps, see README
 "TestFlight and the dev loop".
 
+**The iPad app on a Mac** (it is on the Mac App Store; not Flutter's macOS
+target, which is gone) can be built and run here, as the store runs it. This
+Mac is registered on the team (2026-12-17). Build the iPad app for "My Mac":
+```bash
+flutter build ios --config-only --release --flavor stringlings
+PATH="$PWD/scripts/bin:$PATH" xcodebuild -workspace ios/Runner.xcworkspace \
+  -scheme stringlings -configuration Release-stringlings \
+  -destination 'platform=macOS,arch=arm64,variant=Designed for iPad' \
+  -derivedDataPath build/mac_ipad -allowProvisioningUpdates build
+```
+`open` refuses a bare iOS `Runner.app` ("incorrect executable format"); wrap
+it as the App Store does, in `X.app/Wrapper/Runner.app` plus a symlink
+`X.app/WrappedBundle -> Wrapper/Runner.app`, and `open` X.app by full path
+(old `build/` copies share the bundle id). Its data is
+`~/Library/Containers/name.howison.violinPracticeCompanion/Data/`, shared with
+any store copy and readable directly. NSLog from it never reached `log show`,
+so have a probe write a file into `Documents/`. No `flutter run`, so no
+Marionette. What differs there: no VisionKit document camera (its init
+throws and kills the app), so the camera scan takes a plain photo with the
+Mac's camera, which UIImagePickerController lists as front-only
+(`_acquireFromCamera`).
+
 **Flutter strips Finder attributes from the whole project before every iOS
 build** (`xattr -r -d`, twice), which took ~25 s a pass here, `build/`
 included. `device_install.sh` and `dev_run.sh` put `scripts/bin` on PATH,

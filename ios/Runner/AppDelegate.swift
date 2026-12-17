@@ -1,6 +1,7 @@
 import AVFoundation
 import Flutter
 import UIKit
+import VisionKit
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
@@ -38,6 +39,28 @@ import UIKit
       engineBridge.pluginRegistry.registrar(forPlugin: "OrientationLock")!)
     registerInstallSource(
       engineBridge.pluginRegistry.registrar(forPlugin: "InstallSource")!)
+    registerDocumentCamera(
+      engineBridge.pluginRegistry.registrar(forPlugin: "DocumentCamera")!)
+  }
+
+  // MARK: Document camera (lib/services/omr_service_io.dart, _acquireFromCamera)
+  //
+  // Whether VisionKit's document camera exists here. Where it doesn't, its
+  // initializer throws an NSException that Dart can't catch and the app
+  // aborts: the Simulator, and the iPad app on a Mac (Mac App Store 1.2.1
+  // build 11 crashed so, 2026-12-17). On a Mac the scan then takes a plain
+  // photo instead; on the Simulator it refuses.
+
+  private func registerDocumentCamera(_ registrar: FlutterPluginRegistrar) {
+    let channel = FlutterMethodChannel(
+      name: "stringlings/document_camera", binaryMessenger: registrar.messenger())
+    channel.setMethodCallHandler { call, result in
+      guard call.method == "isSupported" else {
+        result(FlutterMethodNotImplemented)
+        return
+      }
+      result(VNDocumentCameraViewController.isSupported)
+    }
   }
 
   // MARK: Install source (lib/services/install_source_io.dart)

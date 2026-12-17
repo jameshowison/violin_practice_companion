@@ -26,6 +26,7 @@ import 'title_recognizer.dart';
 class OmrService implements OmrServiceBase {
   static const _contentResolverChannel = MethodChannel('dev.homr/content_resolver');
   static const _orientationLock = MethodChannel('stringlings/orientation_lock');
+  static const _documentCamera = MethodChannel('stringlings/document_camera');
 
   /// homr's models, bundled with the app by scripts/fetch_omr_models.sh.
   /// Opened by path: on iOS that reads them in place, where the plugin's own
@@ -178,19 +179,32 @@ class OmrService implements OmrServiceBase {
 
   Future<List<Uint8List>?> _acquireFromCamera() async {
     // On iOS, flutter_doc_scanner uses VisionKit's
-    // VNDocumentCameraViewController, which is unsupported on the Simulator:
-    // its initializer throws an uncatchable ObjC NSException that aborts the
-    // whole app. So on a simulator, fail with a friendly message the
-    // ScanScreen can show instead. Use Photos or File to scan there.
+    // VNDocumentCameraViewController. Where that doesn't exist, its
+    // initializer throws an uncatchable ObjC NSException that aborts the
+    // whole app, so ask the system first (AppDelegate.swift, "Document
+    // camera"). It is missing in two places:
+    //  - the Simulator, which has no camera at all: fail with a friendly
+    //    message the ScanScreen can show. Use Photos or File to scan there.
+    //  - the iPad app on a Mac (Mac App Store 1.2.1 build 11 crashed so,
+    //    2026-12-17). UIImagePickerController's camera is there, with the
+    //    Mac's own camera as its only, front, device (measured on a MacBook
+    //    Pro), so take a plain photo, as the F-Droid build does, and let the
+    //    crop step below frame the music.
     //
     // Android's scanner (Play Services ML Kit) runs fine on an emulator with
     // a Play Store image, against its virtual camera scene (checked
     // 2026-11-17 on dev-android), so it isn't refused there.
-    if (!await _isPhysicalDevice()) {
-      throw UnsupportedError(
-        'Camera scanning needs a real device — the simulator has no '
-        'document camera. Use "Choose from Photos" or "Choose File" instead.',
-      );
+    if (Platform.isIOS &&
+        await _documentCamera.invokeMethod<bool>('isSupported') != true) {
+      final ios = await DeviceInfoPlugin().iosInfo;
+      if (!ios.isPhysicalDevice) {
+        throw UnsupportedError(
+          'Camera scanning needs a real device — the simulator has no '
+          'document camera. Use "Choose from Photos" or "Choose File" instead.',
+        );
+      }
+      return _acquireCameraPhoto(
+          ios.isiOSAppOnMac ? CameraDevice.front : CameraDevice.rear);
     }
 
     // VisionKit's camera rotates with the device, mid-scan too, so iOS pins
@@ -221,12 +235,26 @@ class OmrService implements OmrServiceBase {
     return pages;
   }
 
-  /// False only on the iOS Simulator, where the document camera crashes the
-  /// app (see [_acquireFromCamera]). Everywhere else the camera path is
-  /// attempted, and fails through the plugin if there is no camera.
-  Future<bool> _isPhysicalDevice() async {
+  /// False only on the iOS Simulator, where VisionKit's document camera
+  /// throws on init and crashes the app (see [_acquireFromCamera]).
+  /// Everywhere else the camera path is attempted (on a Mac, as a plain
+  /// photo), and fails through the plugin if there is no camera.
+  static Future<bool> cameraScanAvailable() async {
     if (!Platform.isIOS) return true;
     return (await DeviceInfoPlugin().iosInfo).isPhysicalDevice;
+  }
+
+  /// One plain photo, where iOS has no document camera (see
+  /// [_acquireFromCamera]). [device] is front on a Mac, whose camera
+  /// UIImagePickerController lists as the front one only; asking for the
+  /// rear would get image_picker's "Camera not available" alert.
+  Future<List<Uint8List>?> _acquireCameraPhoto(CameraDevice device) async {
+    final photo = await ImagePicker()
+        .pickImage(source: ImageSource.camera, preferredCameraDevice: device);
+    if (photo == null) return null;
+    final bytes = await photo.readAsBytes();
+    await StorageCleanup.instance.deleteScratch(photo.path);
+    return [bytes];
   }
 
   Future<List<Uint8List>?> _acquireFromPhotos() async {
