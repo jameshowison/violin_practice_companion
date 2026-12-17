@@ -186,6 +186,47 @@ void main() {
               LyricText.parse('a b c'), LyricAligner.slots(p)),
           isNull);
     });
+
+    // Four bars of two halves; ABC lines start at bars 1 and 3.
+    String abcLines() => _xml([
+          for (final p in ['C4', 'D4', 'E4', 'F4'])
+            [(p, 'half', ''), (p, 'half', '')],
+        ]).replaceFirst(
+            '<measure number="3">',
+            '<measure number="3"><direction><direction-type>'
+                '<other-direction>abc-line</other-direction>'
+                '</direction-type></direction>');
+
+    test('with no printed systems, ABC lines start the lines', () {
+      final slots = LyricAligner.slots(_parse(abcLines()));
+      expect(LyricAligner.systemStarts(slots), [0, 4]);
+      final lines = LyricText.parseLines('a b c\nd e f g');
+      expect(LyricAligner.alignBySystem(lines, slots), [0, 1, 2, 4, 5, 6, 7]);
+    });
+
+    test('printed systems win over ABC lines', () {
+      final xml = abcLines().replaceFirst('<measure number="2">',
+          '<measure number="2"><print new-system="yes"/>');
+      final slots = LyricAligner.slots(_parse(xml));
+      expect(LyricAligner.systemStarts(slots), [0, 2]);
+    });
+
+    test('words that run over are shown as far as they go, line by line', () {
+      final slots = LyricAligner.slots(_parse(abcLines()));
+      final lines = LyricText.parseLines('a b c d e f\ng h i');
+      expect(LyricAligner.overflows(lines, slots), [2, 0]);
+      expect(LyricAligner.alignBySystem(lines, slots), isNull);
+      expect(LyricAligner.fitting(lines, slots),
+          [0, 1, 2, 3, null, null, 4, 5, 6]);
+    });
+
+    test('with no lines to go by, the last words are left over', () {
+      final slots = LyricAligner.slots(_parse(_xml([
+        [('C4', 'half', ''), ('D4', 'half', '')],
+      ])));
+      expect(LyricAligner.fitting(LyricText.parseLines('a b c'), slots),
+          [0, 1, null]);
+    });
   });
 
   group('LyricXmlInjector.setVerse', () {

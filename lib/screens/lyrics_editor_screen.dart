@@ -30,7 +30,12 @@ Future<void> showLyricsEditor(BuildContext context, WidgetRef ref) async {
 /// its systems (a scan does). While the line count matches, each line is
 /// laid on its own system, so a word missing from one line moves only that
 /// line, and a line that looks short for its notes is marked
-/// ([LyricAligner.alignBySystem], [LyricAligner.shortfalls]).
+/// ([LyricAligner.alignBySystem], [LyricAligner.shortfalls]). A score
+/// with no printed systems uses its ABC lines instead.
+///
+/// More words than notes can't be saved, but they are still laid out as
+/// far as they go, line by line where the lines match, with the words left
+/// over shown after the line that runs over ([LyricAligner.fitting]).
 class LyricsEditorScreen extends ConsumerStatefulWidget {
   final String sourceXml;
 
@@ -51,9 +56,16 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
   late final List<LyricSlot> _slots;
   late final int _verseCount;
 
-  /// The first slot of each printed system ([LyricAligner.systemStarts]).
+  /// The first slot of each printed system, or ABC line
+  /// ([LyricAligner.systemStarts]).
   late final List<int> _systemStarts;
   final _text = TextEditingController();
+
+  /// The text box's focus. While it has the keyboard, the box shrinks and
+  /// a Done button shows, so the notes stay in sight on a small phone; a
+  /// drag on the notes or a tap on one puts the keyboard away.
+  final _textFocus = FocusNode();
+  bool _typing = false;
 
   /// Note names as the player sees them, by slot key.
   late final Map<(int, int), String> _shownPitch;
@@ -68,6 +80,13 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
   /// tokens each looks short by.
   bool _bySystem = false;
   List<int> _short = const [];
+
+  /// How many tokens each line has beyond its notes, line by line.
+  List<int> _over = const [];
+
+  /// While the words don't fit ([_at] null): each token's slot as far as
+  /// they go, null for those left over. Shown, not saved.
+  List<int?> _preview = const [];
   Map<int, int> _pins = {};
   List<int>? _at;
 
@@ -79,6 +98,11 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
   @override
   void initState() {
     super.initState();
+    _textFocus.addListener(() {
+      if (_typing != _textFocus.hasFocus) {
+        setState(() => _typing = _textFocus.hasFocus);
+      }
+    });
     _source = MusicXmlParser().parse(widget.sourceXml);
     _slots = LyricAligner.slots(_source);
     _verseCount = _source.verseCount;
@@ -102,6 +126,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
   @override
   void dispose() {
     _text.dispose();
+    _textFocus.dispose();
     super.dispose();
   }
 
@@ -163,8 +188,18 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
         LyricAligner.alignBySystem(_lines, _slots, pins: _pins);
     _bySystem = bySystem != null;
     _at = bySystem ?? LyricAligner.alignRelaxed(_tokens, _slots, _pins);
+    _preview = _at == null ? LyricAligner.fitting(_lines, _slots) : const [];
+    // Words that don't fit are still shown line by line where they can be.
+    if (_at == null &&
+        _systemStarts.length >= 2 &&
+        _lines.length == _systemStarts.length) {
+      _bySystem = true;
+    }
     _short = _bySystem
         ? LyricAligner.shortfalls(_lines, _slots) ?? const []
+        : const [];
+    _over = _systemStarts.length >= 2
+        ? LyricAligner.overflows(_lines, _slots) ?? const []
         : const [];
   }
 
@@ -300,8 +335,14 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
     final theme = Theme.of(context);
     final syllables = _tokens.where((t) => t.isSyllable).length;
     final shortLines = _short.where((n) => n > 0).length;
+    final overLines = [
+      for (var l = 0; l < _over.length; l++)
+        if (_over[l] > 0) l + 1,
+    ];
+    final leftOver = _preview.where((j) => j == null).length;
     final status = _at == null
-        ? 'More words than notes: ${_tokens.length} for ${_slots.length}.'
+        ? '${_tokens.length} words for ${_slots.length} notes: '
+            '${_bySystem && overLines.isNotEmpty ? '${overLines.length == 1 ? 'line' : 'lines'} ${overLines.join(', ')} ${overLines.length == 1 ? 'runs' : 'run'} over' : '$leftOver left over'}.'
         : '$syllables syllables on ${_slots.length} notes'
             '${_bySystem ? ', line by line' : ''}'
             '${shortLines == 0 ? '' : ' · $shortLines ${shortLines == 1 ? 'line looks' : 'lines look'} short'}';
@@ -353,6 +394,12 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
                       onPressed: _hyphenate,
                       child: const Text('Split syllables'),
                     ),
+                    if (_typing)
+                      TextButton(
+                        key: const ValueKey('lyrics_done_typing'),
+                        onPressed: _textFocus.unfocus,
+                        child: const Text('Done'),
+                      ),
                   ],
                 ),
               ),
@@ -361,16 +408,19 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
                 child: TextField(
                   key: const ValueKey('lyrics_text'),
                   controller: _text,
+                  focusNode: _textFocus,
                   onChanged: _onText,
                   minLines: 2,
-                  maxLines: 6,
+                  maxLines: _typing ? 3 : 6,
                   textCapitalization: TextCapitalization.sentences,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
                     isDense: true,
                     hintText: 'Type or paste the words',
-                    helperText: 'Syllables are split by -. _ holds a note, '
-                        '* leaves one unsung.',
+                    helperText: _typing
+                        ? null
+                        : 'Syllables are split by -. _ holds a note, '
+                            '* leaves one unsung.',
                     helperMaxLines: 2,
                   ),
                 ),
@@ -408,11 +458,48 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
 
   /// The piece's notes, bar by bar, each with the syllable it gets.
   Widget _notes(ThemeData theme) {
-    final at = _at;
+    final at = _at ?? _preview;
     final tokenAt = <int, int>{
-      if (at != null)
-        for (var k = 0; k < at.length; k++) at[k]: k,
+      for (var k = 0; k < at.length; k++)
+        if (at[k] != null) at[k]!: k,
     };
+    // The tokens left over (words that don't fit), by line.
+    final firstOfLine = <int>[];
+    var count = 0;
+    for (final l in _lines) {
+      firstOfLine.add(count);
+      count += l.length;
+    }
+    List<int> leftIn(int from, int to) => [
+          for (var k = from; k < to && k < at.length; k++)
+            if (at[k] == null) k,
+        ];
+    Widget leftOver(List<int> ks) => Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text('Left over:',
+                  style: theme.textTheme.labelMedium
+                      ?.copyWith(color: theme.colorScheme.error)),
+              for (final k in ks)
+                Container(
+                  key: ValueKey('lyrics_left_over_$k'),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                  decoration: BoxDecoration(
+                    border: Border.all(color: theme.colorScheme.error),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Text(_tokens[k].label,
+                      style: theme.textTheme.bodyMedium
+                          ?.copyWith(color: theme.colorScheme.error)),
+                ),
+            ],
+          ),
+        );
     final bars = <int, List<int>>{};
     for (var j = 0; j < _slots.length; j++) {
       (bars[_slots[j].measureNumber] ??= []).add(j);
@@ -423,7 +510,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
     for (var j = 0; j < _slots.length; j++) {
       if (tokenAt.containsKey(j)) {
         lastSung = j;
-      } else if (lastSung != null && at != null) {
+      } else if (lastSung != null) {
         final k = tokenAt[lastSung]!;
         if (k + 1 < at.length) held.add(j);
       }
@@ -457,10 +544,18 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
           children: [for (final e in entries) barBox(e.key, e.value)],
         );
     if (!_bySystem) {
+      final left = leftIn(0, at.length);
       return SingleChildScrollView(
         key: const ValueKey('lyrics_notes'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-        child: wrap(bars.entries),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            wrap(bars.entries),
+            if (left.isNotEmpty) leftOver(left),
+          ],
+        ),
       );
     }
     // Line by line: each system's bars under its line's number, marked
@@ -479,6 +574,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
     }
     return SingleChildScrollView(
       key: const ValueKey('lyrics_notes'),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -490,7 +586,12 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
                 key: ValueKey('lyrics_line_$l'),
                 TextSpan(children: [
                   TextSpan(text: 'Line ${l + 1}'),
-                  if (l < _short.length && _short[l] > 0)
+                  if (l < _over.length && _over[l] > 0)
+                    TextSpan(
+                      text: ' · ${_over[l]} over',
+                      style: TextStyle(color: theme.colorScheme.error),
+                    )
+                  else if (l < _short.length && _short[l] > 0)
                     TextSpan(
                       text: ' · ${_short[l]} short',
                       style: TextStyle(color: theme.colorScheme.error),
@@ -501,6 +602,10 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
               ),
             ),
             wrap(entries),
+            if (l < firstOfLine.length)
+              if (leftIn(firstOfLine[l], firstOfLine[l] + _lines[l].length)
+                  case final left when left.isNotEmpty)
+                leftOver(left),
           ],
         ],
       ),
@@ -511,13 +616,9 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
     final scheme = theme.colorScheme;
     final token = k == null ? null : _tokens[k];
     final selected = k != null && k == _selected;
-    final label = switch (token?.kind) {
-      LyricTokenKind.syllable =>
-        '${token!.continuesWordLabel}${token.text}${token.goesOnLabel}',
-      LyricTokenKind.hold => '_',
-      LyricTokenKind.skip => '*',
-      null => held ? '–' : '·',
-    };
+    final label = token?.label ?? (held ? '–' : '·');
+    // Words that don't fit are a preview: nothing to pick up or move.
+    final editable = _at != null;
     final chip = Container(
       constraints: const BoxConstraints(minWidth: 34),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
@@ -547,7 +648,7 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
           Text(_shownPitch[_slots[slot].key] ?? '',
               style: theme.textTheme.labelMedium),
           const SizedBox(height: 2),
-          k == null
+          k == null || !editable
               ? chip
               : LongPressDraggable<int>(
                   data: k,
@@ -566,6 +667,8 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
         key: ValueKey('lyrics_note_$slot'),
         borderRadius: BorderRadius.circular(6),
         onTap: () {
+          _textFocus.unfocus();
+          if (!editable) return;
           if (k != null) {
             setState(() => _selected = selected ? null : k);
           } else if (_selected != null) {
@@ -624,6 +727,13 @@ class _LyricsEditorScreenState extends ConsumerState<LyricsEditorScreen> {
 }
 
 extension on LyricToken {
+  /// The token as a note's chip shows it.
+  String get label => switch (kind) {
+        LyricTokenKind.syllable => '$continuesWordLabel$text$goesOnLabel',
+        LyricTokenKind.hold => '_',
+        LyricTokenKind.skip => '*',
+      };
+
   /// The hyphen drawn before a syllable that carries on a word.
   String get continuesWordLabel =>
       syllabic == 'middle' || syllabic == 'end' ? '-' : '';

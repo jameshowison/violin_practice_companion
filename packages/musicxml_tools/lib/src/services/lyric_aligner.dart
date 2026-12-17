@@ -159,6 +159,9 @@ class LyricSlot {
   final bool inSlur;
 
   /// The first slot of a system: where a scanned line of lyrics starts.
+  /// In a score that prints no systems of its own, the first slot of each
+  /// authored ABC music line ([Measure.lineStartNote]) instead, so lyrics
+  /// typed a line per ABC line are laid line by line too.
   final bool systemStart;
 
   /// Struck on a beat of the bar (a dotted quarter's in 6/8). A syllable
@@ -194,6 +197,8 @@ class LyricAligner {
     final meters = piece.meters;
     var slurOpen = false;
     var systemPending = false;
+    // Printed systems win; with none, the authored ABC lines stand in.
+    final abcLines = !piece.measures.skip(1).any((m) => m.systemStart);
     for (var mi = 0; mi < piece.measures.length; mi++) {
       final m = piece.measures[mi];
       final meter = meters[mi];
@@ -209,6 +214,7 @@ class LyricAligner {
       if (m.systemStart) systemPending = true;
       for (var i = 0; i < m.notes.length; i++) {
         final n = m.notes[i];
+        if (abcLines && m.lineStartNote == i) systemPending = true;
         if (n.isChord) continue;
         final starts = n.carriedNotations
             .any((s) => s.contains('<slur') && s.contains('type="start"'));
@@ -380,6 +386,53 @@ class LyricAligner {
                       .length -
                   lines[l].length),
     ];
+  }
+
+  /// For each of [lines] (one per system, as [alignBySystem] takes them),
+  /// how many tokens it has beyond its system's notes: the ones that can't
+  /// be placed. Null when the line and system counts differ.
+  static List<int>? overflows(
+      List<List<LyricToken>> lines, List<LyricSlot> slots) {
+    final starts = systemStarts(slots);
+    if (lines.length != starts.length) return null;
+    return [
+      for (var l = 0; l < lines.length; l++)
+        math.max(
+            0,
+            lines[l].length -
+                ((l + 1 < starts.length ? starts[l + 1] : slots.length) -
+                    starts[l])),
+    ];
+  }
+
+  /// A preview for words that don't fit: each token's slot, or null for
+  /// those left over. Line by line when [lines] match the systems (a line
+  /// that runs over loses its last tokens), otherwise as one stream (the
+  /// last tokens of the verse are left over). Each fitted run is laid by
+  /// [align]; nothing is pinned, and nothing here is fit to save.
+  static List<int?> fitting(
+      List<List<LyricToken>> lines, List<LyricSlot> slots) {
+    final starts = systemStarts(slots);
+    final segments = starts.length >= 2 && lines.length == starts.length
+        ? [
+            for (var l = 0; l < lines.length; l++)
+              (
+                lines[l],
+                starts[l],
+                l + 1 < starts.length ? starts[l + 1] : slots.length,
+              ),
+          ]
+        : [([for (final l in lines) ...l], 0, slots.length)];
+    final out = <int?>[];
+    for (final (tokens, from, to) in segments) {
+      final n = math.min(tokens.length, to - from);
+      final fit = tokens.take(n).toList();
+      final laid = align(fit, slots.sublist(from, to)) ??
+          [for (var k = 0; k < n; k++) k];
+      out.addAll(laid.map((j) => j + from));
+      out.addAll(List<int?>.filled(tokens.length - n, null));
+    }
+    return out;
   }
 
   /// [align], loosening [pins] when they can't all be kept (after an edit

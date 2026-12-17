@@ -182,5 +182,31 @@ void main() {
       final save = tester.widget<TextButton>(find.byKey(const ValueKey('lyrics_save')));
       expect(save.onPressed, isNull);
     });
+
+    testWidgets('a line that runs over is laid out, its extra words listed',
+        (tester) async {
+      await pump(tester, _xml(2), text: 'la la la la la la\nla la la');
+      expect(status(tester), contains('line 1 runs over'));
+      expect(line(tester, 0), 'Line 1 · 2 over');
+      // Four placed on line 1, two left over, three placed on line 2.
+      expect(find.byKey(const ValueKey('lyrics_left_over_4')), findsOneWidget);
+      expect(find.byKey(const ValueKey('lyrics_left_over_5')), findsOneWidget);
+      expect(find.byKey(const ValueKey('lyrics_left_over_6')), findsNothing);
+      expect(find.text('la'), findsNWidgets(9));
+      final save = tester.widget<TextButton>(find.byKey(const ValueKey('lyrics_save')));
+      expect(save.onPressed, isNull);
+    });
+
+    testWidgets('typing shows Done, which puts the keyboard away',
+        (tester) async {
+      await pump(tester, _xml(2), text: 'la la la la\nla la la la');
+      expect(find.byKey(const ValueKey('lyrics_done_typing')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('lyrics_text')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('lyrics_done_typing')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('lyrics_done_typing')));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('lyrics_done_typing')), findsNothing);
+    });
   });
 }

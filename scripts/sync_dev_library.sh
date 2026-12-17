@@ -113,7 +113,10 @@ if [[ -n "$ANDROID" ]]; then
 elif [[ -n "$SIM" ]]; then
   bash scripts/dev_run.sh "$DEVICE"
 else
-  xcrun devicectl device process launch --timeout 60 --device "$DEVICE" "$BUNDLE" >/dev/null
+  # --terminate-existing: if the stop above missed the app (its pid not
+  # found), a plain launch only brings it to the front and the changeset
+  # waits for some later launch (2026-12-16, Jamz).
+  xcrun devicectl device process launch --terminate-existing --timeout 60 --device "$DEVICE" "$BUNDLE" >/dev/null
   echo "launched on $DEVICE"
 fi
 echo "to confirm it converged, once the app has launched: bash scripts/sync_dev_library.sh \"$1\" --dry-run   (want 0 taken, 0 to send)"
