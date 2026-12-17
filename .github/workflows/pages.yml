@@ -35,5 +35,13 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/site
+      # GitHub's artifact listing can lag the upload just before it: once
+      # (2026-12-17) deploy found "0 artifacts" seconds after a successful
+      # upload. Wait and try once more rather than fail the deploy.
       - id: deployment
+        continue-on-error: true
+        uses: actions/deploy-pages@v4
+      - if: steps.deployment.outcome == 'failure'
+        run: sleep 30
+      - if: steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v4
