@@ -145,7 +145,7 @@ gets its caption from this table (`uv run scripts/frame_screenshots.py`; README,
 magnifying glass on that device's capture (format at the top of the script).
 Every piece in view must be a bundled public-domain one.
 
-**To fix in the next version (noticed 2026-12-17, iPhone; iPad not checked):**
+**To fix in the next version (noticed 2026-12-17 on the Mac App Store, which shows the iPad set; the iPhone set follows the same table, so fix both):**
 the photo of the music ("Snap a photo of your music") should be the first
 screenshot, but it's 4th, because the table below puts it 4th and the upload
 follows file order. Reorder the table and the raw captures so the story runs as
