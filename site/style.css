@@ -130,10 +130,29 @@ a { color: var(--link); }
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  align-items: center;
   gap: 10px 14px;
   margin: 14px 0 0;
+  align-items: flex-start; /* badge tops level; captions hang below */
 }
+/* Google's and F-Droid's badges are 646x250 with 41px of transparent padding
+   round the badge: scale so the badge itself is 50px tall, and pull the
+   padding in. Neither badge may be altered, so a store still to come gets a
+   caption instead of being greyed out. */
+.store-badge.padded img { height: 74px; margin: -12px; }
+.store-soon { display: flex; flex-direction: column; align-items: center; }
+.soon-note { font-size: 13px; color: var(--ink-soft); margin-top: 3px; }
+.source-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ink-soft);
+  font-size: 15px;
+  font-weight: 500;
+  text-decoration: none;
+  min-height: 50px; /* level with the badges' middle */
+}
+.source-link img { display: block; }
+.source-link:hover { color: var(--ink); text-decoration: underline; }
 
 .teachers { max-width: 40em; margin: 0 auto; padding: 8px 0 8px; }
 .teachers h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }
