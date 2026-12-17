@@ -35,6 +35,8 @@ Promotional text can be changed at any time without a new build, so it can carry
 
 The review contact's phone and email come from 1Password (`review_phone`, `review_email`), never this file. App Privacy ("Data Not Collected") can't be set through the API; it's done on the web.
 
+The attachment is `docs/app-review/twilight_song_1866.jpg`, uploaded by hand under App Review Information ▸ Attachment (the API script doesn't send it): Twilight Song (H. W. Pond), cropped from p. 8 of *The Social Orchestra, for Flute or Violin* (New York: Wm. A. Pond, 1866), photographed by the Internet Archive (item `31761040789562`). Public domain. It scans clean: pickup plus 32 bars in 3/4, notes and accidentals right. Attach the crop, not the whole page: a whole page merges every tune on it into one piece.
+
 **Review notes**
 
 No sign-in or account is needed.
@@ -53,7 +55,7 @@ The app comes with nine pieces already installed, so every feature can be tried 
 
 To try it: open any piece and the fingering appears above each note. Play it to hear it with each note highlighted, or select a few bars to play just those.
 
-Scanning is optional: photographing any page of printed violin music adds it as a new piece, with fingerings.
+Scanning is optional: photographing any page of printed violin music adds it as a new piece, with fingerings. I added a public domain pic as an attachment, if that's useful.
 
 The instrument choice in Settings may also show recorder and Irish flute: they are offered only in TestFlight and review installs while players test them, and App Store installs show the string instruments only.
 

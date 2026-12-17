@@ -16,6 +16,8 @@ const _mediaAllowed = <String>[
   'ios/Runner/Assets.xcassets/',
   'docs/images/', // screenshots of the app itself
   'fastlane/metadata/android/', // F-Droid icon and screenshots of the app itself
+  // One public-domain page (an 1866 printing), attached for App Review to scan.
+  'docs/app-review/twilight_song_1866.jpg',
 ];
 
 /// Engraved output of the project's own public scores, used as test input.

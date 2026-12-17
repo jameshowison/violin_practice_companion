@@ -19,7 +19,9 @@ repo never needs to carry an edition.
 
 **Never commit:**
 
-- scans, photos or PDFs of printed music or of pages from a published book;
+- scans, photos or PDFs of printed music or of pages from a published book
+  (one exception: `docs/app-review/twilight_song_1866.jpg`, a public-domain
+  1866 page attached for App Review to scan);
 - recordings you didn't make or don't have permission to share (commercial
   CDs, accompaniment tracks, archive recordings);
 - scores downloaded from score-sharing sites, unless the site states a licence
