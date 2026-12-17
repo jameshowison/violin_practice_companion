@@ -1807,7 +1807,8 @@ this is in `docs/app-store-listing.md`, "Who gets TestFlight".
 
 **iOS.** Version 1.2.1 (build 11) was approved and released on the App
 Store on 2026-12-17, tagged `v1.2.1`. Still to do: check a real App Store
-install shows only the string instruments. It's free until
+install shows only the string instruments. Next version: put the photo-of-
+the-music screenshot first (`docs/app-store-listing.md`, "Screenshots"). It's free until
 2027-01-10, and an App Store download before then keeps it free; a
 TestFlight install doesn't count. So tell teachers about it once it's on
 the App Store, not before.
