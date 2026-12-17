@@ -1348,6 +1348,11 @@ class MediaPlaybackService extends PlaybackServiceBase {
     }
   }
 
+  /// Played to the piece's end, a recording runs to its clip's end (the
+  /// trim's, or the file's), and [_watchForCompletion] ends it there.
+  @override
+  bool get runsPastPieceEnd => isAligned;
+
   @override
   void onTick(double playbackTime, MidiData data) {
     // No-op: the recording already makes the sound; nothing to trigger.

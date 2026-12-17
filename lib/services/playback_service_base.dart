@@ -752,13 +752,24 @@ abstract class PlaybackServiceBase {
     // (its lookahead) before the new pass is heard, so the seam stays tight
     // instead of gaining a gap the length of the output latency. The cost is
     // the highlight leaving the last note that much early.
-    if (loopEnabled ? pt + strikeAheadSeconds >= end : pt >= end) {
+    // A recording played to the piece's end runs on past the last note, to
+    // its clip's end (an outro, a ring-out, notes the score doesn't have):
+    // the player reports that end itself ([runsPastPieceEnd]).
+    final runsOn = runsPastPieceEnd && !loopEnabled && !_end(d).beforePieceEnd;
+    if (!runsOn && (loopEnabled ? pt + strikeAheadSeconds >= end : pt >= end)) {
       endReached();
       return;
     }
 
     onTick(pt, d);
   }
+
+  /// Whether a play-through that runs to the piece's end (no selection
+  /// ending earlier, Loop off) goes on past the last note until the player
+  /// itself runs out and calls [endReached]. A recording does: whatever
+  /// comes after the last aligned note is part of it.
+  @protected
+  bool get runsPastPieceEnd => false;
 
   /// The play-through has reached its end: go round again with the same
   /// bounds if [loopEnabled], otherwise stop. Called by the tick when the

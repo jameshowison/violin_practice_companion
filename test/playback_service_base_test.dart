@@ -38,6 +38,12 @@ class _FakeClockPlaybackService extends PlaybackServiceBase {
   @override
   void onMuteChanged(bool muted) => muteChanges.add(muted);
 
+  /// Like a recording: played to the piece's end, it runs on to its own.
+  bool runsPast = false;
+
+  @override
+  bool get runsPastPieceEnd => runsPast;
+
   // The protected end hooks a clipping player (the recording one) uses.
   double? get selectionEnd => selectionEndSeconds;
   void reachEnd() => endReached();
@@ -410,6 +416,34 @@ void main() {
       expect(service.playbackState, PlaybackState.playing);
       expect(service.startOffsetSeconds, 4.0);
       expect(service.selectionEnd, 6.0);
+      service.stop();
+    });
+
+    test('a recording played to the end runs past the last note', () {
+      service.runsPast = true;
+      service.play(fromMeasure: 1);
+      service.fakeSeconds = 10.0; // the piece ends at 9s
+      service.debugTick();
+      expect(service.playbackState, PlaybackState.playing);
+      service.reachEnd(); // the player ran out
+      expect(service.playbackState, PlaybackState.stopped);
+    });
+
+    test('but a selection ending before the piece does still stops there', () {
+      service.runsPast = true;
+      service.play(fromMeasure: 1, toMeasure: 2);
+      service.fakeSeconds = 6.0;
+      service.debugTick();
+      expect(service.playbackState, PlaybackState.stopped);
+    });
+
+    test('and so does the whole piece on Loop: it goes round', () {
+      service.runsPast = true;
+      service.loopEnabled = true;
+      service.play(fromMeasure: 1);
+      service.fakeSeconds = 9.0;
+      service.debugTick();
+      expect(service.loopPassNotifier.value, 1);
       service.stop();
     });
 
