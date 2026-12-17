@@ -121,6 +121,7 @@ a { color: var(--link); }
 .try-cards li { margin: 4px 0; }
 .favour { font-size: 15px; color: var(--ink-soft); margin: 12px 0 0; }
 .try-cards p { margin: 8px 0 0; }
+.try-cards .card-note { margin: 0 0 8px; font-weight: 600; color: var(--ink-soft); }
 .store-badge { display: inline-block; padding: 4px 0; }
 .store-badge img { display: block; height: 50px; width: auto; }
 /* One row of store badges under the name: App Store now, Google Play and
