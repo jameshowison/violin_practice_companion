@@ -77,7 +77,8 @@ Set on the web; recorded here so the state isn't rediscovered.
   2027-01-15; both are no. `push_listing.py --apply` answers every question
   "none".
 - **Release history:** 1.2.1 (build 11) submitted for review 2026-12-15,
-  manual release.
+  manual release; approved and released 2026-12-17 (first App Store
+  release).
 
 ## Who gets TestFlight
 

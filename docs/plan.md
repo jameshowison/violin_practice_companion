@@ -1805,11 +1805,9 @@ were still unopened a month later. Testing tracks are for people who want to
 report back, invited when there's a fix for them to try. The iOS side of
 this is in `docs/app-store-listing.md`, "Who gets TestFlight".
 
-**iOS.** Build 11 passed Beta App Review (Testing, both groups). Version
-1.2.1 (build 11) is *Waiting for Review* for the App Store, set to manual
-release. When it's approved: Release This Version, tag `v1.2.1`, check a
-real App Store install shows only the string instruments, and update
-"Release history" in `docs/app-store-listing.md`. It's free until
+**iOS.** Version 1.2.1 (build 11) was approved and released on the App
+Store on 2026-12-17, tagged `v1.2.1`. Still to do: check a real App Store
+install shows only the string instruments. It's free until
 2027-01-10, and an App Store download before then keeps it free; a
 TestFlight install doesn't count. So tell teachers about it once it's on
 the App Store, not before.
