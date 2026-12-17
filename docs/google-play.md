@@ -121,6 +121,8 @@ the `play-android` emulator):
   same message a wrong account gets.
 - An app on a testing track never shows in Play search. Testers come in
   only through `https://play.google.com/apps/testing/app.stringlings`.
+- The email that invites a tester, with the opt-in and code steps in the
+  right order, is a template in `docs/play-tester-invite.md`.
 - Promo codes CSV: only the first **Download codes** per page load saves
   a file. Later clicks fetch the codes (the request returns 200) but
   nothing lands in Downloads and Chrome shows no prompt. Reload the page
