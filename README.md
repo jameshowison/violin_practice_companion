@@ -828,7 +828,8 @@ adb devices          # its serial (emulator-5554/5556 by boot order)
 
 - **Android**: Google Play (paid), F-Droid (being prepared; see
   [The F-Droid build](#the-f-droid-build)), or a direct APK
-- **iOS**: TestFlight (internal and external testers; App Store to follow), or build from
+- **iOS**: the [App Store](https://apps.apple.com/app/id6834085392) (since 2026-12-17), TestFlight for testing new
+  versions ([public link](https://testflight.apple.com/join/1ZD2rVNa)), or build from
   source with your own developer account. With a free account a build expires
   after 7 days — see [Installing on a physical device](#installing-on-a-physical-device)
 

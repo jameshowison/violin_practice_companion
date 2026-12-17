@@ -17,6 +17,7 @@ Promotional text can be changed at any time without a new build, so it can carry
 
 | Field | Value |
 | --- | --- |
+| App Store link | https://apps.apple.com/app/id6834085392 (permanent: the Apple ID, 6834085392) |
 | Support URL | https://stringlings.app/support.html |
 | Privacy policy URL | https://stringlings.app/privacy.html |
 | TestFlight feedback email | support@stringlings.app |
