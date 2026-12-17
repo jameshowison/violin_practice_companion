@@ -221,6 +221,14 @@ on its own pipe `/tmp/flutter_ctl_android_shots` and log
 screenshots". `scripts/emu_add_media.sh` attaches a recording to a piece
 over `run-as` (the counterpart of `sim_add_media.sh`).
 
+**Installing from Google Play** is tested on a fourth AVD, **`play-android`**
+(Pixel 8a, 8 GB, created 2026-12-16). All four AVDs use the same
+`google_apis_playstore` image, but only this one has `PlayStore.enabled=yes`
+in its `config.ini`, so only this one has a working Play Store. Sign in with a
+tester's Google account, by hand. Never sync it with the dev library or
+`flutter run` on it, because a sideloaded debug build would replace the
+Play-installed app. Boot it with `emu_boot.sh play-android`.
+
 **Muting:** `cmd media_session volume --set 0` silently does nothing right after
 boot. Use `adb shell cmd audio set-volume 3 0` and read it back with
 `cmd media_session volume --stream 3 --get`.

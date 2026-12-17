@@ -1824,6 +1824,16 @@ is live (approved by 2026-12-16).
   doing a favour, never teachers. Opting in is what counts; they don't
   have to install or pay. Recruit 14–15 so one dropping out doesn't reset
   the clock.
+- **Testers come by email, not a Google Group** (decided 2026-12-16).
+  Tested on the `play-android` emulator, the group's "Ask to join" page
+  opens on a "You don't have permission to access this content" error,
+  and a sent request is shown only by the button turning into "Cancel join
+  request", so it reads as broken. Instead, people email
+  support@stringlings.app; their Play account's address goes on an email
+  list in Play Console ▸ Closed testing ▸ Testers, and the reply carries
+  the opt-in link and a code. A track takes email lists *or* Google
+  Groups, never both, so the switch took the `stringlings-testers` group
+  off the track; anyone in it had to be copied onto the email list first.
 - **Codes only for people who'll actually use it:** a few real users
   give honest answers for the production questionnaire. Promo codes:
   "Closed test: code check" (2) and "Closed test: testers batch 1" (20),
@@ -1835,11 +1845,16 @@ is live (approved by 2026-12-16).
   another"; ask people to reply with the number they used). Forwarding
   costs at most a free $1.99 app. Who redeemed which code isn't needed;
   Play Console's tester stats show opt-ins and installs.
-- **Open question (test 2026-12-16):** does a promo code redeem for an
-  app that's only on a closed track? Redeem one with a personal account
-  (not the developer account) before sending any. Proof is a $0.00 promo
-  entry in Play's order history and the price gone from the listing. If
-  it fails, the fallback is buy and refund.
+- **Promo codes do redeem for a closed-track app** (tested 2026-12-16 on
+  the `play-android` emulator, personal account, a "code check" code via
+  `https://play.google.com/redeem?code=…`): the sheet showed Free with
+  $1.99 struck through. The first Install failed straight away ("Can't
+  download", Play's log: `Delivery received non-OK response 2`, status
+  1010), presumably the new ownership not yet reached Play's download
+  servers; a retry a minute later downloaded and installed 1.2.1 (11),
+  which opened to the library. Tell testers: if it says it can't
+  download, wait a minute and tap Install again. The code CSVs live in the
+  restricted checkout, `play_promo_codes/`.
 - **PaperT** keeps the sideloaded profile build: Play's copy is signed by
   Play App Signing and can't install over it, and the dev-library sync
   needs a debuggable build. A code redeems against the Google account, so

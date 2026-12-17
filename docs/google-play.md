@@ -104,6 +104,27 @@ can apply for production access. Order:
 3. Closed testing: 12+ testers for 14 days.
 4. Store listing, Data safety, content rating, then apply for production.
 
+**Adding closed testers: traps** (found 2026-12-16, testing the install on
+the `play-android` emulator):
+- A track takes **email lists or Google Groups, not both**. Switching
+  drops everyone in the other kind from the track. We use email lists
+  (plan.md §15 says why the group was dropped).
+- Editing the list has a **Save** partway through the flow that's easy to
+  miss. And even after saving, nothing changes until
+  **Publishing overview ▸ Send changes for review**. Until then the opt-in
+  link says "App not available … isn't available for this account", the
+  same message a wrong account gets.
+- An app on a testing track never shows in Play search. Testers come in
+  only through `https://play.google.com/apps/testing/app.stringlings`.
+- Promo codes CSV: only the first **Download codes** per page load saves
+  a file. Later clicks fetch the codes (the request returns 200) but
+  nothing lands in Downloads and Chrome shows no prompt. Reload the page
+  before each download. The CSVs go in the restricted checkout,
+  `play_promo_codes/`.
+- In Texas, Play asks the account to verify it's an adult before
+  installing (state law, 2026). On the emulator the verification page came
+  up blank. Verify the account on a phone or the web first.
+
 Screenshots: six captioned phone screenshots of the Android app, taken on
 the `shots-android` emulator (2026-12-15) and shared with F-Droid. Compare
 with `uv run scripts/push_play_images.py`, replace with `--apply`; how
