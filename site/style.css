@@ -121,16 +121,8 @@ a { color: var(--link); }
 .try-cards li { margin: 4px 0; }
 .favour { font-size: 15px; color: var(--ink-soft); margin: 12px 0 0; }
 .try-cards p { margin: 8px 0 0; }
-.store-link {
-  display: inline-block;
-  background: var(--ink);
-  color: var(--paper);
-  font-weight: 600;
-  text-decoration: none;
-  padding: 10px 18px;
-  border-radius: 10px;
-}
-.store-link:hover { opacity: 0.9; }
+.store-badge { display: inline-block; padding: 4px 0; }
+.store-badge img { display: block; height: 50px; width: auto; }
 
 .teachers { max-width: 40em; margin: 0 auto; padding: 8px 0 8px; }
 .teachers h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }

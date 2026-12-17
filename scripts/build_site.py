@@ -77,6 +77,9 @@ def main() -> None:
     # Screenshots live in docs/images/ (repo_content_policy_test allows images
     # only there); taken from build/screenshots/out/iphone, minus the scan photo.
     shutil.copytree(ROOT / "docs/images/site", OUT / "shots")
+    # Apple's "Download on the App Store" badge, unaltered, as Apple's
+    # marketing guidelines require (toolbox.marketingtools.apple.com).
+    shutil.copytree(ROOT / "docs/images/badges", OUT / "badges")
     shutil.copy(ICONS / "Icon-App-1024x1024@1x.png", OUT / "icon-1024.png")
     shutil.copy(ICONS / "Icon-App-60x60@3x.png", OUT / "icon-180.png")
     # Custom domain for GitHub Pages (also set in the repo's Pages settings).
