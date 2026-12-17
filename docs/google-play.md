@@ -109,6 +109,11 @@ the `play-android` emulator):
 - A track takes **email lists or Google Groups, not both**. Switching
   drops everyone in the other kind from the track. We use email lists
   (plan.md §15 says why the group was dropped).
+- Creating an email list doesn't put it on the track: its checkbox on
+  the track's Testers tab starts unticked. Switched to email lists with
+  none ticked, the track published with no testers at all (summary:
+  "Inactive"), and the group was gone too. After any change, check the
+  list is ticked and the Users count is right.
 - Editing the list has a **Save** partway through the flow that's easy to
   miss. And even after saving, nothing changes until
   **Publishing overview ▸ Send changes for review**. Until then the opt-in
