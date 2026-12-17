@@ -1,6 +1,6 @@
 # Stringlings
 
-**Website: [stringlings.app](https://stringlings.app)** · [App Store](https://apps.apple.com/app/id6834085392)
+**Website (with Apple, Play, and F-Droid links): [stringlings.app](https://stringlings.app)**
 
 A free, open-source practice companion for children learning violin — built for
 the non-music-reading parent trying to help a frustrated six-year-old.
