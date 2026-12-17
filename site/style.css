@@ -123,6 +123,17 @@ a { color: var(--link); }
 .try-cards p { margin: 8px 0 0; }
 .store-badge { display: inline-block; padding: 4px 0; }
 .store-badge img { display: block; height: 50px; width: auto; }
+/* One row of store badges under the name: App Store now, Google Play and
+   F-Droid to join it. Centred on a phone, under the tagline beside the icon
+   on a wider screen. */
+.store-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 14px 0 0;
+}
 
 .teachers { max-width: 40em; margin: 0 auto; padding: 8px 0 8px; }
 .teachers h2 { font-size: 22px; margin-bottom: 4px; text-align: center; }
@@ -179,6 +190,7 @@ a { color: var(--link); }
   .intro .hero-icon { width: 136px; height: 136px; border-radius: 30px; flex: none; }
   .intro .hero h1 { margin: 0 0 6px; }
   .intro .tagline { margin: 0; }
+  .intro .store-badges { justify-content: flex-start; }
   .intro-text { grid-area: text; }
   .intro .try { grid-area: try; }
   .intro .shots { grid-area: shots; padding: 4px 0 0; }
