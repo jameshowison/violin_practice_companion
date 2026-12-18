@@ -49,3 +49,7 @@ const kSaltCreekMelodyWav = 'fixtures/audio/salt_creek/melody.wav';
 // and A, a long page-turn pause in a rest) and the scan it was aligned to.
 const kHanukkahTeacherWav = 'fixtures/audio/sounds_of_hanukkah/teacher_video.wav';
 const kHanukkahScore = 'fixtures/audio/sounds_of_hanukkah/score.musicxml';
+// A teacher's play-along set (melody track, backing tracks at 60/80/100 bpm,
+// the score scanned and corrected): a 32-bar tune with a quarter pickup.
+const kBillyMelodyScore =
+    'fixtures/audio/billy_in_the_lowground/melody.musicxml';

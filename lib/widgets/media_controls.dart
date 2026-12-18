@@ -882,9 +882,19 @@ class _MediaTransportState extends ConsumerState<_MediaTransport> {
     // _load can start inside didUpdateWidget, where a provider can't be set.
     final realign = ref.read(_pendingRealignProvider) == widget.media.id;
     if (realign) ref.read(_pendingRealignProvider.notifier).state = null;
+    // A backing track timed from its session's melody track needs that too.
+    final from = widget.media.timingFrom;
+    final source = from == null
+        ? null
+        : (await ref.read(pieceMediaProvider(widget.piece.id).future))
+            .where((m) => m.id == from)
+            .firstOrNull;
+    if (!mounted) return;
     final result = realign
-        ? await _service.realign(piece: parsed, media: widget.media)
-        : await _service.load(piece: parsed, media: widget.media);
+        ? await _service.realign(
+            piece: parsed, media: widget.media, timingSource: source)
+        : await _service.load(
+            piece: parsed, media: widget.media, timingSource: source);
     if (!mounted) return;
     _loadedBpm.state = result.isPlayable ? _service.recordingBpm : null;
     // The alignment cache may have just been written (first load) or redone.

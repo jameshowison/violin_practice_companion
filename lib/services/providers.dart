@@ -895,6 +895,20 @@ class MediaActions {
     _ref.invalidate(pieceMediaProvider(pieceId));
   }
 
+  /// Says that [media] takes its timing from the recording [fromId] of the
+  /// same session ([PieceMedia.timingFrom]; null aligns it on its own), and
+  /// throws its cached alignment away, since the next is made another way.
+  Future<void> setTimingFrom(
+      String pieceId, PieceMedia media, String? fromId) async {
+    assert(media.isRemovable,
+        'Only imported or recorded media have a stored row to annotate');
+    final updated = media.withTimingFrom(fromId);
+    if (updated == media) return;
+    await _ref.read(pieceMediaStoreProvider).update(pieceId, updated);
+    await _ref.read(mediaAlignmentStoreProvider).clear(media.alignmentKey);
+    _ref.invalidate(pieceMediaProvider(pieceId));
+  }
+
   /// Stores what a person said about [media] ([AlignmentHints]; null clears
   /// it). Unlike [setContentWindow] the alignment is kept: the aligner
   /// doesn't read the hints.

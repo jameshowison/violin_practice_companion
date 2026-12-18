@@ -234,9 +234,18 @@ ShareExportPlan planShareExport(List<ShareMediaChoice> choices) {
       contentEndSeconds: m.contentEndSeconds,
       playingPlan: m.playingPlan,
       alignmentHints: m.alignmentHints,
+      timingFrom: m.timingFrom,
     ));
   }
-  return ShareExportPlan(media, files);
+  // A backing track sent without the melody track it is timed from would
+  // arrive pointing at nothing, so it goes as a recording of its own.
+  final sent = {for (final m in media) m.id};
+  return ShareExportPlan([
+    for (final m in media)
+      m.timingFrom == null || sent.contains(m.timingFrom)
+          ? m
+          : m.withTimingFrom(null),
+  ], files);
 }
 
 /// A file name for the share: the title, made safe, with the extension.
@@ -315,6 +324,8 @@ ShareImportPlan planShareImport(
 }) {
   final taken = {for (final m in existing) m.id};
   final planned = <PlannedShareMedia>[];
+  // Incoming ids that arrive under a fresh one, for [PieceMedia.timingFrom].
+  final renamed = <String, String>{};
   var skipped = 0, fresh = 0;
   for (final m in manifest.media) {
     var id = m.id;
@@ -326,6 +337,7 @@ ShareImportPlan planShareImport(
       do {
         id = freshMediaId(fresh++);
       } while (taken.contains(id));
+      renamed[m.id] = id;
     }
     taken.add(id);
 
@@ -351,8 +363,18 @@ ShareImportPlan planShareImport(
       contentEndSeconds: m.contentEndSeconds,
       playingPlan: m.playingPlan,
       alignmentHints: m.alignmentHints,
+      timingFrom: m.timingFrom,
     );
     planned.add(PlannedShareMedia(row, files, manifest.alignments[m.id]));
+  }
+  // A backing track follows its melody track to the id it arrived under.
+  for (var i = 0; i < planned.length; i++) {
+    final p = planned[i], from = p.media.timingFrom;
+    final to = renamed[from];
+    if (to != null) {
+      planned[i] =
+          PlannedShareMedia(p.media.withTimingFrom(to), p.files, p.alignment);
+    }
   }
   return ShareImportPlan(
     pieceId: pieceId,

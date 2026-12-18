@@ -87,6 +87,15 @@ class _FakeActions extends MediaActions {
 
   final hints = <AlignmentHints?>[];
 
+  final timings = <String?>[];
+
+  @override
+  Future<void> setTimingFrom(
+      String pieceId, PieceMedia media, String? fromId) async {
+    given.add(media);
+    timings.add(fromId);
+  }
+
   @override
   Future<void> setAlignmentHints(
       String pieceId, PieceMedia media, AlignmentHints? hints) async {
@@ -168,7 +177,9 @@ void main() {
       {PieceMedia? media,
       ParsedPiece? piece,
       TargetPlatform platform = TargetPlatform.iOS,
-      bool unfold = true}) async {
+      bool unfold = true,
+      List<PieceMedia>? others,
+      Map<String, double> seconds = const {}}) async {
     tester.view.physicalSize = const Size(750, 1334); // iPhone SE, 2x
     tester.view.devicePixelRatio = 2;
     addTearDown(tester.view.reset);
@@ -178,6 +189,9 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [
         mediaActionsProvider.overrideWith((ref) => actions = _FakeActions(ref)),
+        if (others != null)
+          pieceMediaProvider('p')
+              .overrideWith((ref) async => [media ?? _media(), ...others]),
       ],
       child: MaterialApp(
         theme: ThemeData(platform: platform),
@@ -193,7 +207,13 @@ void main() {
                         pieceId: 'p',
                         media: media ?? _media(),
                         piece: piece,
-                        loadEnvelope: (_) async => _envelope,
+                        loadEnvelope: (m) async => seconds[m.id] == null
+                            ? _envelope
+                            : LoudnessEnvelope(
+                                levels: _envelope.levels,
+                                hopSeconds: _envelope.hopSeconds,
+                                durationSeconds: seconds[m.id]!,
+                              ),
                         openTransport: (_) async => transport,
                       ),
                     ),
@@ -643,6 +663,48 @@ void main() {
       await tester.tap(find.byKey(const Key('align_realign')));
       await tester.pumpAndSettle();
       expect(popped, AlignmentOutcome.realignAsIs);
+    });
+  });
+
+  group('timing from the same session', () {
+    final melody = PieceMedia(
+      id: 'mel',
+      label: 'Melody 60 bpm',
+      kind: MediaKind.imported,
+      alignmentKey: 'mel',
+      audio: const MediaRef.appFile('media/p/mel/a.mp3'),
+      analysis: const MediaRef.appFile('media/p/mel/a.mp3'),
+    );
+
+    testWidgets('no other recording: no timing section', (tester) async {
+      await open(tester, others: const []);
+      expect(find.byKey(const Key('align_timing_from')), findsNothing);
+    });
+
+    testWidgets('picking the melody track suggests the passes and saves both',
+        (tester) async {
+      // A 60 s backing track beside a 22 s melody track: three times.
+      await open(tester, others: [melody], seconds: {'mel': 22});
+      final pick = find.byKey(const Key('align_timing_from'));
+      await tester.ensureVisible(pick);
+      await tester.tap(pick);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Melody 60 bpm').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('align_timing_passes'))).data,
+          'Plays the tune 3 times');
+      await tester.ensureVisible(find.byKey(const Key('align_timing_fewer')));
+      await tester.tap(find.byKey(const Key('align_timing_fewer')));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Text>(find.byKey(const Key('align_timing_passes'))).data,
+          'Plays the tune twice');
+      await tester.tap(find.byKey(const Key('align_realign')));
+      await settle(tester);
+      expect(actions!.timings, ['mel']);
+      expect(actions!.plans, [const PlayingPlan(passes: 2)]);
+      // The plan is saved on the medium with the timing already set.
+      expect(actions!.given.last.timingFrom, 'mel');
+      expect(popped, AlignmentOutcome.saved);
     });
   });
 }

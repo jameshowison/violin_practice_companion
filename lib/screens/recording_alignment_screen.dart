@@ -13,6 +13,7 @@ import '../services/media_paths.dart';
 import '../services/media_transport.dart';
 import '../services/providers.dart';
 import '../services/recording_loudness.dart';
+import '../services/stem_timing.dart' show suggestedPasses;
 import '../services/trim_window.dart';
 import '../ui/adaptive/adaptive.dart';
 import '../widgets/loudness_strip.dart';
@@ -137,6 +138,10 @@ class _RecordingAlignmentScreenState
   /// Practice plays a shortened repeat as the score does. Preselected,
   /// unless the stored plan already shortens one and chose "as recorded".
   late bool _reuse = !_storedShortens || widget.media.playingPlan!.reusesPasses;
+
+  /// The recording of the same session this one takes its timing from
+  /// ([PieceMedia.timingFrom]): a backing track beside its melody track.
+  late String? _timingFrom = widget.media.timingFrom;
 
   /// What else they have said about the recording.
   late AlignmentHints _hints =
@@ -413,6 +418,7 @@ class _RecordingAlignmentScreenState
     final windowChanged = stored != null &&
         (stored.start != media.contentStartSeconds ||
             stored.end != media.contentEndSeconds);
+    final timingChanged = _timingFrom != media.timingFrom;
     final hints = _hints.tidied;
     final actions = ref.read(mediaActionsProvider);
     var current = media;
@@ -422,11 +428,15 @@ class _RecordingAlignmentScreenState
       current = current.withAlignmentHints(hints);
     }
     if (!mounted) return;
-    if (!planChanged && !windowChanged) {
+    if (!planChanged && !windowChanged && !timingChanged) {
       Navigator.of(context).pop(AlignmentOutcome.realignAsIs);
       return;
     }
     _pause();
+    if (timingChanged) {
+      await actions.setTimingFrom(widget.pieceId, current, _timingFrom);
+      current = current.withTimingFrom(_timingFrom);
+    }
     if (planChanged) {
       await actions.setPlayingPlan(widget.pieceId, current, plan);
       current = current.withPlayingPlan(plan);
@@ -524,6 +534,7 @@ class _RecordingAlignmentScreenState
                 ),
                 const SizedBox(height: 16),
               ],
+              ..._timingSection(theme, note),
               if (widget.piece != null) ...[
                 _advancedToggle(theme),
                 const SizedBox(height: 8),
@@ -637,6 +648,115 @@ class _RecordingAlignmentScreenState
             onPressed: w == w.whole ? null : _reset,
           ),
         ],
+      ),
+    ];
+  }
+
+  /// The other recordings of this piece a backing track can take its timing
+  /// from: any with audio that is aligned on its own.
+  List<PieceMedia> _timingSources() {
+    final all =
+        ref.watch(pieceMediaProvider(widget.pieceId)).valueOrNull ?? const [];
+    return [
+      for (final m in all)
+        if (m.id != widget.media.id &&
+            m.kind != MediaKind.synthesized &&
+            m.audio != null &&
+            m.timingFrom == null)
+          m,
+    ];
+  }
+
+  /// [_timingFrom] chosen as [id], and the times through suggested from the
+  /// two files' lengths when the plan doesn't already say.
+  Future<void> _chooseTimingFrom(String? id, List<PieceMedia> sources) async {
+    setState(() => _timingFrom = id);
+    final source = sources.where((m) => m.id == id).firstOrNull;
+    final here = _window?.duration;
+    if (source == null || here == null || _plan.passes != 1) return;
+    final there = await (widget.loadEnvelope ?? RecordingLoudness().envelopeFor)(
+        source);
+    if (!mounted || there == null || _timingFrom != id) return;
+    final passes = suggestedPasses(here, there.durationSeconds);
+    if (passes != _plan.passes) {
+      setState(() => _plan = _plan.withPasses(passes));
+    }
+  }
+
+  /// "Same session as": a play-along backing track timed from its melody
+  /// track (docs/plan.md §0), and how many times it plays the tune.
+  List<Widget> _timingSection(ThemeData theme, TextStyle? note) {
+    final sources = _timingSources();
+    if (sources.isEmpty) return const [];
+    final chosen = sources.any((m) => m.id == _timingFrom) ? _timingFrom : null;
+    final passes = _plan.passes;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(left: 4, bottom: 6),
+        child: Text('TIMING', style: note?.copyWith(letterSpacing: 0.6)),
+      ),
+      Card(
+        margin: EdgeInsets.zero,
+        clipBehavior: Clip.antiAlias,
+        child: Column(children: [
+          ListTile(
+            title: const Text('Same session as'),
+            trailing: DropdownButton<String?>(
+              key: const Key('align_timing_from'),
+              value: chosen,
+              underline: const SizedBox.shrink(),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('None')),
+                for (final m in sources)
+                  DropdownMenuItem(
+                    value: m.id,
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 160),
+                      child: Text(m.label, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+              ],
+              onChanged: (id) => _chooseTimingFrom(id, sources),
+            ),
+          ),
+          if (chosen != null) ...[
+            const Divider(height: 1, indent: 16),
+            ListTile(
+              title: Text('Plays the tune ${timesWord(passes)}',
+                  key: const Key('align_timing_passes')),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  key: const Key('align_timing_fewer'),
+                  icon: const Icon(Icons.remove_circle_outline),
+                  tooltip: 'Fewer times',
+                  onPressed: passes > 1
+                      ? () => setState(() => _plan = _plan.withPasses(passes - 1))
+                      : null,
+                ),
+                IconButton(
+                  key: const Key('align_timing_more'),
+                  icon: const Icon(Icons.add_circle_outline),
+                  tooltip: 'More times',
+                  onPressed: passes < PlayingPlan.maxCount
+                      ? () => setState(() => _plan = _plan.withPasses(passes + 1))
+                      : null,
+                ),
+              ]),
+            ),
+          ],
+        ]),
+      ),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(4, 6, 4, 16),
+        child: Text(
+          chosen != null
+              ? 'Follows that recording\'s sync, once per time through: for a '
+                  'backing track made in the same session as its melody track.'
+              : 'For a play-along backing track with no melody: pick the '
+                  'melody track it was recorded with, and it follows that '
+                  'one\'s sync.',
+          style: note,
+        ),
       ),
     ];
   }

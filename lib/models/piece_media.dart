@@ -332,6 +332,16 @@ class PieceMedia {
   /// with every player of the piece, the default (docs/family/layers.md).
   final String? playerId;
 
+  /// The id of another recording of this piece made in the same session,
+  /// on the same clock, whose alignment this one takes instead of being
+  /// aligned on its own: a play-along backing track (accompaniment, no
+  /// melody, the tune played through [playingPlan]'s passes) beside the
+  /// session's melody track. Its first pass is the melody's anchors as
+  /// they are, and each later pass the same shifted by one pass
+  /// (`stem_timing.dart`; docs/plan.md §0). Null, the default, aligns it
+  /// by itself. Like the plan, a fact a person supplied.
+  final String? timingFrom;
+
   const PieceMedia({
     required this.id,
     required this.label,
@@ -347,6 +357,7 @@ class PieceMedia {
     this.alignmentRating,
     this.alignmentHints,
     this.playerId,
+    this.timingFrom,
   });
 
   /// The score played by the app's own soundfont engine. Always first in a
@@ -403,6 +414,7 @@ class PieceMedia {
         alignmentRating: alignmentRating,
         alignmentHints: alignmentHints,
         playerId: playerId,
+        timingFrom: timingFrom,
       );
 
   /// Sets [contentStartSeconds]/[contentEndSeconds] verbatim — a null ARGUMENT
@@ -428,6 +440,7 @@ class PieceMedia {
         alignmentRating: alignmentRating,
         alignmentHints: alignmentHints,
         playerId: playerId,
+        timingFrom: timingFrom,
       );
 
   /// This medium played by [plan]; null (or [PlayingPlan.asWritten]) is the
@@ -448,6 +461,7 @@ class PieceMedia {
         alignmentRating: alignmentRating,
         alignmentHints: alignmentHints,
         playerId: playerId,
+        timingFrom: timingFrom,
       );
 
   /// This medium with [rating] in place of its current one; null clears it.
@@ -466,6 +480,7 @@ class PieceMedia {
         alignmentRating: rating,
         alignmentHints: alignmentHints,
         playerId: playerId,
+        timingFrom: timingFrom,
       );
 
   /// This medium with [hints] in place of its current ones; null, or hints
@@ -485,6 +500,7 @@ class PieceMedia {
         alignmentRating: alignmentRating,
         alignmentHints: hints == null || hints.isEmpty ? null : hints,
         playerId: playerId,
+        timingFrom: timingFrom,
       );
 
   /// Every one of [audio], [analysis] and [video] that names [from], pointed
@@ -512,6 +528,7 @@ class PieceMedia {
       alignmentRating: alignmentRating,
       alignmentHints: alignmentHints,
       playerId: playerId,
+      timingFrom: timingFrom,
     );
   }
 
@@ -531,6 +548,27 @@ class PieceMedia {
         alignmentRating: alignmentRating,
         alignmentHints: alignmentHints,
         playerId: id,
+        timingFrom: timingFrom,
+      );
+
+  /// This medium taking its timing from the recording [mediaId] of the
+  /// same session, or aligned on its own (null). See [timingFrom].
+  PieceMedia withTimingFrom(String? mediaId) => PieceMedia(
+        id: id,
+        label: label,
+        kind: kind,
+        alignmentKey: alignmentKey,
+        audio: audio,
+        analysis: analysis,
+        video: video,
+        avOffsetMs: avOffsetMs,
+        contentStartSeconds: contentStartSeconds,
+        contentEndSeconds: contentEndSeconds,
+        playingPlan: playingPlan,
+        alignmentRating: alignmentRating,
+        alignmentHints: alignmentHints,
+        playerId: playerId,
+        timingFrom: mediaId,
       );
 
   /// Whether the player [id] (null: the only, unnamed one) sees this medium.
@@ -559,6 +597,7 @@ class PieceMedia {
         // Only when limited: a shared recording's row is the same bytes as
         // one written before players existed.
         if (playerId != null) 'playerId': playerId,
+        'timingFrom': ?timingFrom,
       };
 
   /// Null for anything that doesn't parse, so one corrupt entry costs its own
@@ -591,6 +630,8 @@ class PieceMedia {
       alignmentRating: AlignmentRating.fromJson(json['alignmentRating']),
       alignmentHints: AlignmentHints.fromJson(json['alignmentHints']),
       playerId: json['playerId'] is String ? json['playerId'] as String : null,
+      timingFrom:
+          json['timingFrom'] is String ? json['timingFrom'] as String : null,
     );
   }
 
@@ -610,12 +651,13 @@ class PieceMedia {
       other.playingPlan == playingPlan &&
       other.alignmentRating == alignmentRating &&
       other.alignmentHints == alignmentHints &&
-      other.playerId == playerId;
+      other.playerId == playerId &&
+      other.timingFrom == timingFrom;
 
   @override
   int get hashCode => Object.hash(id, label, kind, alignmentKey, audio,
       analysis, video, avOffsetMs, contentStartSeconds, contentEndSeconds,
-      playingPlan, alignmentRating, alignmentHints, playerId);
+      playingPlan, alignmentRating, alignmentHints, playerId, timingFrom);
 
   @override
   String toString() => 'PieceMedia($id, ${kind.name}, "$label")';

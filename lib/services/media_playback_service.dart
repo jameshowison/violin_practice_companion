@@ -10,6 +10,7 @@ import 'audio_output.dart';
 import 'package:audio_decoder/audio_decoder.dart';
 import 'package:score_sync/score_sync.dart';
 import 'piece_aligner.dart';
+import 'stem_timing.dart';
 import 'media_alignment_store.dart';
 import 'media_paths.dart';
 import 'media_transport.dart';
@@ -418,9 +419,15 @@ class MediaPlaybackService extends PlaybackServiceBase {
   /// Alignment runs at most once per [PieceMedia.alignmentKey] — so a piece's
   /// two bundled tracks cost one alignment between them, and switching
   /// between them afterwards is just a different file on the same timeline.
+  ///
+  /// [timingSource] is the recording [PieceMedia.timingFrom] names, for a
+  /// backing track timed from its session's melody track: that one is
+  /// aligned (or its cached alignment read) and this one's laid out from it.
+  /// Without it such a medium plays unaligned.
   Future<MediaLoadResult> load({
     required ParsedPiece piece,
     required PieceMedia media,
+    PieceMedia? timingSource,
   }) async {
     final audio = media.audio;
     if (audio == null) {
@@ -441,7 +448,9 @@ class MediaPlaybackService extends PlaybackServiceBase {
     videoPathNotifier.value =
         media.video == null ? null : await absolutePathOf(media.video!);
 
-    final alignment = await _alignmentFor(piece, media);
+    final alignment = media.timingFrom != null
+        ? await _stemAlignment(piece, media, timingSource)
+        : await _alignmentFor(piece, media);
     _anchors = alignment == null
         ? const []
         : dropDegenerateSegments(sortAnchors(alignment.anchors));
@@ -584,6 +593,45 @@ class MediaPlaybackService extends PlaybackServiceBase {
     }
   }
 
+  /// A backing track's alignment, laid out from its session's melody track
+  /// [source] (`stem_timing.dart`): the melody's anchors once per pass of
+  /// [media]'s plan. Made afresh on every load, never cached, so it follows
+  /// a realign of the melody; it costs one timeline. Null when [source] is
+  /// missing, can't be aligned, or plays the tune differently: more than one
+  /// pass, or other repeats than [media] does.
+  Future<MediaAlignment?> _stemAlignment(
+      ParsedPiece piece, PieceMedia media, PieceMedia? source) async {
+    if (source == null || source.timingFrom != null) {
+      debugPrint('[align] ${media.alignmentKey}: timing source '
+          '${media.timingFrom} ${source == null ? 'not found' : 'is itself timed from another'}');
+      return null;
+    }
+    final melodyPlan = (source.playingPlan ?? PlayingPlan.asWritten).recorded;
+    final plan = (media.playingPlan ?? PlayingPlan.asWritten).recorded;
+    if (melodyPlan.passes != 1 || plan.withPasses(1) != melodyPlan) {
+      debugPrint('[align] ${media.alignmentKey}: timing source '
+          '${source.id} plays ${melodyPlan.key}, this ${plan.key}');
+      return null;
+    }
+    final melody = await _alignmentFor(piece, source);
+    if (melody == null) return null;
+    await generator.init();
+    final onePass =
+        generator.generate(piece, melody.generationBpm, plan: melodyPlan);
+    final melodyAnchors = dropDegenerateSegments(sortAnchors(melody.anchors));
+    final anchors = stemAnchors(melodyAnchors, onePass, plan.passes);
+    if (anchors == null || anchors.length < 2) return null;
+    final pass = (passPeriodScoreSeconds(onePass) ?? 0) *
+        (recordingSecondsPerScoreSecond(melodyAnchors) ?? 0);
+    debugPrint('[align] ${media.alignmentKey}: from ${source.id}, '
+        '${plan.passes} passes ${pass.toStringAsFixed(3)} s apart');
+    return MediaAlignment(
+      anchors: anchors,
+      generationBpm: melody.generationBpm,
+      playingPlan: media.playingPlan?.key ?? '',
+    );
+  }
+
   /// Runs DTW against [media]'s analysis source, decoding it first if it isn't
   /// already WAV, and telling the aligner where in the file the tune is if the
   /// user has said (see [PieceMedia.contentStartSeconds]).
@@ -647,7 +695,8 @@ class MediaPlaybackService extends PlaybackServiceBase {
   /// in which case the cached alignment is left as it was.
   Future<MediaAlignment?> recomputeAlignment(
       ParsedPiece piece, PieceMedia media) async {
-    if (media.analysis == null) return null;
+    // Timed from another recording: nothing of its own to align.
+    if (media.analysis == null || media.timingFrom != null) return null;
     await generator.init();
     final result = await _runAlignment(piece, media);
     if (result == null || result.anchors.length < 2) return null;
@@ -662,13 +711,17 @@ class MediaPlaybackService extends PlaybackServiceBase {
   }
 
   /// Clears this medium's cached alignment and runs it again — for when the
-  /// score itself has changed since the alignment was computed.
+  /// score itself has changed since the alignment was computed. A backing
+  /// track timed from [timingSource] realigns that, which it follows.
   Future<MediaLoadResult> realign({
     required ParsedPiece piece,
     required PieceMedia media,
+    PieceMedia? timingSource,
   }) async {
-    await _store.clear(media.alignmentKey);
-    return load(piece: piece, media: media);
+    await _store.clear(media.timingFrom != null && timingSource != null
+        ? timingSource.alignmentKey
+        : media.alignmentKey);
+    return load(piece: piece, media: media, timingSource: timingSource);
   }
 
   /// Ends the play-through when the player runs out — of the file, or of the
