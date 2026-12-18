@@ -14,6 +14,72 @@ libraries to spin off for it — see `docs/family/approach.md` and
 
 ---
 
+## 0. Aligning play-along backing tracks (next, noted 2026-12-17)
+
+Teachers' play-along tracks are the thing to practise with: a click
+count-in, then the accompaniment (chords, rhythm, sometimes a bass line)
+with no melody, played through the tune two or three times at a fixed
+tempo, often as a set at 60, 80 and 100 bpm. A melody track from the same
+teacher aligns fine today. A backing track does not.
+
+**What failed (measured 2026-12-17, a fiddle tune in cut time, 20 bars
+with repeats).** The 60 bpm backing track (200 s) was imported as media
+and auto-aligned. The track's layout:
+- 4 clicks 1 s apart, then the tune at 4.0 s.
+- 2 s a bar (half-note beat at 60).
+- Three passes of the whole tune.
+
+The anchors came out from 12.89 s to 138.47 s, the score stretched
+over roughly two of the three passes, so it was wrong throughout.
+Two reasons:
+- The aligner (`packages/score_sync/lib/src/audio_score_auto_aligner.dart`)
+  matches the score's melody chroma against the recording, and a backing
+  track has no melody to match.
+- It assumes the recording plays the score's performance order once.
+
+Its melody track from the same set aligned with 33 anchors from 3.53 s
+to 65.94 s, as did the "up the neck" variant's track, within ~20 ms of
+each other.
+
+**Proposed: sync by known tempo, not by listening for the melody.**
+1. **Find the start.** Detect the count-in clicks: sharp, evenly spaced
+   onsets before the music. Their spacing gives the beat, and the tune
+   starts a beat after the last click. Let the user nudge it.
+2. **Find the tempo.** Use the click spacing, or the bpm in the file
+   name or title ("60 bpm"). Confirm it against the track's onset
+   periodicity.
+3. **Count the passes.** The track's length after the start, divided by
+   one performance of the score (repeats unfolded) at that tempo, should
+   come out close to a whole number.
+4. **Write anchors linearly.** One per performed bar, for every pass.
+   The repeat-pass playback has to understand a recording that plays the
+   score N times. Check how `PieceMedia` anchors and the loop handle a
+   recording longer than one performance.
+5. **Optionally refine** against the chord chroma. The score's
+   `<harmony>` gives an expected chord per bar, so DTW on chord templates
+   could absorb a human drummer's drift. Fixed-tempo tracks shouldn't
+   need it.
+
+Open questions:
+- **(decision)** Where does this live in the UI: an "it's a backing
+  track" switch when adding media, or detected automatically (no melody
+  energy, regular clicks at the start)?
+- Does a 60/80/100 set share one alignment scaled by tempo?
+- Should the loop/selection pick a pass, or always the first?
+
+Test material is in the restricted checkout, never in this repo. Name no
+teacher or source in code, tests or docs.
+- `fixtures/audio/billy_in_the_lowground/`: the set measured above. It
+  holds the melody and "up the neck" tracks (both align), the backing
+  tracks at 60, 80 and 100 bpm, the corrected MusicXML of both scores,
+  and a README with the timings.
+- `fixtures/audio/salt_creek/backing_100bpm.mp3` (84 s): a second
+  backing track, next to the melody already there, which has a known
+  score.
+
+Tests read these through `test/support/restricted_fixtures.dart` and skip
+without them.
+
 ## 1. Sections: detection with lead-ins, and note-level markers (next)
 
 The staff can lay a piece out by section: each section starts its own line,
