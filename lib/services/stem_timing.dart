@@ -10,10 +10,11 @@ import 'midi_generator.dart';
 /// backing track (the accompaniment, no melody, the tune played through two
 /// or three times) were recorded to one clock and exported from one start.
 /// So the melody's alignment IS the backing's first pass, with no offset,
-/// and each later pass is the same shifted by one pass. Measured on two
-/// such sets (2026-12-18): the passes start a whole number of bars apart
-/// to within ~25 ms on average, the band wandering ±60–90 ms inside a pass,
-/// which no stretch fixes and a cursor doesn't show.
+/// and each later pass is the same shifted by one pass. Measured on three
+/// such sets (2026-12-18; docs/plan.md §0): the passes start a whole
+/// number of bars apart to within ~25 ms on average, the band wandering
+/// up to ±60–90 ms inside a pass, which no stretch fixes and a cursor
+/// doesn't show.
 ///
 /// One pass lasts differently in the score and in the recording when the
 /// tune has a pickup. The score's timeline plays the pickup again at each
