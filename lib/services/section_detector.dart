@@ -330,6 +330,14 @@ class SectionDetector {
     if (i == null || i == 0) return null;
     final here = measures[i], prev = measures[i - 1];
     if (here.repeatStart && !prev.repeatEnd) return null;
+    // Not done yet, kept as an option: a lead-in taken from a bar under a
+    // volta bracket splits that ending across two lines. On Billy in the
+    // Lowground (iPhone SE, iPad) that squeezed the 2nd ending's chord chips
+    // at the end of one system and repeated them at the start of the next.
+    // If that bites again,
+    // `if (prev.endings.isNotEmpty) return null;` here keeps an ending whole,
+    // at the cost of the section (and its loop) starting on the downbeat
+    // without its pickup.
     if (prev.actualUnits != full[i - 1]) return null;
     final afterEnd = _afterPhraseEnd(prev.notes, full[i - 1]);
     if (afterEnd == _noLeadIn) return null;

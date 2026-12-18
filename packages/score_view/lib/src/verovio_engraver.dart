@@ -365,7 +365,8 @@ class VerovioEngraver {
   /// 7: side margins of [verovioSideMargin], down from Verovio's 50.
   /// 8: a volta bracket broken across systems is one ending per system
   /// ([VerovioEngraver.endingSegments]), not one box over both.
-  static const _diskFormat = 8;
+  /// 9: ...including a continuation drawn with no hook at either end.
+  static const _diskFormat = 9;
 
   /// [_keyFor], made stable across launches (`String.hashCode` is not
   /// guaranteed to be) and safe as a file name.
@@ -918,9 +919,13 @@ class VerovioEngraver {
           bottom = math.max(bottom ?? y1, math.max(y1, y2));
         }
       }
-      if (left == null || right == null || top == null || bottom == null) {
-        continue;
-      }
+      if (left == null || right == null || top == null) continue;
+      // A continuation open at both ends is its stroke alone, with no hook to
+      // say how low it reaches: a second ending carried onto a system it
+      // runs to the end of (Billy in the Lowground on an iPhone SE). Taken as
+      // the line itself; skipped, it left one segment, and the bracket fell
+      // back to one box over both systems with a system-tall label.
+      bottom ??= top;
       double vx(double x) => (x + dx) * factor;
       double vy(double y) => (y + dy) * factor;
       (out[id] ??= []).add((

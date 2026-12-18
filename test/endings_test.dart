@@ -343,6 +343,28 @@ void main() {
       expect(segs['wd0p6uu']!.single.closedRight, isTrue);
     });
 
+    test('a continuation with no hook at either end is still a segment', () {
+      // A second ending carried onto a system it runs to the end of is drawn
+      // there as its stroke alone (Billy in the Lowground on an iPhone SE).
+      // With no hook to read a bottom from, it was skipped; the one segment
+      // left sent the bracket back to a single box over both systems, and
+      // its label was drawn a system tall. Here the fixture's continuation
+      // has its closing hook taken off.
+      final split = File('test/fixtures/verovio_ending_split.svg')
+          .readAsStringSync()
+          .replaceFirst(
+              '<path d="M2357 2239 L2357 2567" stroke-width="13" '
+                  'stroke-linecap="square" />',
+              '');
+      final second = VerovioEngraver.endingSegments(split)['x15w5cpq']!;
+      expect(second, hasLength(2));
+      final rest = second[1];
+      expect(rest.openLeft, isTrue);
+      expect(rest.closedRight, isFalse);
+      expect(rest.rect.height, lessThan(15));
+      expect(rest.rect.top, greaterThan(second[0].rect.bottom));
+    });
+
     test('a broken bracket does not stretch its system into the next', () {
       // Verovio boxes the whole broken bracket once, in the system it starts
       // in, at the continuation's position. Counted as that system's ink, it
