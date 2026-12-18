@@ -363,7 +363,9 @@ class VerovioEngraver {
   /// 5: volta brackets are recorded ([EngravedScore.endings]) and their ink cut.
   /// 6: each measure's staff top line ([EngravedScore.staffLines]).
   /// 7: side margins of [verovioSideMargin], down from Verovio's 50.
-  static const _diskFormat = 7;
+  /// 8: a volta bracket broken across systems is one ending per system
+  /// ([VerovioEngraver.endingSegments]), not one box over both.
+  static const _diskFormat = 8;
 
   /// [_keyFor], made stable across launches (`String.hashCode` is not
   /// guaranteed to be) and safe as a file name.
@@ -757,15 +759,31 @@ class VerovioEngraver {
     final harmAnchors = anchorsOf('harm');
     // Volta brackets: Verovio's box (exact — paths, not text) plus what to
     // redraw, read from the raw SVG before [stripEndings] cuts the ink.
+    // A bracket broken across systems (a section split inside an ending, or
+    // a long ending) is one ending group with a segment on each system; its
+    // hit box covers both, and drawn as one bracket it came out a system tall
+    // with a giant label. Those are taken segment by segment from the paths.
+    final segments = endingSegments(svg);
+    final seenEndings = <String>{};
     final endings = <EngravedEnding>[
       for (final h in hits)
-        if (h.type == 'ending')
-          EngravedEnding(
-            line: lineForY(h.bbox.bottom),
-            rect: h.bbox,
-            label: endingLabelOf(svg, h.id),
-            closedRight: endingClosedOf(svg, h.id),
-          ),
+        if (h.type == 'ending' && seenEndings.add(h.id))
+          if ((segments[h.id]?.length ?? 0) > 1)
+            for (final seg in segments[h.id]!)
+              EngravedEnding(
+                line: lineForY(seg.rect.bottom),
+                rect: seg.rect,
+                label: seg.label,
+                closedRight: seg.closedRight,
+                openLeft: seg.openLeft,
+              )
+          else
+            EngravedEnding(
+              line: lineForY(h.bbox.bottom),
+              rect: h.bbox,
+              label: endingLabelOf(svg, h.id),
+              closedRight: endingClosedOf(svg, h.id),
+            ),
     ];
 
     // The measuring boxes have served their purpose (above); out they go before
@@ -831,6 +849,88 @@ class VerovioEngraver {
       if (m.group(1) == m.group(2)) verticals++;
     }
     return verticals >= 2;
+  }
+
+  /// Every volta bracket's segments, keyed by its ending id, in viewBox
+  /// coordinates: one per system the bracket is drawn on.
+  ///
+  /// Verovio draws a bracket that runs over a system break as the ending
+  /// group (`<g id="X" class="ending …">`) on the first system and a
+  /// `<g class="ending id-X spanning">` on the next, each with its own
+  /// `voltaBracket`: a horizontal stroke, a vertical hook at each closed end
+  /// and the label ("2" on the first, "(2)" on the continuation). The first is
+  /// open on the right, the continuation on the left.
+  ///
+  /// Coordinates follow [systemInkBoxes]'s chain: the paths are in the
+  /// `definition-scale` viewBox under `page-margin`'s translate.
+  @visibleForTesting
+  static Map<String,
+          List<({Rect rect, String label, bool closedRight, bool openLeft})>>
+      endingSegments(String svg) {
+    final out = <String,
+        List<({Rect rect, String label, bool closedRight, bool openLeft})>>{};
+    final root = RegExp(r'<svg[^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"')
+        .firstMatch(svg);
+    final inner = RegExp(
+      r'class="definition-scale"[^>]*viewBox="0 0 ([\d.]+) ([\d.]+)"',
+    ).firstMatch(svg);
+    if (root == null || inner == null) return out;
+    final innerWidth = double.parse(inner.group(1)!);
+    if (innerWidth <= 0) return out;
+    final factor = double.parse(root.group(1)!) / innerWidth;
+    final translate = RegExp(
+      r'class="page-margin" transform="translate\(\s*(-?[\d.]+),\s*(-?[\d.]+)\s*\)"',
+    ).firstMatch(svg);
+    final dx = translate == null ? 0.0 : double.parse(translate.group(1)!);
+    final dy = translate == null ? 0.0 : double.parse(translate.group(2)!);
+
+    final opener = RegExp(
+        r'<g (?:id="([^"]+)" class="ending[ "]|class="ending id-([^\s"]+)[ "])');
+    final line = RegExp(
+        r'd="M(-?[\d.]+) (-?[\d.]+) L(-?[\d.]+) (-?[\d.]+)"');
+    final label = RegExp(r'<tspan[^>]*>([^<]+)</tspan>');
+    for (final m in opener.allMatches(svg)) {
+      final id = m.group(1) ?? m.group(2)!;
+      if (id.startsWith(_bboxIdPrefix)) continue;
+      // The group's own bracket: the first one after it, provided no other
+      // ending starts first (the ending group also wraps the bars under it).
+      final b = svg.indexOf('class="voltaBracket"', m.end);
+      if (b < 0) continue;
+      final between = opener
+          .allMatches(svg.substring(m.end, b))
+          .where((o) => !(o.group(1) ?? '').startsWith(_bboxIdPrefix));
+      if (between.isNotEmpty) continue;
+      final bOpen = svg.lastIndexOf('<g', b);
+      final bClose = _matchCloseG(svg, bOpen);
+      if (bClose < 0) continue;
+      final body = svg.substring(bOpen, bClose);
+      double? left, right, top, bottom;
+      final verticalXs = <double>[];
+      for (final p in line.allMatches(body)) {
+        final x1 = double.parse(p.group(1)!), y1 = double.parse(p.group(2)!);
+        final x2 = double.parse(p.group(3)!), y2 = double.parse(p.group(4)!);
+        if (y1 == y2) {
+          left = math.min(x1, x2);
+          right = math.max(x1, x2);
+          top = y1;
+        } else if (x1 == x2) {
+          verticalXs.add(x1);
+          bottom = math.max(bottom ?? y1, math.max(y1, y2));
+        }
+      }
+      if (left == null || right == null || top == null || bottom == null) {
+        continue;
+      }
+      double vx(double x) => (x + dx) * factor;
+      double vy(double y) => (y + dy) * factor;
+      (out[id] ??= []).add((
+        rect: Rect.fromLTRB(vx(left), vy(top), vx(right), vy(bottom)),
+        label: label.firstMatch(body)?.group(1)?.trim() ?? '',
+        closedRight: verticalXs.any((x) => (x - right!).abs() < 1),
+        openLeft: !verticalXs.any((x) => (x - left!).abs() < 1),
+      ));
+    }
+    return out;
   }
 
   /// The markup inside the `<g id="[id]">` group, balanced; null if absent.
@@ -1174,7 +1274,13 @@ class VerovioEngraver {
   }
 
   /// The box of a tie or slur — see the cross-system note in [systemInkBoxes].
-  static final _spannerBox = RegExp(r'class="(?:tie|slur) bounding-box');
+  /// A volta bracket broken across systems is the same story: one box, in
+  /// the system it starts in, at the continuation's position on the next
+  /// (Verovio 6.2, `test/fixtures/verovio_ending_split.svg`: system 0's
+  /// group, system 1's y). Counted, the bar split by a section break pushed
+  /// that system's bottom into the next, and the chords there overlapped it.
+  static final _spannerBox =
+      RegExp(r'class="(?:tie|slur|ending) bounding-box');
 
   /// A lyric syllable's baseline and font size: `<g class="syl">` … `<text y>`
   /// … `<tspan font-size>`, all inside the one group.
@@ -1903,18 +2009,22 @@ typedef AnnotationAnchor = ({int line, double x, double y});
 
 /// One volta bracket as Verovio engraved it: its box (viewBox coords, from
 /// the paths, so exact), the system [line] it sits over, the number it shows
-/// and whether it closes with a hook on the right.
+/// and whether it closes with a hook on the right. A bracket broken across
+/// systems is one of these per system; the continuation has no hook on the
+/// left ([openLeft]).
 class EngravedEnding {
   final int line;
   final Rect rect;
   final String label;
   final bool closedRight;
+  final bool openLeft;
 
   const EngravedEnding({
     required this.line,
     required this.rect,
     required this.label,
     required this.closedRight,
+    this.openLeft = false,
   });
 }
 
@@ -2026,7 +2136,13 @@ class EngravedScore {
         'harm': [for (final a in harmAnchors) [a.line, a.x, a.y]],
         'end': [
           for (final e in endings)
-            [e.line, ..._rectOut(e.rect), e.label, e.closedRight ? 1 : 0],
+            [
+              e.line,
+              ..._rectOut(e.rect),
+              e.label,
+              e.closedRight ? 1 : 0,
+              e.openLeft ? 1 : 0,
+            ],
         ],
         'staff': [for (final s in staffLines) [s.top, s.left, s.right]],
         'pw': pageWidthUnits,
@@ -2076,6 +2192,7 @@ class EngravedScore {
             rect: _rectIn(e as List<dynamic>, 1),
             label: e[5] as String,
             closedRight: e[6] == 1,
+            openLeft: e.length > 7 && e[7] == 1,
           ),
       ],
       staffLines: [

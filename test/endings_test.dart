@@ -316,6 +316,52 @@ void main() {
           'class="note"'.allMatches(before).length);
     });
 
+    test('a bracket broken across systems is one segment per system', () {
+      // Real Verovio 6.2.0 output (probe settings, svgBoundingBoxes on):
+      // |: 1 2 [1 3 :| [2 4 / 5 ] 6, the second ending running over the
+      // system break between bars 4 and 5.
+      final split =
+          File('test/fixtures/verovio_ending_split.svg').readAsStringSync();
+      final segs = VerovioEngraver.endingSegments(split);
+      final second = segs['x15w5cpq']!;
+      expect(second, hasLength(2));
+      final (first, rest) = (second[0], second[1]);
+      expect(first.label, '2');
+      expect(first.openLeft, isFalse);
+      expect(first.closedRight, isFalse, reason: 'it carries on');
+      expect(rest.label, '(2)');
+      expect(rest.openLeft, isTrue);
+      expect(rest.closedRight, isTrue);
+      // Each segment is a bracket's height, on its own system.
+      for (final s in second) {
+        expect(s.rect.height, lessThan(15));
+      }
+      expect(rest.rect.top, greaterThan(first.rect.bottom));
+      expect(first.rect.right, greaterThan(rest.rect.right));
+      // The first ending, on one system, stays one segment.
+      expect(segs['wd0p6uu'], hasLength(1));
+      expect(segs['wd0p6uu']!.single.closedRight, isTrue);
+    });
+
+    test('a broken bracket does not stretch its system into the next', () {
+      // Verovio boxes the whole broken bracket once, in the system it starts
+      // in, at the continuation's position. Counted as that system's ink, it
+      // put the system's bottom below the next one's top, the room above the
+      // next system's chords came out negative, and the chords overlapped.
+      final split =
+          File('test/fixtures/verovio_ending_split.svg').readAsStringSync();
+      final ink = VerovioEngraver.systemInkBoxes(split)!;
+      expect(ink, hasLength(2));
+      expect(ink[0].bottom, lessThan(ink[1].top));
+    });
+
+    test('unbroken brackets read as one segment each', () {
+      final segs = VerovioEngraver.endingSegments(svg);
+      expect(segs['bfctvg7'], hasLength(1));
+      expect(segs['c1qs7xee'], hasLength(1));
+      expect(segs['c1qs7xee']!.single.label, '2');
+    });
+
     test('endings survive the engrave disk cache', () {
       const score = EngravedScore(
         viewBox: Size(100, 100),
@@ -334,14 +380,22 @@ void main() {
               rect: Rect.fromLTRB(72, 416, 229, 430),
               label: '1',
               closedRight: true),
+          EngravedEnding(
+              line: 4,
+              rect: Rect.fromLTRB(0, 500, 120, 514),
+              label: '(2)',
+              closedRight: true,
+              openLeft: true),
         ],
       );
       final back = EngravedScore.fromJson(score.toJson());
-      expect(back.endings, hasLength(1));
-      expect(back.endings.single.line, 3);
-      expect(back.endings.single.rect, const Rect.fromLTRB(72, 416, 229, 430));
-      expect(back.endings.single.label, '1');
-      expect(back.endings.single.closedRight, isTrue);
+      expect(back.endings, hasLength(2));
+      expect(back.endings.last.openLeft, isTrue);
+      expect(back.endings.first.openLeft, isFalse);
+      expect(back.endings.first.line, 3);
+      expect(back.endings.first.rect, const Rect.fromLTRB(72, 416, 229, 430));
+      expect(back.endings.first.label, '1');
+      expect(back.endings.first.closedRight, isTrue);
     });
   });
 }

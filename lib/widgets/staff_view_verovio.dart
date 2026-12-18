@@ -1077,16 +1077,55 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
         'minLastJust=${solved.minLastJustification}',
       );
     }
-    final score = await _engraveAt(
+    Future<EngravedScore> engrave(int spacing, int marginReserve) => _engraveAt(
       req.widthPx,
       scale,
       spacingSystem: spacing,
-      pageMarginTopReserve: _reservePageMarginUnits,
+      pageMarginTopReserve: marginReserve,
       breaks: 'encoded',
       musicXmlOverride: solved.xml,
       minLastJustification: solved.minLastJustification,
     );
+    var score = await engrave(spacing, _reservePageMarginUnits);
     if (!mounted || seq != _engraveSeq) return;
+
+    // The reserve was priced on the probe, whose lines Verovio broke by
+    // itself. Sections break elsewhere, so a line of low notes can land over
+    // a line whose rows sit high (a B part up the neck under an A part's low
+    // strings), with less room between them than any pair the probe had.
+    // Measure the real lines and, if one is short, engrave once more with
+    // the shortfall added. Before anything is shown, so nothing swaps.
+    // Only for a real shortfall: within half a space the rows shrink to fit
+    // unseen, and a second engrave on every open isn't worth that.
+    final room = _reservesAnnotationRoom ? annotationRoomOf(score) : null;
+    final want = room == null
+        ? 0.0
+        : annotationWantSpaces(score, scale, withNameRow: widget.withNameRow);
+    if (room != null &&
+        (room.inter < want - 0.5 || room.first < want - 0.5)) {
+      final extra = annotationReserveFor(
+        interSystemRoomSpaces: room.inter,
+        firstSystemRoomSpaces: room.first,
+        wantSpaces: want,
+      );
+      final spacing2 = (spacing + extra.spacingUnits).clamp(
+        0,
+        verovioSpacingSystemMax,
+      );
+      final margin2 = (_reservePageMarginUnits + extra.pageMarginTopUnits)
+          .clamp(0, verovioPageMarginTopMax - verovioPageMarginTopDefault);
+      if (spacing2 != spacing || margin2 != _reservePageMarginUnits) {
+        if (VerovioEngraver.debugLogging) {
+          debugPrint(
+            '[sections] short of room: inter=${room.inter.toStringAsFixed(2)}sp '
+            'first=${room.first.toStringAsFixed(2)}sp, re-engraving at '
+            '+${extra.spacingUnits}u/+${extra.pageMarginTopUnits}m',
+          );
+        }
+        score = await engrave(spacing2, margin2);
+        if (!mounted || seq != _engraveSeq) return;
+      }
+    }
     _publish(score, req);
     if (widget.zoomable) {
       ref.read(effectiveLinesPerSectionProvider.notifier).state =
@@ -3286,6 +3325,11 @@ class _EndingPainter extends CustomPainter {
       ..strokeCap = StrokeCap.square
       ..style = PaintingStyle.stroke;
     for (final e in score.endings) {
+      // A bracket's continuation on the next system ("(2)") is left out:
+      // Verovio reserves no height for it there, so lifted over the rows it
+      // landed among the previous system's low notes, and the first
+      // segment's open right end already says the ending carries on.
+      if (e.openLeft) continue;
       final r = Rect.fromLTRB(e.rect.left * scale, e.rect.top * scale,
           e.rect.right * scale, e.rect.bottom * scale);
       final rowTop = annotationTopOn(score, e.line, scale, size.width,
