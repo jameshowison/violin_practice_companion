@@ -382,6 +382,16 @@ The native Verovio + jovial_svg renderer is the only renderer (see
     on de-Googled and Huawei phones. Calling it a System Library is
     arguable, not settled. Replace it on Android with the camera,
     photo-picker and cropper path that already exists.
+    **Assessed 2026-12-15, not merged:** branch `doc-scanner-design`
+    (pushed) holds `docs/document-scanner-plan.md` and the spike's
+    scripts (`tool/scan_quality/`). It recommends our own Dart capture
+    screen on the `camera` plugin, with focus and exposure locked, the
+    torch and a post-capture quality check. Page-edge detection matters
+    less than expected: homr read real photos unchanged up to Gaussian
+    sigma 4 and 15% keystone, but failed on shake of 13 px or more and on
+    underexposure. Use it in the F-Droid build first, and on Play once it
+    beats the system camera on PaperT and dev-android-low. Keep VisionKit
+    on iOS.
   - Once both are gone, F-Droid's rules (which reject any proprietary
     dependency) are met too.
   - ML Kit also tries to send usage logs to Firebase. The document scanner
