@@ -481,6 +481,53 @@ cello recording has checked any of it.
 - **Sound:** the soundfont's cello (GM 43).
 - **The picker:** it joins the Strings row (`familyOf`).
 
+### 7.6 Ukulele (explored 2026-12-17; not started)
+
+Next fretted instrument after the mandolin, as `family/approach.md` §2.2
+proposes: melody plus chords fits today's model, unlike guitar.
+
+**Why it is not the mandolin again.** The mandolin was nearly free because
+it is tuned exactly like the violin (G3 D4 A4 E5). It takes the violin's
+range, takes its string from the violin fingering
+(`GdaeTuning.resolve(fingerString: …)`), and shares one hard-coded tuning:
+`GdaeTuning`, `ChordVoicer.gdae`, `ChordShapeLibrary`. The ukulele (G4 C4
+E4 A4) shares none of that, and it is **re-entrant**: the high g string
+means its strings don't rise in pitch order.
+
+| Area | Mandolin today | Ukulele needs |
+|---|---|---|
+| String for a note | The violin fingering's string | Its own rule. G4 is the open g or fret 3 on E; "highest string that keeps frets low" has no sensible order on a re-entrant tuning |
+| Range | The violin's, G3–B5 | About C4–C5 in the first frets. Violin tunes go to G3, so move notes below C4 up an octave (the wind path's `InstrumentView` octave search). Low-G (G3) as a setting would avoid it |
+| Chord shapes | 10 GDAE shapes | A library per tuning (C 0003, G 0232, F 2010, Am 2000, …). `ChordVoicer` already takes `openMidi`, but `_score`'s "lowest note is the root" bonus uses string 0, the high g on a ukulele: score by lowest pitch instead |
+| Chord diagram | 4 rows, horizontal | 4 rows still fits. Ukulele charts are usually vertical, nut on top: a design choice, mock first |
+| Tab view | 4 lines, GDAE string numbers | Same 4 lines; string numbering from the tuning |
+| Tuner | Headstock, course unison check | No courses. `InstrumentTuning.detectionRange` takes `strings.first`/`last`. Lowest first: G4/1.5 = 261 Hz, so a flat C4 falls out. Sort by pitch. Needs a ukulele headstock; the unison check stays gated on the mandolin (`_mandolin` in `tuner_screen.dart`) |
+| Extras | Chord-melody panel, two-string chops | Chord-melody panel fits (campanella); chops are mandolin technique, leave off |
+| Sound | GS bank 16 program 25 | GM 24 (nylon guitar), or a GS ukulele variation if GeneralUser has one (unchecked); re-run `scripts/subset_soundfont.py` |
+| Alignment | The violin's profile | A plucked nylon string decays fast: shorter `ringSeconds`. No recording to tune it on, as for the mandolin |
+
+**The work, in order:**
+1. Replace `GdaeTuning` with a fretted tuning built from
+   `InstrumentProfile.openMidi`, re-entrant aware. Its callers are four:
+   `fingering_annotation_builder`, `tab_score_generator`,
+   `chord_melody_providers`, and `ChordVoicer.gdae` (also used in
+   `chord_melody`, `two_string_chop`, `providers`). This is the "N-string
+   tuning" gap in `family/approach.md` and is groundwork for guitar and
+   banjo too. The mandolin must come out unchanged: its tests are the check.
+2. `InstrumentProfile.ukulele`, `InstrumentSet.ukulele` in the Strumming
+   row (`familyOf`), `InstrumentFeatures` with `tabView`, `chords`,
+   `chordMelody`; `InstrumentTuning.ukulele` (equal temperament) in
+   `pitch_tuner`.
+3. Chord-shape library per tuning; fix the voicer's bass-note scoring.
+4. Tuner: pitch-sorted detection range, ukulele headstock.
+5. The octave move below C4; decide on low-G.
+6. Sound and soundfont re-cut; start it in `experimentalInstruments`.
+
+**Decisions owed before building:** the string-choice rule on a
+re-entrant tuning; low-G as a setting or not; vertical or horizontal chord
+diagrams (mock the diagram and headstock in an artifact first). Then build
+in a worktree.
+
 
 ---
 

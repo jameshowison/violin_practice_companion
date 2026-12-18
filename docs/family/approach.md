@@ -278,7 +278,8 @@ needs no second app.
 - **Fiddle:** already planned (`instrument-setting-plan.md`, "Next"): violin
   plus chords, no frets. Close to free.
 - **Stamps:** "mute", strum direction, "let ring".
-- **First: ukulele.** Then guitar after the parts and voices work.
+- **First: ukulele.** Then guitar after the parts and voices work. What it
+  takes, and how it differs from the mandolin: `../plan.md` §7.6.
 
 ### 2.3 Woodwinds: recorder, flute, clarinet, saxophone, oboe, bassoon
 
