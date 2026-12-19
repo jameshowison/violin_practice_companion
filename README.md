@@ -2,7 +2,7 @@
 
 **Website (with Apple, Play, and F-Droid links): [stringlings.app](https://stringlings.app)**
 
-A free, open-source practice companion for children learning violin — built for
+An open-source practice companion for children learning violin — built for
 the non-music-reading parent trying to help a frustrated six-year-old.
 
 Useful for families following any structured violin method that uses a fixed
@@ -92,6 +92,51 @@ own notation independently.
 
 *This project is not affiliated with or endorsed by any violin method, its
 publishers or its organisations.*
+
+## Why it costs $1.99 in the stores
+
+Open-source projects that publish to app stores usually pay for themselves in
+one of a few ways, and most mix two or three:
+
+- **Free everywhere**, funded by donations (GitHub Sponsors, Open Collective,
+  Ko-fi, Patreon), sometimes with a tip jar in the app.
+- **Paid in the store, free from source**, as Krita and the Conversations
+  XMPP client do: store buyers pay for convenience and updates.
+- **Freemium**: a free download with a limited tier and a one-time in-app
+  unlock, which doubles as a trial.
+- **Charging for server costs**: metered credits, or bring your own API key,
+  for features that cost the developer money per use.
+- **Outside funding**: grants, school or classroom licences, or a web app
+  that skips the stores entirely.
+
+Each trades reach, revenue, and how much payment machinery the project is
+willing to maintain.
+
+Stringlings is **paid in the store, free from source**. It costs $1.99 on the
+App Store and Google Play, and is always free to anyone who builds it from
+this repository, and on F-Droid once it's there. Everything runs on the
+device, so the only running costs are developer registrations and the domain
+name. A small one-time price covers those, with no subscription or server bill
+to justify.
+
+**No in-app purchases.** They would add payment code to an otherwise fully
+open codebase, need separate store and F-Droid builds, and need the billing
+library upgraded every year or so. They also put an "In-App Purchases" label
+on the listing that some parents distrust, and fit poorly with schools' volume
+purchasing. A paid app keeps every build the same and every update free.
+
+**Instead of a free trial, refunds.**
+
+- **Google Play:** within two hours of buying, the app's page in the Play
+  Store has a Refund button; within 48 hours, request one from your Play order
+  history.
+- **App Store:** Apple handles every refund. Request one at
+  [reportaproblem.apple.com](https://reportaproblem.apple.com); Apple makes
+  the decision.
+- **To try before buying**, build it from source, or use the F-Droid version
+  once it's available. Pieces travel in an open file format (`.stringlings`,
+  see [Sharing a piece](#sharing-a-piece-airdrop-and-friends)), so anyone can
+  make and hand out collections of tunes however they like.
 
 ## Building
 
