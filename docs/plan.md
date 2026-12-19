@@ -2031,16 +2031,8 @@ its own chore, so point only the more technical parents there.
 
 ## 16. Open bugs (2026-12-16)
 
-- **First alignment after a cold start can fail: "Call init() before
-  generate()".** Seen on `dev-iphone-se` (debug), picking a recording in
-  the tray a few seconds after launch: `MediaPlaybackService: alignment
-  failed for …` with `MidiGenerator.generate`'s `_initialized` assertion.
-  Realign on the Align recording screen then worked. Likely cause: the
-  `load()` path reaches `_runAlignment` (`media_playback_service.dart`,
-  ~line 568) without `await generator.init()`, which
-  `recomputeAlignment` does; it gets away with it once something else has
-  initialised the generator. In a release build the assertion is gone, so
-  check what `generate` does there uninitialised (a wrong alignment rather
-  than a failure would be worse). Fix: `await generator.init()` before
-  `_runAlignment` in `load()`, with a test that loads a medium on a fresh
-  service.
+None open. The cold-start "Call init() before generate()" alignment failure
+was fixed on 2026-12-18: `_runAlignment` now initialises the generator
+itself, so `load()` is covered (`test/media_alignment_cold_start_test.dart`).
+A release build never failed this way: an uninitialised generator's 480
+ticks a beat equal `midi_patch.json`'s, so its alignment was the same.

@@ -557,6 +557,12 @@ class MediaPlaybackService extends PlaybackServiceBase {
   @visibleForTesting
   double? get debugClipEndAudioSec => _clipEndAudioSec;
 
+  /// [load]'s own alignment step, without the player, for a test.
+  @visibleForTesting
+  Future<MediaAlignment?> debugAlignmentFor(
+          ParsedPiece piece, PieceMedia media) =>
+      _alignmentFor(piece, media);
+
   /// Cached alignment, or a fresh one, or null when this medium cannot be
   /// aligned at all.
   Future<MediaAlignment?> _alignmentFor(
@@ -645,6 +651,11 @@ class MediaPlaybackService extends PlaybackServiceBase {
     // can't be aligned at all" answer is produced.
     final analysis = media.analysis!;
     try {
+      // Here, not in each caller: the first alignment after a cold start
+      // came from [load] before anything had initialised the generator, and
+      // its generate() refused (docs/plan.md §16, fixed 2026-12-18). Once
+      // done, init() returns at once.
+      await generator.init();
       Uint8List? wavBytes;
       PcmAudio? pcm;
       if (analysis.isWav) {
@@ -697,7 +708,6 @@ class MediaPlaybackService extends PlaybackServiceBase {
       ParsedPiece piece, PieceMedia media) async {
     // Timed from another recording: nothing of its own to align.
     if (media.analysis == null || media.timingFrom != null) return null;
-    await generator.init();
     final result = await _runAlignment(piece, media);
     if (result == null || result.anchors.length < 2) return null;
     final alignment = MediaAlignment(
