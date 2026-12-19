@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:archive/archive_io.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,8 @@ import 'package:violin_practice_companion/services/piece_share_bundle.dart';
 import 'package:violin_practice_companion/services/instrument_layer_store.dart';
 import 'package:violin_practice_companion/services/piece_share_io.dart';
 import 'package:violin_practice_companion/services/piece_storage_io.dart';
+import 'package:violin_practice_companion/services/omr_service_base.dart';
+import 'package:violin_practice_companion/services/scan_source_store_io.dart';
 
 /// A teacher demo as the recorder wrote it before b13b197: separate audio and
 /// video. (New demos are one video with sound, like [importedMp4]; these old
@@ -151,6 +154,50 @@ void main() {
               }),
           throwsFormatException);
     });
+
+    test('an older bundle has no original pages', () {
+      final m = PieceShareManifest.fromJson(manifest());
+      expect(m.originalPages, isEmpty);
+      expect(m.originalSource, isNull);
+      expect(m.toJson().containsKey('originalPages'), isFalse);
+    });
+
+    test('original pages: only scan_sources/page_<n>_original, in page order',
+        () {
+      final m = PieceShareManifest.fromJson({
+        ...manifest(),
+        'originalPages': [
+          'scan_sources/page_10_original.jpg',
+          'scan_sources/page_2_original.png',
+          'scan_sources/../page_3_original.jpg',
+          'scan_sources/page_4_crop.jpg',
+          'media/x/page_5_original.jpg',
+          7,
+          'scan_sources/page_1_original.jpg',
+        ],
+        'originalSource': 'camera',
+      });
+      expect(m.originalPages, [
+        'scan_sources/page_1_original.jpg',
+        'scan_sources/page_2_original.png',
+        'scan_sources/page_10_original.jpg',
+      ]);
+      expect(m.originalSource, 'camera');
+    });
+  });
+
+  test('planOriginalPagesExport renumbers 1..N in the order given', () {
+    expect(
+        planOriginalPagesExport([
+          '/d/scan_sources/t/page_2_original.jpg',
+          '/d/scan_sources/t/page_5_original.png',
+        ]),
+        {
+          'scan_sources/page_1_original.jpg':
+              '/d/scan_sources/t/page_2_original.jpg',
+          'scan_sources/page_2_original.png':
+              '/d/scan_sources/t/page_5_original.png',
+        });
   });
 
   group('planShareImport', () {
@@ -416,6 +463,110 @@ void main() {
       );
       final result = await importOnReceiver(path);
       expect(result!.pieceId, 'future_tune_1700000000000');
+    });
+
+    // ── original pages (plan.md §0.2) ──
+
+    /// A JPEG-looking page whose last byte tells the pages apart.
+    Uint8List page(int n) =>
+        Uint8List.fromList([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, n]);
+
+    Future<void> scanPagesOnSender(int count) =>
+        ScanSourceStore(root: sender).save(
+            'tune_1',
+            [
+              for (var n = 1; n <= count; n++)
+                ScanSourcePage(original: page(n), cropped: page(100 + n)),
+            ],
+            source: OmrImageSource.photoLibrary);
+
+    Future<String> exportPages({required bool include}) =>
+        PieceShareIo(docs: sender, temp: temp).export(
+          pieceId: 'tune_1',
+          title: 'Lightly Row (scan)',
+          bundled: false,
+          musicXml: xml,
+          sections: const [],
+          choices: const [],
+          includeOriginalPages: include,
+        );
+
+    List<String> zipEntries(String path) => [
+          for (final f in ZipDecoder()
+              .decodeBytes(File(path).readAsBytesSync())
+              .files)
+            f.name,
+        ];
+
+    test('original pages stay home unless asked for', () async {
+      await scanPagesOnSender(2);
+      final path = await exportPages(include: false);
+      expect(zipEntries(path).where((e) => e.startsWith('scan_sources/')),
+          isEmpty);
+      expect(await PieceShareIo(docs: sender, temp: temp)
+          .estimateBytes(const []), 0);
+      await importOnReceiver(path);
+      expect(await ScanSourceStore(root: receiver).originalCount('tune_1'), 0);
+    });
+
+    test('included original pages arrive in order, with their label, no crops',
+        () async {
+      await scanPagesOnSender(3);
+      expect(
+          await PieceShareIo(docs: sender, temp: temp)
+              .estimateBytes(const [], originalPagesOf: 'tune_1'),
+          3 * 8);
+      final path = await exportPages(include: true);
+      expect(zipEntries(path).where((e) => e.startsWith('scan_sources/')),
+          unorderedEquals([
+            'scan_sources/page_1_original.jpg',
+            'scan_sources/page_2_original.jpg',
+            'scan_sources/page_3_original.jpg',
+          ]));
+
+      final result = await importOnReceiver(path);
+      final store = ScanSourceStore(root: receiver);
+      expect(await store.originals(result!.pieceId),
+          [page(1), page(2), page(3)]);
+      expect(await store.source(result.pieceId), OmrImageSource.photoLibrary);
+      expect(
+          Directory('${receiver.path}/scan_sources/tune_1')
+              .listSync()
+              .map((e) => e.uri.pathSegments.last)
+              .where((n) => n.contains('crop')),
+          isEmpty);
+    });
+
+    test('original pages land under the id the piece arrives as', () async {
+      await scanPagesOnSender(1);
+      final path = await exportPages(include: true);
+      final storage = PieceStorage(root: receiver);
+      await storage.saveScannedPieceAs('tune_1', 'Mine',
+          File('assets/library/happy_farmer/score.musicxml').readAsStringSync());
+      final both = await importOnReceiver(path,
+          pieces: await storage.loadScannedPieces(),
+          onConflict: ShareConflictChoice.keepBoth);
+      final store = ScanSourceStore(root: receiver);
+      expect(both!.pieceId, isNot('tune_1'));
+      expect(await store.originals(both.pieceId), [page(1)]);
+      expect(await store.originalCount('tune_1'), 0);
+    });
+
+    test('original pages never overwrite the receiver\'s own', () async {
+      await scanPagesOnSender(2);
+      final path = await exportPages(include: true);
+      final storage = PieceStorage(root: receiver);
+      await storage.saveScannedPieceAs('tune_1', 'Mine',
+          File('assets/library/happy_farmer/score.musicxml').readAsStringSync());
+      final mine = ScanSourceStore(root: receiver);
+      await mine.save('tune_1', [ScanSourcePage(original: page(9), cropped: page(9))],
+          source: OmrImageSource.camera);
+      final result = await importOnReceiver(path,
+          pieces: await storage.loadScannedPieces(),
+          onConflict: ShareConflictChoice.replace);
+      expect(result!.score, ShareScoreAction.replace);
+      expect(await mine.originals('tune_1'), [page(9)]);
+      expect(await mine.source('tune_1'), OmrImageSource.camera);
     });
 
     test('a file that is not a share is refused, and leaves nothing behind',

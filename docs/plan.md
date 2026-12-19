@@ -96,18 +96,6 @@ The timeline already knows: `MidiData.passOfSlot` / `writtenIndexOfSlot`
 say which written bar each performed slot is. Noticed playing Billy in
 the Lowground's backing track, three passes.
 
-### 0.2 Optionally send the original page in a share (noted 2026-12-18)
-
-A `.stringlings` bundle carries the score, the recordings and the
-sections, but not the photos a scan was read from (`scan_sources/`,
-`ScanSourceStore`), so a received piece has no "Original page" to check
-the score against. Offer it as a choice when sharing, as a video is now
-(`ShareMediaChoice.includeVideo`): "Include the original page". Off by
-default, since the page may be someone else's printed edition, and it
-adds a JPEG a page. On import, write it back through `ScanSourceStore`
-so the menu item appears. Noticed checking a chord on a piece received
-as a bundle, against the teacher's own PDF.
-
 ### 0.3 Play a backing track through on Android (decoder fixed 2026-12-18)
 
 The decoder no longer runs out of memory on long recordings: it mixes

@@ -17,6 +17,7 @@ import 'piece_share_bundle.dart';
 import 'score_undo.dart';
 import 'piece_storage_base.dart';
 import 'piece_storage_io.dart';
+import 'scan_source_store_io.dart';
 
 /// Sharing a piece needs files on disk on both ends.
 const bool pieceShareSupported = true;
@@ -50,12 +51,20 @@ class PieceShareIo {
 
   /// Bytes the chosen media will add to the share, counting a file shared by
   /// two refs once. Missing files count 0 (and are left out of the share).
-  Future<int> estimateBytes(List<ShareMediaChoice> choices) async {
+  /// With [originalPagesOf], the original pages of that piece count too.
+  Future<int> estimateBytes(List<ShareMediaChoice> choices,
+      {String? originalPagesOf}) async {
     final docs = await _docsDir();
     var total = 0;
     for (final rel in planShareExport(choices).files.values.toSet()) {
       final f = File('${docs.path}/$rel');
       if (await f.exists()) total += await f.length();
+    }
+    if (originalPagesOf != null) {
+      for (final path
+          in await ScanSourceStore(root: docs).originalPaths(originalPagesOf)) {
+        total += await File(path).length();
+      }
     }
     return total;
   }
@@ -69,10 +78,16 @@ class PieceShareIo {
     required String musicXml,
     required List<Section> sections,
     required List<ShareMediaChoice> choices,
+    bool includeOriginalPages = false,
   }) async {
     final docs = await _docsDir();
     final prefs = await SharedPreferences.getInstance();
     final plan = planShareExport(choices);
+    final scanSources = ScanSourceStore(root: docs);
+    // Bundle path → the sender's file, in page order.
+    final pages = includeOriginalPages
+        ? planOriginalPagesExport(await scanSources.originalPaths(pieceId))
+        : const <String, String>{};
 
     // A file that has gone missing would leave a row pointing at nothing on
     // the receiver; leave that row out instead.
@@ -101,6 +116,9 @@ class PieceShareIo {
         for (final name in kSharedDisplayPrefs)
           name: ?prefs.getString('display.$name.$pieceId'),
       },
+      originalPages: pages.keys.toList(),
+      originalSource:
+          pages.isEmpty ? null : (await scanSources.source(pieceId))?.name,
     );
 
     final outDir = Directory(
@@ -141,10 +159,14 @@ class PieceShareIo {
         if (!kept.contains(bundlePath)) continue;
         await encoder.addFile(File('${docs.path}/$rel'), bundlePath);
       }
+      for (final MapEntry(key: bundlePath, value: path) in pages.entries) {
+        await encoder.addFile(File(path), bundlePath);
+      }
     } finally {
       await encoder.close();
     }
-    debugPrint('[share] wrote $outPath (${media.length} media)');
+    debugPrint('[share] wrote $outPath (${media.length} media, '
+        '${pages.length} original pages)');
     return outPath;
   }
 
@@ -373,9 +395,29 @@ class PieceShareIo {
       final prefKey = 'display.$key.$pieceId';
       if (!prefs.containsKey(prefKey)) await prefs.setString(prefKey, value);
     }
+    // The original pages, under the piece's final id — but never over pages
+    // this device already keeps for it: they are its own scan, and undoing a
+    // replaced score puts back only the music.
+    var pagesAdded = 0;
+    if (m.originalPages.isNotEmpty) {
+      final scanSources = ScanSourceStore(root: docs);
+      if (await scanSources.originalCount(pieceId) == 0) {
+        final bytes = <Uint8List>[
+          for (final p in m.originalPages)
+            if (await File('${share._dir.path}/$p').exists())
+              await File('${share._dir.path}/$p').readAsBytes(),
+        ];
+        if (bytes.isNotEmpty) {
+          await scanSources.saveOriginals(pieceId, bytes,
+              source: m.originalSource);
+          pagesAdded = bytes.length;
+        }
+      }
+    }
     debugPrint('[share] imported "${m.title}" as $pieceId: '
         '${action.name}, ${plan.media.length} added, '
-        '${plan.alreadyPresent} already here');
+        '${plan.alreadyPresent} already here, '
+        '$pagesAdded of ${m.originalPages.length} original pages');
     return ShareImportResult(
       pieceId: pieceId,
       title: m.title,

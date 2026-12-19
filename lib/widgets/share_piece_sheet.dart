@@ -39,6 +39,12 @@ class _SharePieceSheetState extends ConsumerState<_SharePieceSheet> {
   /// Media id → shared? and → include its video?
   final Map<String, bool> _include = {};
   final Map<String, bool> _video = {};
+
+  /// How many original pages the scan kept (0 for a piece that wasn't
+  /// scanned), and whether to send them. Off by default: the page may be
+  /// someone else's printed edition.
+  int _pages = 0;
+  bool _includePages = false;
   int? _bytes;
   bool _busy = false;
   String? _error;
@@ -55,9 +61,12 @@ class _SharePieceSheetState extends ConsumerState<_SharePieceSheet> {
       for (final m in all)
         if (m.isRemovable && m.audio != null) m,
     ];
+    final pages =
+        await ref.read(scanSourceStoreProvider).originalCount(widget.piece.id);
     if (!mounted) return;
     setState(() {
       _media = media;
+      _pages = pages;
       for (final m in media) {
         _include[m.id] = true;
         _video[m.id] = true;
@@ -73,7 +82,8 @@ class _SharePieceSheetState extends ConsumerState<_SharePieceSheet> {
       ];
 
   Future<void> _estimate() async {
-    final bytes = await _io.estimateBytes(_choices);
+    final bytes = await _io.estimateBytes(_choices,
+        originalPagesOf: _includePages ? widget.piece.id : null);
     if (mounted) setState(() => _bytes = bytes);
   }
 
@@ -100,6 +110,7 @@ class _SharePieceSheetState extends ConsumerState<_SharePieceSheet> {
         musicXml: await repo.loadMusicXml(piece),
         sections: piece.sections,
         choices: _choices,
+        includeOriginalPages: _includePages && _pages > 0,
       );
       // iPad shows the share sheet as a popover, which needs an anchor.
       final box =
@@ -151,10 +162,12 @@ class _SharePieceSheetState extends ConsumerState<_SharePieceSheet> {
                 child: Center(child: CircularProgressIndicator.adaptive()),
               )
             else if (media.isEmpty)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 8),
-                child: Text('This piece has no recordings yet, so just the '
-                    'music will be shared.'),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text(_pages > 0
+                    ? 'This piece has no recordings yet.'
+                    : 'This piece has no recordings yet, so just the '
+                        'music will be shared.'),
               )
             else
               Flexible(
@@ -196,6 +209,25 @@ class _SharePieceSheetState extends ConsumerState<_SharePieceSheet> {
                     ],
                   ],
                 ),
+              ),
+            if (media != null && _pages > 0)
+              CheckboxListTile(
+                key: const ValueKey('share_original_pages'),
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: Text(_pages == 1
+                    ? 'Include the original page'
+                    : 'Include the original pages ($_pages)'),
+                subtitle: const Text('The photo the music was scanned from. '
+                    'Leave it off if it’s from a printed book.'),
+                value: _includePages,
+                onChanged: _busy
+                    ? null
+                    : (v) {
+                        setState(() => _includePages = v ?? false);
+                        _estimate();
+                      },
               ),
             if (_error != null) ...[
               const SizedBox(height: 8),

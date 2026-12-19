@@ -138,6 +138,8 @@ class _IncomingShareHandlerState extends ConsumerState<IncomingShareHandler> {
       ref.invalidate(piecesProvider);
       ref.invalidate(pieceMediaProvider(result.pieceId));
       ref.invalidate(recordedPiecesProvider);
+      ref.invalidate(scanOriginalCountProvider(result.pieceId));
+      ref.invalidate(scanOriginalLabelProvider(result.pieceId));
       final piece = (await ref.read(piecesProvider.future))
           .where((p) => p.id == result.pieceId)
           .firstOrNull;

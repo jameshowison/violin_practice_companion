@@ -78,6 +78,24 @@ class ScanSourceStore {
     }
   }
 
+  /// Original pages only, no crops: what a shared piece brings when its
+  /// sender included the page (`piece_share_bundle.dart`). Numbered 1..N in
+  /// the order given. [source] is an [OmrImageSource] name; one this build
+  /// doesn't know is left out.
+  Future<void> saveOriginals(String pieceId, List<Uint8List> pages,
+      {String? source}) async {
+    final dir = await _dir(pieceId);
+    await dir.create(recursive: true);
+    for (var i = 0; i < pages.length; i++) {
+      await _write(dir, 'page_${i + 1}_original', pages[i]);
+    }
+    final known =
+        OmrImageSource.values.where((s) => s.name == source).firstOrNull;
+    if (known != null) {
+      await File('${dir.path}/$_sourceFile').writeAsString(known.name);
+    }
+  }
+
   /// Re-encodes every page of [pieceId] that isn't already JPEG. A page that
   /// can't be decoded here (HEIC), or that JPEG would make bigger, is left.
   Future<void> compress(String pieceId) async {

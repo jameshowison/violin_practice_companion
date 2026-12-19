@@ -12,6 +12,9 @@
 /// instrument_layers/<instrumentId>.json  {"stringChoices": {...}}, each
 ///                        instrument layer the piece has (`InstrumentLayerStore`)
 /// media/<mediaId>/<file> each shared recording's files
+/// scan_sources/page_<n>_original.<ext>  the page photos the score was
+///                        scanned from, n = 1..N in page order — only when
+///                        the sender ticked "Include the original page"
 /// ```
 ///
 /// Media paths are BUNDLE-relative here (`media/<mediaId>/<file>`), not the
@@ -37,6 +40,7 @@ const String kShareManifestName = 'bundle.json';
 const String kShareScoreName = 'score.musicxml';
 const String kShareSectionsName = 'sections.json';
 const String kShareLayersDir = 'instrument_layers';
+const String kShareScanSourcesDir = 'scan_sources';
 
 /// The `display.<name>.<pieceId>` settings that travel with a piece — the same
 /// ones the dev library carries (`devLibrarySyncedDisplay`): how its frets
@@ -52,6 +56,8 @@ class PieceShareManifest {
     required this.media,
     this.alignments = const {},
     this.display = const {},
+    this.originalPages = const [],
+    this.originalSource,
     this.format = kShareBundleFormat,
   });
 
@@ -79,6 +85,17 @@ class PieceShareManifest {
   /// Display-pref name ([kSharedDisplayPrefs]) → stored value.
   final Map<String, String> display;
 
+  /// The scan's original pages, as bundle paths
+  /// (`scan_sources/page_<n>_original.<ext>`), in page order. Empty unless
+  /// the sender chose to include them. An older reader ignores the key and
+  /// the files, so this needed no format bump.
+  final List<String> originalPages;
+
+  /// Where those pages came from: an `OmrImageSource` name, as the sender's
+  /// `scan_sources/<id>/source.txt` has it, so the receiver's menu says
+  /// "Original photo" where the sender's does. Null when not recorded.
+  final String? originalSource;
+
   Map<String, Object?> toJson() => {
         'format': format,
         'piece': {
@@ -90,6 +107,9 @@ class PieceShareManifest {
         'media': [for (final m in media) m.toJson()],
         'alignments': alignments,
         'display': display,
+        if (originalPages.isNotEmpty) 'originalPages': originalPages,
+        if (originalPages.isNotEmpty && originalSource != null)
+          'originalSource': originalSource,
       };
 
   /// Throws [FormatException] for anything that isn't a bundle this build can
@@ -140,8 +160,29 @@ class PieceShareManifest {
             in ((json['display'] as Map?) ?? const {}).entries)
           if (kSharedDisplayPrefs.contains(key) && value is String) key: value,
       },
+      originalPages: _originalPagesFrom(json['originalPages']),
+      originalSource: json['originalSource'] is String &&
+              isSafeId(json['originalSource'] as String)
+          ? json['originalSource'] as String
+          : null,
     );
   }
+
+  /// Only paths of exactly the shape [shareOriginalPagePath] writes, in page
+  /// order whatever order they were listed in.
+  static List<String> _originalPagesFrom(Object? raw) {
+    if (raw is! List) return const [];
+    final byPage = <int, String>{};
+    for (final p in raw) {
+      if (p is! String) continue;
+      final m = _originalPagePath.firstMatch(p);
+      if (m != null) byPage[int.parse(m.group(1)!)] = p;
+    }
+    return [for (final n in byPage.keys.toList()..sort()) byPage[n]!];
+  }
+
+  static final _originalPagePath =
+      RegExp(r'^scan_sources/page_(\d{1,4})_original\.[A-Za-z0-9]{1,5}$');
 
   /// A file path inside the bundle that belongs to medium [mediaId]:
   /// exactly `media/<mediaId>/<name>`, no traversal.
@@ -176,6 +217,23 @@ class ShareMediaChoice {
   final PieceMedia media;
   final bool includeVideo;
 }
+
+/// The bundle path of original page [page] (1-based), keeping the
+/// extension of the sender's file [fileName].
+String shareOriginalPagePath(int page, String fileName) {
+  final dot = fileName.lastIndexOf('.');
+  var ext = dot < 0 ? '' : fileName.substring(dot + 1);
+  if (!RegExp(r'^[A-Za-z0-9]{1,5}$').hasMatch(ext)) ext = 'bin';
+  return '$kShareScanSourcesDir/page_${page}_original.$ext';
+}
+
+/// Bundle path → sender's file, for the original pages at [paths] (in page
+/// order, as `ScanSourceStore.originalPaths` gives them). Renumbered 1..N,
+/// so a gap in the sender's numbering doesn't travel.
+Map<String, String> planOriginalPagesExport(List<String> paths) => {
+      for (var i = 0; i < paths.length; i++)
+        shareOriginalPagePath(i + 1, paths[i].split('/').last): paths[i],
+    };
 
 /// What to put in the zip: the shared rows (bundle paths) and, for each
 /// bundle path, the sender's Documents-relative file to copy there.

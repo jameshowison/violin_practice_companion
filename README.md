@@ -533,6 +533,17 @@ it and opens the piece.
 - Format and merge rules: `lib/services/piece_share_bundle.dart` (a zip:
   `bundle.json`, `score.musicxml`, `sections.json`, `media/<mediaId>/…`).
   Alignments travel, so a shared recording plays highlighted without realigning.
+- **The original page** (a scanned piece's page photos, `scan_sources/`) goes
+  only if the sender ticks "Include the original page", which is off by
+  default: the page may be someone else's printed edition. The originals
+  travel as `scan_sources/page_<n>_original.<ext>`, numbered in page order,
+  with the source (photo, file…) in `bundle.json` so the receiver's menu
+  item has the same name. Crops and a PDF import's PDF never go. The bundle
+  format stays 1: an older app ignores the new key and files and imports
+  the rest. On import the pages land under the piece's final id (a fresh
+  one for Keep both), and never over pages the receiver already keeps for
+  that piece: Undo after Replace restores only the music, so an overwrite
+  couldn't be undone.
 - The receiver keeps the sender's piece id, so a second share of the same piece
   adds only the recordings it lacks. Different music under that id asks
   Replace / Keep both. A catalog piece the receiver's build lacks arrives under
