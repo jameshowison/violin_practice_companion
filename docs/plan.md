@@ -416,6 +416,15 @@ The native Verovio + jovial_svg renderer is the only renderer (see
   didn't respond" message appears, then `bash scripts/pull_sync_trace.sh Jamz`
   and read the "item failed" / "retrying on a fresh item" / "rebuilding the
   player" / "giving up" lines to see which step, if any, brought it back.
+- **Original page in a share** (07ddd55, tests only so far): share a scanned
+  piece with "Include the original page" ticked, open it on a second device
+  (or the simulator via `openFiles`), and check that the menu item appears
+  with the sender's label ("Original photo") and the viewer pages through in
+  order. Also look at the checkbox row on `dev-iphone-se`, light and dark,
+  for how its subtitle wraps; and run both on `dev-android`.
+- **Ending fade** (f64a63e): checked on `dev-iphone-se` and `dev-android`
+  with Devil's Dream (2026-12-18). Not yet on a real phone or tablet, nor
+  with a backing track playing three passes.
 
 ---
 
