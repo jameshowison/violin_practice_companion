@@ -86,16 +86,6 @@ timings: `fixtures/audio/billy_in_the_lowground/`,
 one backing). Tests read them through `test/support/restricted_fixtures.dart`
 and skip without them (`test/stem_timing_test.dart`).
 
-### 0.1 Show which ending plays next (noted 2026-12-18)
-
-While the score plays, nothing says which of a repeat's endings comes
-next: with three passes of a tune with 1st and 2nd endings, the player
-has to keep count. Fade the ending that won't be played this time round
-(or mark the one that will), switching as the cursor enters the repeat.
-The timeline already knows: `MidiData.passOfSlot` / `writtenIndexOfSlot`
-say which written bar each performed slot is. Noticed playing Billy in
-the Lowground's backing track, three passes.
-
 ### 0.3 Play a backing track through on Android (decoder fixed 2026-12-18)
 
 The decoder no longer runs out of memory on long recordings: it mixes

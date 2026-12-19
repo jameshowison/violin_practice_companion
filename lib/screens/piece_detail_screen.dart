@@ -31,6 +31,7 @@ import '../models/support_level.dart';
 import '../widgets/practice_bar.dart';
 import '../ui/adaptive/adaptive.dart';
 import '../services/midi_generator.dart';
+import '../services/next_ending.dart';
 import '../services/nonstandard_fingerings.dart';
 import '../services/playback_service_base.dart';
 import '../services/piece_activity_store.dart';
@@ -1603,6 +1604,18 @@ class _NotationView extends ConsumerWidget {
     final litMeasures = practice == SupportLevel.bowings
         ? ref.watch(practiceCueBarsProvider)
         : null;
+    // While playing, the endings of a repeat that won't be played this time
+    // round, by the timeline the cursor walks (plan §0.1).
+    final nextEnding = parsed == null ? null : NextEnding.of(parsed.measures);
+    final Set<int> Function(int)? fadeEndings =
+        nextEnding == null || nextEnding.isEmpty
+            ? null
+            : (slot) {
+                final bars = service.playedMeasureNumbers;
+                return bars == null
+                    ? const {}
+                    : nextEnding.at(bars, slot)?.others ?? const {};
+              };
     void practiceTap() {
       appSelectionHaptic();
       PracticeMode.peek(ref);
@@ -1647,6 +1660,7 @@ class _NotationView extends ConsumerWidget {
         onNudgeSelection: inPractice ? null : onNudge,
         onMoveSelectionEdge: inPractice ? null : onMoveEdge,
         litMeasures: litMeasures,
+        fadedAtSlot: fadeEndings,
         flaggedMeasures: flaggedMeasures,
         measureMap: measureMap,
         // The printed page's lines engrave the section layout's way: each

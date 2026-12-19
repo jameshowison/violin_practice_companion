@@ -167,6 +167,12 @@ abstract class PlaybackServiceBase {
   @protected
   MidiData? get timeline => _data;
 
+  /// The loaded timeline's bars in the order played
+  /// ([MidiData.measureNumbers]), which [HighlightEvent.slot] indexes: what
+  /// the score asks which ending comes next (`NextEnding`). Null before a
+  /// piece is loaded.
+  List<int>? get playedMeasureNumbers => _data?.measureNumbers;
+
   /// Starts (or resumes) playback of measures [fromMeasure]…[toMeasure].
   /// [fromNote] starts part-way into [fromMeasure]; [toNote] stops before that
   /// note of [toMeasure] (`-1` plays all of it) — a section's mid-bar edges.

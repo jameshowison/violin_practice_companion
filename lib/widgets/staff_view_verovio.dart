@@ -175,6 +175,12 @@ class StaffViewVerovio extends ConsumerStatefulWidget {
   /// so the player can see a lit bar coming. A repaint, never a re-engrave.
   final Set<int>? litMeasures;
 
+  /// While playing, the bars to fade for the playback cursor's slot
+  /// ([HighlightEvent.slot]): the endings of a repeat that won't be played
+  /// this time round (`NextEnding`, plan §0.1). Read whenever the cursor
+  /// moves; nothing fades while [highlightNotifier] is null (stopped).
+  final Set<int> Function(int slot)? fadedAtSlot;
+
   /// Told the height the engraved page draws at, whenever it changes — for a
   /// preview that sizes its box to its content (the note palette) rather than
   /// scrolling inside a fixed one.
@@ -222,6 +228,7 @@ class StaffViewVerovio extends ConsumerStatefulWidget {
     this.focusNote,
     this.onPageTap,
     this.litMeasures,
+    this.fadedAtSlot,
   });
 
   @override
@@ -1689,6 +1696,22 @@ class _StaffViewVerovioState extends ConsumerState<StaffViewVerovio> {
                           ),
                         ),
                       ),
+                      // The endings not taken this time round, faded
+                      // over everything drawn in them, bracket included.
+                      if (widget.fadedAtSlot case final faded?)
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: _EndingFade(
+                              highlight: widget.highlightNotifier,
+                              fadedAtSlot: faded,
+                              rectsFor: (bars) => _fadeRectsFor(score, scale,
+                                  width, widget.measureMap, bars,
+                                  drawn: _rowsDrawn,
+                                  withNameRow: widget.withNameRow),
+                              color: theme.scaffoldBackgroundColor,
+                            ),
+                          ),
+                        ),
                       // Topmost, so a chip or bracket can't hide the number.
                       if (widget.selection != null)
                         Positioned.fill(
@@ -1901,6 +1924,62 @@ class _Receding extends StatelessWidget {
         duration: const Duration(milliseconds: 300),
         child: child,
       );
+}
+
+/// The endings a repeat won't play this time round, washed out in the page
+/// colour as strongly as practice mode recedes the page ([_Receding]), and
+/// cross-faded as the cursor enters the repeat again.
+class _EndingFade extends StatelessWidget {
+  const _EndingFade({
+    required this.highlight,
+    required this.fadedAtSlot,
+    required this.rectsFor,
+    required this.color,
+  });
+
+  final ValueListenable<HighlightEvent?> highlight;
+  final Set<int> Function(int slot) fadedAtSlot;
+  final List<Rect> Function(Set<int> bars) rectsFor;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: highlight,
+        builder: (context, ev, _) {
+          final bars = ev == null ? const <int>{} : fadedAtSlot(ev.slot);
+          final rects = rectsFor(bars);
+          return AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            child: SizedBox.expand(
+              key: ValueKey((bars.toList()..sort()).join(',')),
+              child: rects.isEmpty
+                  ? null
+                  : CustomPaint(
+                      painter: _FadePainter(rects,
+                          color.withValues(alpha: 1 - _Receding.opacity)),
+                    ),
+            ),
+          );
+        },
+      );
+}
+
+class _FadePainter extends CustomPainter {
+  _FadePainter(this.rects, this.color);
+  final List<Rect> rects;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    for (final r in rects) {
+      canvas.drawRect(r, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_FadePainter old) =>
+      old.color != color || !listEquals(old.rects, rects);
 }
 
 class _RectsClipper extends CustomClipper<Path> {
@@ -3294,6 +3373,46 @@ double? annotationTopOn(
 /// bracket — same width, hook height, label and right hook — lifted, when it
 /// has to be, to sit a gap above the rows. Where no row is drawn it stays
 /// exactly where Verovio put it.
+/// Where [_EndingPainter] draws [e]'s bracket, label inside (page
+/// coordinates): its engraved box, lifted clear of the annotation rows
+/// drawn over its system.
+Rect endingBoxOn(EngravedScore score, EngravedEnding e, double scale,
+    double width,
+    {required AnnotationRowsDrawn drawn, required bool withNameRow}) {
+  final gap = score.staffSpaceViewBox * scale * 0.4;
+  final r = Rect.fromLTRB(e.rect.left * scale, e.rect.top * scale,
+      e.rect.right * scale, e.rect.bottom * scale);
+  final rowTop = annotationTopOn(score, e.line, scale, width,
+      drawn: drawn, withNameRow: withNameRow);
+  final lift =
+      rowTop == null ? 0.0 : math.max(0.0, r.bottom - (rowTop - gap));
+  return r.translate(0, -lift);
+}
+
+/// [_litRectsFor]'s bands for faded bars, plus the volta brackets over
+/// them: [_EndingPainter] can lift a bracket above its system's band.
+List<Rect> _fadeRectsFor(EngravedScore score, double scale, double width,
+    EngravedMeasureMap map, Set<int> numbers,
+    {required AnnotationRowsDrawn drawn, required bool withNameRow}) {
+  final bands = _litRectsFor(score, scale, map, numbers);
+  if (bands.isEmpty || score.endings.isEmpty) return bands;
+  final ink = math.max(1.0, score.staffSpaceViewBox * scale * 0.1);
+  final out = [...bands];
+  for (final e in score.endings) {
+    if (e.openLeft || e.line >= score.lineBands.length) continue;
+    final top = score.lineBands[e.line].top * scale;
+    final box = endingBoxOn(score, e, scale, width,
+        drawn: drawn, withNameRow: withNameRow);
+    // Over a faded bar of its own system, by most of its width.
+    final over = bands.any((b) =>
+        (b.top - top).abs() < 0.5 &&
+        math.min(b.right, box.right) - math.max(b.left, box.left) >
+            box.width / 2);
+    if (over) out.add(box.inflate(ink));
+  }
+  return out;
+}
+
 class _EndingPainter extends CustomPainter {
   _EndingPainter({
     required this.score,
@@ -3318,7 +3437,6 @@ class _EndingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (score.endings.isEmpty) return;
     final space = score.staffSpaceViewBox * scale;
-    final gap = space * 0.4;
     final stroke = Paint()
       ..color = Colors.black
       ..strokeWidth = math.max(1.0, space * 0.1)
@@ -3330,13 +3448,8 @@ class _EndingPainter extends CustomPainter {
       // landed among the previous system's low notes, and the first
       // segment's open right end already says the ending carries on.
       if (e.openLeft) continue;
-      final r = Rect.fromLTRB(e.rect.left * scale, e.rect.top * scale,
-          e.rect.right * scale, e.rect.bottom * scale);
-      final rowTop = annotationTopOn(score, e.line, scale, size.width,
+      final box = endingBoxOn(score, e, scale, size.width,
           drawn: drawn, withNameRow: withNameRow);
-      final lift =
-          rowTop == null ? 0.0 : math.max(0.0, r.bottom - (rowTop - gap));
-      final box = r.translate(0, -lift);
       final path = Path()
         ..moveTo(box.left, box.bottom)
         ..lineTo(box.left, box.top)
