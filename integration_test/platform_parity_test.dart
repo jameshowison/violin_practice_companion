@@ -105,6 +105,39 @@ void main() {
     });
   });
 
+  // A backing track runs minutes, in stereo at 48 kHz. Android's decoder
+  // once held such a file about four times over and ran a 200 s mp3 out of
+  // a 192 MB Java heap (OutOfMemoryError, killing the app). It now mixes to
+  // mono as it goes. Tone left, silence right: the mixdown must average the
+  // channels (half the amplitude), not take one.
+  testWidgets('a long stereo recording decodes to mono without running out',
+      (tester) async {
+    await tester.runAsync(() async {
+      final dir = await _scratch('long');
+      const rate = 48000, seconds = 240.0, hz = 440.0;
+      final n = (rate * seconds).round();
+      final left = Float64List(n);
+      for (var i = 0; i < n; i++) {
+        left[i] = 0.5 * math.sin(2 * math.pi * hz * i / rate);
+      }
+      final wav = '${dir.path}/long.wav', mp4 = '${dir.path}/long.mp4';
+      await Wav([left, Float64List(n)], rate, WavFormat.pcm16bit)
+          .writeFile(wav);
+      await MediaTools.channel.invokeMethod<void>(
+          'encodeAac', {'input': wav, 'output': mp4, 'bitRate': 128000});
+      File(wav).deleteSync();
+
+      final pcm = await const AudioDecoder().decodeFile(mp4);
+      expect(pcm, isNotNull, reason: 'decoder returned nothing');
+      expect(pcm!.sampleRate, rate);
+      expect(pcm.durationSeconds, closeTo(seconds, 0.2));
+      final mid = Float64List.sublistView(pcm.samples,
+          (pcm.sampleRate * 100).round(), (pcm.sampleRate * 102).round());
+      expect(_zeroCrossingHz(mid, pcm.sampleRate), closeTo(hz, 3));
+      expect(_rms(mid), closeTo(0.25 / math.sqrt2, 0.04));
+    });
+  });
+
   // Every recording is brought to one loudness by the native leveler
   // (MediaToolsPlugin levelAudio: AVAssetWriter on iOS, Media3 Transformer on
   // Android): a gain, then a look-ahead peak limiter for the peaks the gain

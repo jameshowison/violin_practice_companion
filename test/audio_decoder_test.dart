@@ -63,6 +63,28 @@ void main() {
       expect(pcm.durationSeconds, closeTo(4 / 44100, 1e-9));
     });
 
+    test('Android\'s samples file is read, then deleted', () async {
+      // Android answers with a file rather than the samples: sending a
+      // 200 s track's floats through the channel ran it out of Java heap.
+      final dir = Directory.systemTemp.createTempSync('pcm_');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final file = File('${dir.path}/pcm_1.f32')
+        ..writeAsBytesSync(
+            Float32List.fromList([0.0, 0.25, -0.75]).buffer.asUint8List());
+      mockChannel((call) async => <String, Object?>{
+            'sampleRate': 48000,
+            'samplesPath': file.path,
+            'frames': 3,
+          });
+
+      final pcm = await const AudioDecoder().decodeFile('/tmp/backing.mp3');
+
+      expect(pcm, isNotNull);
+      expect(pcm!.sampleRate, 48000.0);
+      expect(pcm.samples.toList(), [0.0, 0.25, -0.75]);
+      expect(file.existsSync(), isFalse, reason: 'the samples file is left behind');
+    });
+
     test('a decode failure is null, not a throw', () async {
       // Callers turn this into "plays, but the score won't follow" — an
       // outcome, not an error path. A throw here would have to be caught at

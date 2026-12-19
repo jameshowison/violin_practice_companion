@@ -108,35 +108,18 @@ adds a JPEG a page. On import, write it back through `ScanSourceStore`
 so the menu item appears. Noticed checking a chord on a piece received
 as a bundle, against the teacher's own PDF.
 
-### 0.3 Android decoder runs out of memory on long recordings (bug, found 2026-12-18)
+### 0.3 Play a backing track through on Android (decoder fixed 2026-12-18)
 
-On `dev-android`, opening the Align recording screen for a 200 s stereo
-48 kHz mp3 (Billy's 60 bpm backing track) killed the app:
-`java.lang.OutOfMemoryError` in `AudioDecoderPlugin.toFloats`
-(`packages/audio_decoder/android/…/AudioDecoderPlugin.kt`), a 77 MB
-allocation on a 192 MB heap. The decoder holds the file about four times
-over: the PCM bytes in a `ByteArrayOutputStream` (which doubles as it
-grows), its `toByteArray()` copy, the interleaved floats, then the mono
-mixdown. That peaks near 190 MB here. So any recording over roughly 2½
-minutes probably crashes the Align screen's loudness strip, and DTW
-alignment too, since it decodes the same way. iOS isn't affected: its
-decoder asks AVAssetReader for mono float and appends each chunk.
-
-**Fix:** mix each output chunk to mono floats as it arrives, into one
-array sized from `KEY_DURATION`, as iOS does. That peaks near 77 MB,
-the mono array plus the final trim. **Trap found writing it:** two
-versions of that loop sent the Kotlin compiler (K2, in its diagnostics
-pass, `PendingDiagnosticsCollectorWithSuppress`) into a loop at full CPU
-for 20 minutes or more, where the unchanged module compiles in 33 s. So
-start from a minimal snippet and compile it alone
-(`./gradlew :audio_decoder:compileDebugKotlin`) before building the app,
-and time-box each attempt. Both attempts were reverted.
-
-**Then:** check backing tracks on Android (§0). Put Billy's bundle and
-60 bpm backing track on the emulator: push the bundle to
-`/data/local/tmp` and open it with `openFiles`, then `emu_add_media.sh`.
-Link them on the Align screen, play all three passes, and delete the
-piece afterwards (patron material).
+The decoder no longer runs out of memory on long recordings: it mixes
+to mono as it goes and hands the samples back as a temp file, since the
+channel's codec alone needed ~3x the array in Java heap
+(`AudioDecoderPlugin.kt`; parity test "a long stereo recording decodes
+to mono without running out", 240 s stereo 48 kHz). On `dev-android`,
+Billy's 200 s 60 bpm backing track now opens on the Align screen (full
+3:20.1, loudness strip drawn) and realigns. **Still owed:** play all
+three passes there and watch the cursor follow. Same setup: push the
+score to `/data/local/tmp`, `openFiles`, `emu_add_media.sh`, and delete
+the piece afterwards (patron material).
 
 ## 1. Sections: detection with lead-ins, and note-level markers (next)
 

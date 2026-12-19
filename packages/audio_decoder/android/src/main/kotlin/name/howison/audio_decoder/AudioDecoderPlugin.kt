@@ -6,7 +6,8 @@ import android.media.MediaFormat
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
-import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.FileOutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import kotlin.concurrent.thread
@@ -31,8 +32,10 @@ import kotlin.concurrent.thread
  */
 class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private var channel: MethodChannel? = null
+    private var cacheDir: File? = null
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
+        cacheDir = binding.applicationContext.cacheDir
         channel = MethodChannel(binding.binaryMessenger, CHANNEL_NAME).also {
             it.setMethodCallHandler(this)
         }
@@ -57,13 +60,32 @@ class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         // callback runs on the UI thread. The result must be posted back to it.
         thread(name = "audio-decode") {
             try {
-                val decoded = decode(path)
+                val out = File.createTempFile("pcm_", ".f32", cacheDir)
+                val decoded =
+                    try {
+                        decode(path, out)
+                    } catch (e: Throwable) {
+                        out.delete()
+                        throw e
+                    }
+                // The samples go back as a file, not in the reply: the
+                // channel's codec writes a float array one value at a time
+                // into a doubling buffer, which for a 200 s 48 kHz track
+                // asked for 64 MB on top of the array and threw
+                // OutOfMemoryError on the main thread (2026-12-18). The Dart
+                // side reads the file and deletes it.
                 postToMain {
                     result.success(
-                        mapOf("sampleRate" to decoded.sampleRate, "samples" to decoded.samples)
+                        mapOf(
+                            "sampleRate" to decoded.sampleRate,
+                            "samplesPath" to out.absolutePath,
+                            "frames" to decoded.frames,
+                        )
                     )
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                // Throwable, so an OutOfMemoryError answers the call rather
+                // than leaving the Dart side waiting for ever.
                 postToMain { result.error("decode_failed", e.message ?: "$e", path) }
             }
         }
@@ -73,7 +95,7 @@ class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         android.os.Handler(android.os.Looper.getMainLooper()).post(block)
     }
 
-    private class Decoded(val samples: FloatArray, val sampleRate: Double)
+    private class Decoded(val frames: Long, val sampleRate: Double)
 
     /**
      * Pulls PCM out of the first audio track. MediaCodec emits whatever the
@@ -81,7 +103,7 @@ class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
      * conversion to float both happen here — unlike AVFoundation on iOS, there
      * is no way to ask the decoder to do it.
      */
-    private fun decode(path: String): Decoded {
+    private fun decode(path: String, out: File): Decoded {
         val extractor = MediaExtractor()
         extractor.setDataSource(path)
 
@@ -117,7 +139,12 @@ class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         codec.configure(format, null, null, 0)
         codec.start()
 
-        val raw = ByteArrayOutputStream()
+        // Mixed to mono chunk by chunk and streamed to [out], so memory
+        // stays one chunk whatever the length. Holding the PCM bytes and
+        // converting at the end kept the file about four times over (bytes,
+        // their copy, the interleaved floats, the mixdown) and ran a 200 s
+        // stereo 48 kHz mp3 out of a 192 MB heap (2026-12-18).
+        val mono = MonoWriter(FileOutputStream(out))
         val info = MediaCodec.BufferInfo()
         var sawInputEnd = false
         var sawOutputEnd = false
@@ -147,10 +174,14 @@ class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     outputIndex >= 0 -> {
                         val buffer = codec.getOutputBuffer(outputIndex)!!
                         if (info.size > 0) {
-                            val chunk = ByteArray(info.size)
+                            buffer.limit(info.offset + info.size)
                             buffer.position(info.offset)
-                            buffer.get(chunk, 0, info.size)
-                            raw.write(chunk)
+                            buffer.order(ByteOrder.nativeOrder())
+                            if (pcmEncoding == AudioFormatEncoding.PCM_FLOAT) {
+                                mono.appendFloat(buffer, channels)
+                            } else {
+                                mono.appendPcm16(buffer, channels)
+                            }
                         }
                         codec.releaseOutputBuffer(outputIndex, false)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
@@ -181,13 +212,13 @@ class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 }
             }
         } finally {
+            mono.close()
             codec.stop()
             codec.release()
             extractor.release()
         }
 
-        val interleaved = toFloats(raw.toByteArray(), pcmEncoding)
-        return Decoded(mixToMono(interleaved, channels), sampleRate.toDouble())
+        return Decoded(mono.frames, sampleRate.toDouble())
     }
 
     private enum class AudioFormatEncoding {
@@ -207,36 +238,81 @@ class AudioDecoderPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    private fun toFloats(bytes: ByteArray, encoding: AudioFormatEncoding): FloatArray {
-        val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.nativeOrder())
-        return when (encoding) {
-            AudioFormatEncoding.PCM_FLOAT -> {
-                val floats = buffer.asFloatBuffer()
-                FloatArray(floats.remaining()).also { floats.get(it) }
-            }
-            AudioFormatEncoding.PCM_16BIT -> {
-                val shorts = buffer.asShortBuffer()
-                FloatArray(shorts.remaining()) { shorts.get(it) / 32768f }
-            }
-        }
-    }
-
-    /**
-     * Averages channels rather than taking the first: a recording with the
-     * instrument panned to one side would otherwise analyse as near-silence.
-     */
-    private fun mixToMono(interleaved: FloatArray, channels: Int): FloatArray {
-        if (channels <= 1) return interleaved
-        val frames = interleaved.size / channels
-        return FloatArray(frames) { frame ->
-            var sum = 0f
-            for (c in 0 until channels) sum += interleaved[frame * channels + c]
-            sum / channels
-        }
-    }
-
     companion object {
         private const val CHANNEL_NAME = "audio_decoder"
         private const val TIMEOUT_US = 10_000L
+    }
+}
+
+/**
+ * Mono `Float32` samples in native byte order, written one decoder output
+ * chunk at a time. Averages channels rather than taking the first: a
+ * recording with the instrument panned to one side would otherwise analyse
+ * as near-silence.
+ *
+ * Kept to plain loops on purpose: two denser versions of this mixdown sent
+ * the Kotlin K2 compiler into a diagnostics loop at full CPU (2026-12-18).
+ */
+private class MonoWriter(private val stream: FileOutputStream) {
+    private var scratch = ByteBuffer.allocate(0)
+    var frames = 0L
+        private set
+
+    /** [bytes] is positioned on the chunk, in native byte order. */
+    fun appendPcm16(bytes: ByteBuffer, channels: Int) {
+        val shorts = bytes.asShortBuffer()
+        val count = shorts.remaining() / channels
+        val target = room(count)
+        val scale = 1f / (32768f * channels)
+        var frame = 0
+        while (frame < count) {
+            var sum = 0f
+            var c = 0
+            while (c < channels) {
+                sum += shorts.get().toFloat()
+                c++
+            }
+            target.putFloat(sum * scale)
+            frame++
+        }
+        flush(target, count)
+    }
+
+    /** [bytes] is positioned on the chunk, in native byte order. */
+    fun appendFloat(bytes: ByteBuffer, channels: Int) {
+        val floats = bytes.asFloatBuffer()
+        val count = floats.remaining() / channels
+        val target = room(count)
+        val scale = 1f / channels
+        var frame = 0
+        while (frame < count) {
+            var sum = 0f
+            var c = 0
+            while (c < channels) {
+                sum += floats.get()
+                c++
+            }
+            target.putFloat(sum * scale)
+            frame++
+        }
+        flush(target, count)
+    }
+
+    fun close() {
+        stream.close()
+    }
+
+    private fun room(count: Int): ByteBuffer {
+        val needed = count * 4
+        if (scratch.capacity() < needed) {
+            scratch = ByteBuffer.allocate(needed).order(ByteOrder.nativeOrder())
+        }
+        scratch.clear()
+        return scratch
+    }
+
+    private fun flush(target: ByteBuffer, count: Int) {
+        stream.write(target.array(), 0, count * 4)
+        frames += count
     }
 }

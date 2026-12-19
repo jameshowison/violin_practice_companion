@@ -87,7 +87,7 @@ class AudioDecoder implements AudioDecoderBase {
         {'path': absolutePath},
       );
       if (result == null) return null;
-      final samples = result['samples'];
+      final samples = result['samples'] ?? await _readSamplesFile(result);
       final sampleRate = (result['sampleRate'] as num?)?.toDouble() ?? 0;
       if (samples is! Float32List || sampleRate <= 0) return null;
       if (samples.isEmpty) return null;
@@ -108,6 +108,32 @@ class AudioDecoder implements AudioDecoderBase {
     } on PlatformException catch (e) {
       debugPrint('AudioDecoder: native decode failed — ${e.code}: ${e.message}');
       return null;
+    }
+  }
+
+  /// Android answers with a file of native-order `Float32` (`samplesPath`)
+  /// instead of the samples themselves: the channel's codec needs about
+  /// three times the array's size in Java heap to send a float array, and a
+  /// 200 s backing track ran the app out of memory doing it. iOS still
+  /// sends `samples`. The file is this call's to delete.
+  static Future<Float32List?> _readSamplesFile(Map<String, Object?> result) async {
+    final path = result['samplesPath'];
+    if (path is! String) return null;
+    final file = File(path);
+    try {
+      final bytes = await file.readAsBytes();
+      final count = bytes.lengthInBytes ~/ Float32List.bytesPerElement;
+      // A fresh list starts at offset 0; copy only if one ever doesn't.
+      final aligned = bytes.offsetInBytes % Float32List.bytesPerElement == 0
+          ? bytes
+          : Uint8List.fromList(bytes);
+      return Float32List.view(aligned.buffer, aligned.offsetInBytes, count);
+    } finally {
+      try {
+        await file.delete();
+      } catch (_) {
+        // Cache noise the OS will reclaim.
+      }
     }
   }
 
